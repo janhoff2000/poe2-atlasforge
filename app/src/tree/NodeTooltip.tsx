@@ -86,6 +86,7 @@ export function NodeTooltip({
   node,
   allocated,
   preview,
+  hint,
   x,
   y,
   bounds,
@@ -94,6 +95,8 @@ export function NodeTooltip({
   allocated: boolean;
   /** The engine's preview of allocating or removing the node; null until it arrives. */
   preview: NodePreview | null;
+  /** A tip for what else can be done with the node, such as changing its choice. */
+  hint: string | null;
   x: number;
   y: number;
   bounds: { width: number; height: number };
@@ -142,6 +145,11 @@ export function NodeTooltip({
         {allocated
           ? "Allocated"
           : `${preview!.points} ${preview!.points === 1 ? "point" : "points"} to node${preview!.reachable_without_path ? " · can be allocated without a path" : ""}`}
+      </div>
+    ),
+    hint && (
+      <div key="hint" style={{ color: COLOR.reminder, fontSize: 12 }}>
+        {hint}
       </div>
     ),
   ].filter(Boolean);

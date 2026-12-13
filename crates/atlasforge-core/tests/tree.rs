@@ -92,3 +92,64 @@ fn previewing_a_node_gives_its_path_and_stat_changes() {
         assert!(change.change.starts_with(['+', '-']), "{} is formatted as a change: {}", change.label, change.change);
     }
 }
+
+#[test]
+fn clicking_nodes_allocates_and_removes_them_as_pob_does() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let layout = engine.tree_layout().expect("tree layout");
+    let allocated = |engine: &mut Engine| -> HashSet<u32> {
+        engine.tree_allocation().expect("allocation").nodes.iter().map(|n| n.id).collect()
+    };
+
+    let preview_of = |engine: &mut Engine, id: u32| engine.node_preview(id).expect("preview");
+    let target = layout
+        .nodes
+        .iter()
+        .filter(|n| n.kind == "Notable" && n.ascendancy.is_none())
+        .find(|n| {
+            let preview = preview_of(&mut engine, n.id);
+            preview.action == "add" && preview.points > 2 && engine.node_choices(n.id).expect("choices").is_empty()
+        })
+        .expect("a notable a few points from the start");
+    let path: HashSet<u32> = preview_of(&mut engine, target.id).highlight.into_iter().collect();
+    let toggle = engine.toggle_node(target.id, None).expect("allocate");
+    assert!(toggle.changed, "{} is allocated: {:?}", target.name, toggle.message);
+    let after = allocated(&mut engine);
+    assert!(after.contains(&target.id));
+    let clicked = format!("{:?}", engine.stats().expect("stats"));
+    engine.recalculate().expect("recalculate");
+    assert_eq!(clicked, format!("{:?}", engine.stats().expect("stats")), "stats are settled at the new level");
+    assert!(path.iter().all(|id| after.contains(id)), "its path is allocated with it");
+
+    let toggle = engine.toggle_node(target.id, None).expect("remove");
+    assert!(toggle.changed);
+    assert!(!allocated(&mut engine).contains(&target.id));
+
+    let attribute = layout
+        .nodes
+        .iter()
+        .find(|n| {
+            !engine.node_choices(n.id).expect("choices").is_empty()
+                && n.ascendancy.is_none()
+                && preview_of(&mut engine, n.id).action == "add"
+        })
+        .expect("an attribute node");
+    let asked = engine.toggle_node(attribute.id, None).expect("click attribute node");
+    assert!(!asked.changed);
+    let names: Vec<&str> = asked.choices.iter().map(|c| c.name.as_str()).collect();
+    assert!(names.contains(&"Strength"), "{} offers {names:?}", attribute.name);
+    let picked = engine.toggle_node_with_attribute(attribute.id, "Strength").expect("allocate as Strength");
+    assert!(picked.changed);
+    let entry = engine
+        .tree_allocation()
+        .expect("allocation")
+        .nodes
+        .into_iter()
+        .find(|n| n.id == attribute.id)
+        .expect("attribute node allocated");
+    assert!(entry.stats.iter().any(|line| line.contains("Strength")), "chosen stats: {:?}", entry.stats);
+
+    engine.toggle_node(attribute.id, None).expect("remove attribute node");
+    assert!(!allocated(&mut engine).contains(&attribute.id));
+}

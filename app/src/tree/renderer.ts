@@ -139,6 +139,8 @@ export class TreeRenderer {
   private allocation: TreeAllocation | null = null;
   private allocated = new Map<number, number>();
   private visible = new Set<number>();
+  /** Icons of nodes allocated with a choice (an attribute, a variant), in place of the layout's. */
+  private chosenIcons = new Map<number, string>();
   private anisotropy: { ext: EXT_texture_filter_anisotropic; max: number } | null;
   private disposed = false;
 
@@ -188,8 +190,11 @@ export class TreeRenderer {
       const removing = preview.action === "remove";
       if (!removing) {
         const onPath = (id: number) => id === nodeId || marked.has(id);
+        // PassiveTreeView's nodeIsHoverPathEndpoint: allocated shared-tree nodes count too, so the
+        // link from the tree into the path lights up.
+        const endpoint = (id: number) => onPath(id) || this.allocated.get(id) === 0;
         for (const connector of this.layout.connectors) {
-          if (!onPath(connector.a) || !onPath(connector.b)) continue;
+          if (!endpoint(connector.a) || !endpoint(connector.b)) continue;
           if (!this.visible.has(connector.a) || !this.visible.has(connector.b)) continue;
           if (this.allocated.has(connector.a) && this.allocated.has(connector.b)) continue;
           const quad = connector.quads.Intermediate;
@@ -200,7 +205,7 @@ export class TreeRenderer {
       for (const id of marked) {
         const node = this.nodesById.get(id);
         if (!node || id === nodeId || !this.visible.has(id)) continue;
-        addNode(batch, node, this.allocated.get(id), false, removing ? "dependent" : "path");
+        addNode(batch, this.shown(node), this.allocated.get(id), false, removing ? "dependent" : "path");
       }
     }
     const { vertices, ranges } = batch.finish();
@@ -208,9 +213,17 @@ export class TreeRenderer {
     for (const range of ranges) this.load(range.file);
   }
 
+  private shown(node: TreeNode): TreeNode {
+    const icon = this.chosenIcons.get(node.id);
+    return icon ? { ...node, icon } : node;
+  }
+
   private rebuild() {
     const { layout, allocation } = this;
     this.allocated = new Map(allocation?.nodes.map((n) => [n.id, n.weapon_set]));
+    this.chosenIcons = new Map(
+      (allocation?.nodes ?? []).flatMap((n) => (n.icon && layout.sprites[n.icon] ? [[n.id, n.icon] as const] : [])),
+    );
     const unlocked = (ids: number[]) => ids.every((id) => this.allocated.has(id));
     this.visible = new Set(layout.nodes.filter((n) => unlocked(n.unlock)).map((n) => n.id));
 
@@ -234,7 +247,7 @@ export class TreeRenderer {
       batch.quad(Layer.Connector, file, quad, connector.uv, WEAPON_SET_TINT[weaponSet] ?? WHITE);
     }
     for (const node of layout.nodes) {
-      if (this.visible.has(node.id)) addNode(batch, node, this.allocated.get(node.id), false, null);
+      if (this.visible.has(node.id)) addNode(batch, this.shown(node), this.allocated.get(node.id), false, null);
     }
 
     const { vertices, ranges } = batch.finish();
@@ -260,7 +273,7 @@ export class TreeRenderer {
       this.hoverId = hoverId;
       const batch = new QuadBatch(this.layout);
       const node = hoverId === null ? undefined : this.nodesById.get(hoverId);
-      if (node) addNode(batch, node, this.allocated.get(node.id), true, null);
+      if (node) addNode(batch, this.shown(node), this.allocated.get(node.id), true, null);
       const { vertices, ranges } = batch.finish();
       this.hover.upload(vertices, ranges);
     }

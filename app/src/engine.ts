@@ -128,8 +128,17 @@ export interface TreeAllocation {
   version: string;
   class_id: number;
   ascendancy: string | null;
-  /** weapon_set: 0 for the shared tree, 1 or 2 for PoE2's weapon-set passive points. */
-  nodes: { id: number; weapon_set: number }[];
+  nodes: AllocatedNode[];
+}
+
+export interface AllocatedNode {
+  id: number;
+  /** 0 for the shared tree, 1 or 2 for PoE2's weapon-set passive points. */
+  weapon_set: number;
+  /** For a node allocated with a choice (an attribute, a notable's variant): what was chosen. */
+  name: string | null;
+  stats: string[];
+  icon: string | null;
 }
 
 export interface CalcResult {
@@ -168,6 +177,32 @@ export interface NodePreview {
 }
 
 export const nodePreview = (id: number) => invoke<NodePreview>("node_preview", { id });
+
+/** One option a node asks for before it is allocated: an attribute, or a notable's variant. */
+export interface NodeChoice {
+  index: number;
+  name: string;
+  stats: string[];
+  /** PoB's colour for an attribute ("#RRGGBB"); null for variants. */
+  color: string | null;
+  /** The option an allocated node has now. */
+  selected: boolean;
+}
+
+/** What clicking a node did: the recalculated build, or the choices it asks for, or why PoB refused. */
+export interface NodeClick {
+  result: CalcResult | null;
+  choices: NodeChoice[];
+  message: string | null;
+}
+
+export type AttributeName = "Strength" | "Dexterity" | "Intelligence";
+
+/** Clicks a passive node as in PoB: removes it if allocated, else allocates it with its path. */
+export const toggleNode = (id: number, pick?: { choice?: number; attribute?: AttributeName }) =>
+  invoke<NodeClick>("toggle_node", { id, choice: pick?.choice ?? null, attribute: pick?.attribute ?? null });
+
+export const nodeChoices = (id: number) => invoke<NodeChoice[]>("node_choices", { id });
 
 /** A build file in Path of Building's build folder (crates/atlasforge-core/src/saved_builds.rs). */
 export interface SavedBuild {

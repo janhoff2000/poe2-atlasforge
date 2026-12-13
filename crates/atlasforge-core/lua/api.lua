@@ -295,7 +295,16 @@ function af_allocation()
 		nodes = { },
 	}
 	for id, node in pairs(spec.allocNodes) do
-		table.insert(result.nodes, { id = id, weapon_set = node.allocMode or 0 })
+		local entry = { id = id, weapon_set = node.allocMode or 0 }
+		local override = spec.hashOverrides[id]
+		if override then
+			local stats = { }
+			for _, line in ipairs(override.sd or { }) do
+				table.insert(stats, stripColors(line))
+			end
+			entry.name, entry.stats, entry.icon = override.dn, stats, override.icon
+		end
+		table.insert(result.nodes, entry)
 	end
 	return result
 end
@@ -412,4 +421,189 @@ function af_node_preview(id)
 		node_changes = allStatChanges(calcBase, nodeOutput),
 		path_changes = showPath and allStatChanges(calcBase, pathOutput, #path) or { },
 	}
+end
+
+-- The options a node asks for before it is allocated, as PoB's popups list them: Strength,
+-- Dexterity or Intelligence for attribute nodes, and the variants of multiple-choice notables.
+function af_node_choices(id)
+	requireCalculated()
+	local spec = build.spec
+	local node = spec.nodes[id]
+	local treeNode = spec.tree.nodes[id]
+	if not (node and treeNode) then
+		error("no passive node " .. tostring(id))
+	end
+	local choices = { }
+	local override = spec.hashOverrides[id]
+	if treeNode.isAttribute then
+		local unlocked = { }
+		for _, name in ipairs(spec:GetUnlockedAttributeListForNodeId(id)) do
+			unlocked[name] = true
+		end
+		for index, option in ipairs(treeNode.options or { }) do
+			if unlocked[option.dn] then
+				local stats = { }
+				for _, line in ipairs(option.sd or option.stats or { }) do
+					table.insert(stats, stripColors(line))
+				end
+				table.insert(choices, {
+					index = index,
+					name = option.dn,
+					stats = stats,
+					color = ("#" .. (colorCodes[option.dn:upper()] or "^xFFFFFF"):sub(3)),
+					selected = node.alloc and override ~= nil and override.dn == option.dn or false,
+				})
+			end
+		end
+	elseif treeNode.isMultipleChoiceVariant then
+		for index, option in ipairs(treeNode.options or { }) do
+			local stats = { }
+			for _, line in ipairs(option.sd or option.stats or { }) do
+				table.insert(stats, stripColors(line))
+			end
+			table.insert(choices, {
+				index = index,
+				name = option.name,
+				stats = stats,
+				selected = override ~= nil and override.variantEffectId == option.effectId or false,
+			})
+		end
+	end
+	return choices
+end
+
+local function isGlobalNode(node)
+	return node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket
+end
+
+-- PassiveTreeView:IsConnectedToWeaponSetNodes, which needs a tree view.
+local function connectedToWeaponSetNodes(node)
+	for i = 2, #(node.path or { }) do
+		if node.path[i].alloc and (node.path[i].allocMode or 0) > 0 then
+			return true
+		end
+	end
+	for _, linked in ipairs(node.linked or { }) do
+		if linked.alloc and (linked.allocMode or 0) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Switches to the ascendancy a clicked ascendancy node belongs to, as PassiveTreeView does
+-- before allocating it. Returns a message when PoB would first ask to reset the tree.
+local function switchAscendancy(spec, node)
+	local current = spec.curAscendClass
+	if spec.curAscendClassId ~= 0 and node.ascendancyName == (current.replace or spec.curAscendClassBaseName) then
+		return
+	end
+	if spec.curSecondaryAscendClass and node.ascendancyName == spec.curSecondaryAscendClass.id then
+		return
+	end
+	for ascendClassId, ascendClass in pairs(spec.curClass.classes) do
+		if ascendClass.id == node.ascendancyName then
+			spec:SelectAscendClass(ascendClassId)
+			return
+		end
+	end
+	for classId, class in pairs(spec.tree.classes) do
+		for ascendClassId, ascendClass in pairs(class.classes) do
+			if ascendClass.id == node.ascendancyName then
+				if spec:CountAllocNodes() > 0 and not spec:IsClassConnected(classId) then
+					return "Changing class to " .. class.name .. " would reset your passive tree. Connect your tree to one of the "
+						.. class.name .. " starting nodes first."
+				end
+				spec:SelectClass(classId)
+				spec:SelectAscendClass(ascendClassId)
+				return
+			end
+		end
+	end
+end
+
+-- A left click on a node in PoB's tree: removes an allocated node with the nodes depending on
+-- it, or allocates a node with its path. `choice` is an index from af_node_choices, or an
+-- attribute name as PoB's hotkeys pick it; for an allocated node it switches the choice instead.
+-- Returns the choices when the node needs one, or a message when PoB would refuse.
+function af_toggle_node(id, choice)
+	requireCalculated()
+	local spec = build.spec
+	local node = spec.nodes[id]
+	if not node then
+		error("no passive node " .. tostring(id))
+	end
+	if type(choice) == "string" then
+		choice = node.isAttribute and spec:GetAttributeIndexForNodeId(id, choice) or nil
+		if choice == 0 then
+			choice = nil
+		end
+	end
+	local function changed()
+		spec:AddUndoState()
+		build.buildFlag = true
+		-- PoB sets the auto level from the points spent only after calculating, and doesn't
+		-- calculate again, so its stats stay one change behind until the next edit.
+		for _ = 1, 3 do
+			local level = build.characterLevel
+			runCallback("OnFrame")
+			if build.characterLevel == level then
+				break
+			end
+			build.buildFlag = true
+		end
+		return { changed = true, choices = { } }
+	end
+	local function applyChoice()
+		if node.isAttribute then
+			spec.attributeIndex = choice
+			spec:SwitchAttributeNode(id, choice)
+		else
+			local option = spec.tree.nodes[id].options[choice]
+			return option and spec:SwitchVariantNode(id, option.effectId)
+		end
+		return true
+	end
+
+	if node.alloc then
+		if choice and (node.isAttribute or node.isMultipleChoiceVariant) then
+			if not applyChoice() then
+				return { changed = false, choices = { }, message = "That option isn't available for this node." }
+			end
+			spec:BuildAllDependsAndPaths()
+		else
+			if node.isAttribute then
+				spec.hashOverrides[id] = nil
+			end
+			spec:DeallocNode(node)
+		end
+		return changed()
+	end
+
+	if node.ascendancyName then
+		local refusal = switchAscendancy(spec, node)
+		if refusal then
+			return { changed = false, choices = { }, message = refusal }
+		end
+		node = spec.nodes[id]
+		if node.alloc then
+			return changed()
+		end
+	end
+	if not node.path then
+		return { changed = false, choices = { }, message = "This node can't be reached from your tree." }
+	end
+	if isGlobalNode(node) and connectedToWeaponSetNodes(node) then
+		return { changed = false, choices = { }, message = "Keystones and jewel sockets can't be allocated through weapon set passives." }
+	end
+	if node.isAttribute or node.isMultipleChoiceVariant then
+		if not choice then
+			return { changed = false, choices = af_node_choices(id) }
+		end
+		if not applyChoice() then
+			return { changed = false, choices = { }, message = "That option isn't available for this node." }
+		end
+	end
+	spec:AllocNode(node)
+	return changed()
 end

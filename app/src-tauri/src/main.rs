@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atlasforge_core::{
-    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, NodePreview, SavedBuild,
+    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, NodeChoice, NodePreview, SavedBuild,
     TreeAllocation, TreeLayout,
 };
 use serde::Serialize;
@@ -20,6 +20,15 @@ struct CalcResult {
     allocation: TreeAllocation,
     /// Time the engine spent on the action (load + calculate), in milliseconds.
     elapsed_ms: f64,
+}
+
+/// What clicking a passive node did: the recalculated build, or the choices the node asks for,
+/// or why PoB refused.
+#[derive(Serialize)]
+struct NodeClick {
+    result: Option<CalcResult>,
+    choices: Vec<NodeChoice>,
+    message: Option<String>,
 }
 
 /// Runs an engine action off the UI threads and returns the resulting stats.
@@ -102,6 +111,47 @@ async fn node_preview(engine: State<'_, EngineHandle>, id: u32) -> Result<NodePr
         .map_err(|e| e.to_string())
 }
 
+/// Clicks a passive node as in PoB's tree. `choice` picks an option from `node_choices`;
+/// `attribute` picks an attribute node's attribute by name, as PoB's hotkeys do.
+#[tauri::command]
+async fn toggle_node(
+    engine: State<'_, EngineHandle>,
+    id: u32,
+    choice: Option<u32>,
+    attribute: Option<String>,
+) -> Result<NodeClick, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.call(move |engine| {
+            let started = Instant::now();
+            let toggle = match attribute {
+                Some(attribute) => engine.toggle_node_with_attribute(id, &attribute)?,
+                None => engine.toggle_node(id, choice)?,
+            };
+            let result = if toggle.changed {
+                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+            } else {
+                None
+            };
+            Ok(NodeClick { result, choices: toggle.choices, message: toggle.message })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e: atlasforge_core::Error| e.to_string())
+}
+
+/// The options a node offers (attributes, a notable's variants), to change an allocated one.
+#[tauri::command]
+async fn node_choices(engine: State<'_, EngineHandle>, id: u32) -> Result<Vec<NodeChoice>, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.node_choices(id)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 /// Serves PoB's artwork (the passive tree's `TreeData` and the tooltips' `Assets`) from the
 /// engine, so it is used where PoB ships it. The page loads it from `http://pob.localhost/`.
 fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
@@ -141,7 +191,7 @@ fn main() {
             let path = request.uri().path().to_owned();
             std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
         })
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview])
+        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
 }

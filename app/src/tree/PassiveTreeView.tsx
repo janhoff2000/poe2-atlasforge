@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Text } from "@/components/ui/text";
-import { type NodePreview, nodePreview, type TreeAllocation, type TreeLayout, type TreeNode } from "@/engine";
+import {
+  type AttributeName,
+  type CalcResult,
+  type NodeChoice,
+  type NodeClick,
+  nodeChoices,
+  type NodePreview,
+  nodePreview,
+  toggleNode,
+  type TreeAllocation,
+  type TreeLayout,
+  type TreeNode,
+} from "@/engine";
 import { NodeTooltip } from "./NodeTooltip";
 import { type Camera, TreeRenderer } from "./renderer";
 
@@ -10,14 +22,46 @@ import { type Camera, TreeRenderer } from "./renderer";
  */
 const PREVIEW_DELAY_MS = 250;
 
+/** PoB's hotkeys for picking an attribute while clicking an attribute node. */
+const ATTRIBUTE_KEYS: Record<string, AttributeName> = {
+  "1": "Intelligence",
+  i: "Intelligence",
+  "2": "Strength",
+  s: "Strength",
+  "3": "Dexterity",
+  d: "Dexterity",
+};
+
+/** How far the mouse may move between press and release for it to count as a click, not a drag. */
+const CLICK_SLOP_PX = 5;
+
+interface Picker {
+  node: TreeNode;
+  choices: NodeChoice[];
+  x: number;
+  y: number;
+}
+
 interface Hover {
   node: TreeNode;
   x: number;
   y: number;
 }
 
-/** The passive tree on its own WebGL canvas: drag to move, scroll to zoom, hover a node for its stats. */
-export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; allocation: TreeAllocation | null }) {
+/**
+ * The passive tree on its own WebGL canvas: drag to move, scroll to zoom, hover a node for its
+ * stats, click to allocate or remove it as in PoB.
+ */
+export function PassiveTreeView({
+  layout,
+  allocation,
+  onResult,
+}: {
+  layout: TreeLayout;
+  allocation: TreeAllocation | null;
+  /** The build after a click changed the tree. */
+  onResult: (result: CalcResult) => void;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<TreeRenderer | null>(null);
@@ -29,6 +73,12 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
   const previewTimerRef = useRef(0);
   const previewBusyRef = useRef(false);
   const previewPendingRef = useRef(false);
+  const pressRef = useRef<{ x: number; y: number; button: number } | null>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const heldAttributeRef = useRef<AttributeName | null>(null);
+  const clickBusyRef = useRef(false);
+  const [picker, setPicker] = useState<Picker | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +121,37 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
     setHover(null);
     setPreview(null);
     requestDraw();
+    const pointer = pointerRef.current;
+    if (pointer && !dragRef.current) hoverAt(pointer.x, pointer.y);
   }, [layout, allocation]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setPicker(null);
+      const attribute = ATTRIBUTE_KEYS[e.key.toLowerCase()];
+      if (attribute && !e.ctrlKey && !e.metaKey && !e.altKey) heldAttributeRef.current = attribute;
+    }
+    function onKeyUp(e: KeyboardEvent) {
+      if (ATTRIBUTE_KEYS[e.key.toLowerCase()] === heldAttributeRef.current) heldAttributeRef.current = null;
+    }
+    function onBlur() {
+      heldAttributeRef.current = null;
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   /** Changes the hovered node and, once the mouse rests on it, asks the engine for its preview. */
   function hoverNode(id: number | null) {
@@ -166,10 +246,67 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
     };
   }, []);
 
+  /** The node under a point on the canvas, in CSS pixels from its top left. */
+  function nodeAtPoint(x: number, y: number): TreeNode | null {
+    const camera = cameraRef.current;
+    const renderer = rendererRef.current;
+    if (!camera || !renderer) return null;
+    const { width, height } = sizeRef.current;
+    return renderer.nodeAt(camera.x + (x - width / 2) / camera.zoom, camera.y + (y - height / 2) / camera.zoom, camera.zoom);
+  }
+
+  function hoverAt(x: number, y: number) {
+    const node = nodeAtPoint(x, y);
+    hoverNode(node?.id ?? null);
+    setHover(node ? { node, x, y } : null);
+  }
+
+  function applyClick(click: NodeClick, node: TreeNode, x: number, y: number) {
+    if (click.result) onResult(click.result);
+    else if (click.choices.length > 0) setPicker({ node, choices: click.choices, x, y });
+    else if (click.message) setNotice(click.message);
+  }
+
+  /** PoB's clicks: left allocates or removes, right changes the choice of an allocated node. */
+  async function clickNode(node: TreeNode, button: number, x: number, y: number) {
+    if (clickBusyRef.current || (button !== 0 && button !== 2)) return;
+    const allocated = allocation?.nodes.some((n) => n.id === node.id) ?? false;
+    if (button === 2 && !allocated) return;
+    clickBusyRef.current = true;
+    try {
+      if (button === 2) {
+        const choices = await nodeChoices(node.id);
+        if (choices.length > 0) setPicker({ node, choices, x, y });
+      } else {
+        applyClick(await toggleNode(node.id, { attribute: heldAttributeRef.current ?? undefined }), node, x, y);
+      }
+    } catch (err) {
+      setNotice(String(err));
+    } finally {
+      clickBusyRef.current = false;
+    }
+  }
+
+  async function pickChoice(choice: NodeChoice) {
+    const current = picker;
+    setPicker(null);
+    if (!current || clickBusyRef.current) return;
+    clickBusyRef.current = true;
+    try {
+      applyClick(await toggleNode(current.node.id, { choice: choice.index }), current.node, current.x, current.y);
+    } catch (err) {
+      setNotice(String(err));
+    } finally {
+      clickBusyRef.current = false;
+    }
+  }
+
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const camera = cameraRef.current;
     const renderer = rendererRef.current;
     if (!camera || !renderer) return;
+    const { left, top } = e.currentTarget.getBoundingClientRect();
+    pointerRef.current = { x: e.clientX - left, y: e.clientY - top };
     const drag = dragRef.current;
     if (drag) {
       cameraRef.current = {
@@ -181,13 +318,7 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
       requestDraw();
       return;
     }
-    const { left, top } = e.currentTarget.getBoundingClientRect();
-    const { width, height } = sizeRef.current;
-    const x = e.clientX - left;
-    const y = e.clientY - top;
-    const node = renderer.nodeAt(camera.x + (x - width / 2) / camera.zoom, camera.y + (y - height / 2) / camera.zoom, camera.zoom);
-    hoverNode(node?.id ?? null);
-    setHover(node ? { node, x, y } : null);
+    hoverAt(pointerRef.current.x, pointerRef.current.y);
   }
 
   return (
@@ -198,30 +329,55 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
         className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
-          dragRef.current = { x: e.clientX, y: e.clientY };
+          pressRef.current = { x: e.clientX, y: e.clientY, button: e.button };
+          if (e.button === 0) dragRef.current = { x: e.clientX, y: e.clientY };
+          setPicker(null);
           setHover(null);
           hoverNode(null);
         }}
         onPointerUp={(e) => {
           e.currentTarget.releasePointerCapture(e.pointerId);
           dragRef.current = null;
+          const press = pressRef.current;
+          pressRef.current = null;
+          const { left, top } = e.currentTarget.getBoundingClientRect();
+          const x = e.clientX - left;
+          const y = e.clientY - top;
+          if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < CLICK_SLOP_PX) {
+            const node = nodeAtPoint(x, y);
+            if (node) clickNode(node, press.button, x, y);
+          }
+          hoverAt(x, y);
         }}
+        onContextMenu={(e) => e.preventDefault()}
         onPointerMove={onPointerMove}
         onPointerLeave={() => {
+          pointerRef.current = null;
           setHover(null);
           hoverNode(null);
         }}
       />
 
-      {hover && (
+      {hover && !picker && (
         <NodeTooltip
-          node={hover.node}
+          node={withChoice(hover.node, allocation)}
           allocated={allocation?.nodes.some((n) => n.id === hover.node.id) ?? false}
           preview={preview?.id === hover.node.id ? preview.data : null}
+          hint={allocation?.nodes.find((n) => n.id === hover.node.id)?.name ? "Right-click to change your choice" : null}
           x={hover.x}
           y={hover.y}
           bounds={sizeRef.current}
         />
+      )}
+
+      {picker && (
+        <ChoicePicker picker={picker} bounds={sizeRef.current} onPick={pickChoice} onCancel={() => setPicker(null)} />
+      )}
+
+      {notice && (
+        <div className="pointer-events-none absolute bottom-10 left-1/2 max-w-md -translate-x-1/2 rounded-md border bg-popover px-3 py-2 shadow-lg">
+          <Text variant="footnote">{notice}</Text>
+        </div>
       )}
 
       {error && (
@@ -234,9 +390,86 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
 
       <div className="pointer-events-none absolute bottom-3 left-4">
         <Text variant="footnote" tone="tertiary">
-          Drag to move · Scroll to zoom
+          Click a node to allocate or remove it · Drag to move · Scroll to zoom
         </Text>
       </div>
+    </div>
+  );
+}
+
+/** A node allocated with a choice shows what was chosen, as PoB's tree does. */
+function withChoice(node: TreeNode, allocation: TreeAllocation | null): TreeNode {
+  const entry = allocation?.nodes.find((n) => n.id === node.id);
+  return entry?.name ? { ...node, name: entry.name, stats: entry.stats } : node;
+}
+
+/** PoB's "Choose Attribute" and variant popups, as a menu at the clicked node. */
+function ChoicePicker({
+  picker,
+  bounds,
+  onPick,
+  onCancel,
+}: {
+  picker: Picker;
+  bounds: { width: number; height: number };
+  onPick: (choice: NodeChoice) => void;
+  onCancel: () => void;
+}) {
+  const attributes = picker.choices.some((c) => c.color);
+  const flipX = picker.x > bounds.width / 2;
+  const flipY = picker.y > bounds.height / 2;
+  return (
+    <div
+      role="menu"
+      aria-label={attributes ? "Choose attribute" : "Choose variant"}
+      className="absolute flex w-max max-w-sm min-w-56 flex-col gap-1 rounded-lg border bg-popover p-1.5 shadow-xl"
+      style={{
+        left: picker.x + (flipX ? -12 : 12),
+        top: picker.y + (flipY ? -12 : 12),
+        transform: `translate(${flipX ? "-100%" : "0"}, ${flipY ? "-100%" : "0"})`,
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div className="px-2 pt-1 pb-0.5">
+        <Text variant="footnote" tone="tertiary">
+          {attributes ? `Choose an attribute for ${picker.node.name}` : `Choose ${picker.node.name}`}
+        </Text>
+      </div>
+      {picker.choices.map((choice) => (
+        <button
+          key={choice.index}
+          type="button"
+          role="menuitem"
+          className="flex flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          onClick={() => onPick(choice)}
+        >
+          <span className="text-sm font-medium" style={choice.color ? { color: choice.color } : undefined}>
+            {choice.name}
+            {choice.selected && <span className="text-muted-foreground"> · current</span>}
+          </span>
+          {!attributes &&
+            choice.stats.map((line, i) => (
+              <span key={i} className="text-xs text-muted-foreground">
+                {line}
+              </span>
+            ))}
+        </button>
+      ))}
+      {attributes && (
+        <div className="px-2 pt-1">
+          <Text variant="footnote" tone="tertiary">
+            Tip: hold S, D or I while clicking to pick Strength, Dexterity or Intelligence without this menu.
+          </Text>
+        </div>
+      )}
+      <button
+        type="button"
+        className="rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-accent"
+        onClick={onCancel}
+      >
+        Cancel
+      </button>
     </div>
   );
 }

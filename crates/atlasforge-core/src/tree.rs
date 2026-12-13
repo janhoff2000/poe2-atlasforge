@@ -157,6 +157,38 @@ pub struct AllocatedNode {
     pub id: u32,
     /// PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only.
     pub weapon_set: u8,
+    /// For a node allocated with a choice (an attribute, a notable's variant): its name, stats and
+    /// icon as chosen, in place of the layout's.
+    pub name: Option<String>,
+    #[serde(default)]
+    pub stats: Vec<String>,
+    pub icon: Option<String>,
+}
+
+/// One option a node asks for before it is allocated (`af_node_choices` in lua/api.lua).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeChoice {
+    /// What to pass to [`crate::Engine::toggle_node`] to pick this option.
+    pub index: u32,
+    pub name: String,
+    #[serde(default)]
+    pub stats: Vec<String>,
+    /// PoB's colour for an attribute ("#RRGGBB"); none for variants.
+    pub color: Option<String>,
+    /// The option an allocated node has now.
+    pub selected: bool,
+}
+
+/// What clicking a node did (`af_toggle_node` in lua/api.lua).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeToggle {
+    /// The tree changed and the build was recalculated.
+    pub changed: bool,
+    /// The options to pick from when the node needs a choice first; nothing changed then.
+    #[serde(default)]
+    pub choices: Vec<NodeChoice>,
+    /// Why nothing changed, when PoB refuses the click.
+    pub message: Option<String>,
 }
 
 /// What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it.

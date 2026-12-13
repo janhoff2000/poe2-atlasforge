@@ -4,7 +4,7 @@ use std::time::Instant;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
 use crate::codec;
-use crate::{BuildStats, Error, NodePreview, Result, TreeAllocation, TreeLayout};
+use crate::{BuildStats, Error, NodeChoice, NodePreview, NodeToggle, Result, TreeAllocation, TreeLayout};
 
 const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
 const BOOT: &str = include_str!("../lua/boot.lua");
@@ -149,6 +149,28 @@ impl Engine {
     /// its path, and the nodes on that path.
     pub fn node_preview(&mut self, id: u32) -> Result<NodePreview> {
         let value: Value = self.call("af_node_preview", id)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Clicks a passive node as in PoB's tree: removes an allocated node with the nodes that
+    /// depend on it, or allocates a node along its path, then recalculates. A node that needs a
+    /// choice first (an attribute, a notable's variant) returns its choices until `choice` picks
+    /// one by [`NodeChoice::index`]; for an allocated node, a choice switches it instead.
+    pub fn toggle_node(&mut self, id: u32, choice: Option<u32>) -> Result<NodeToggle> {
+        let value: Value = self.call("af_toggle_node", (id, choice))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Like [`Engine::toggle_node`], picking an attribute node's attribute by name
+    /// ("Strength", "Dexterity", "Intelligence"), as PoB's hotkeys do.
+    pub fn toggle_node_with_attribute(&mut self, id: u32, attribute: &str) -> Result<NodeToggle> {
+        let value: Value = self.call("af_toggle_node", (id, attribute))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The options a node offers: attributes or a notable's variants. Empty for other nodes.
+    pub fn node_choices(&mut self, id: u32) -> Result<Vec<NodeChoice>> {
+        let value: Value = self.call("af_node_choices", id)?;
         Ok(self.lua.from_value(value)?)
     }
 

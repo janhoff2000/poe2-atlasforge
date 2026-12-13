@@ -187,7 +187,7 @@ export default function App() {
               />
             ) : screen.id === "tree" ? (
               layout ? (
-                <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} />
+                <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} onResult={setResult} />
               ) : (
                 <NotBuiltYet screen={screen} note="Loading the tree…" />
               )
