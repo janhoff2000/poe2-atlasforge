@@ -175,9 +175,8 @@ export default function App() {
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
       <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild} />
 
-      <VStack as="main" fill className="overflow-hidden rounded-lg border bg-card">
+      <VStack as="main" fill aria-label={screen.label} className="overflow-hidden rounded-lg border bg-card">
         <BuildHeader
-          title={screen.label}
           buildName={buildName}
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
@@ -326,16 +325,14 @@ function Sidebar({
 }
 
 /**
- * Which build is open, the screen title and who the character is, on every screen; on the tree,
+ * Which build is open and who the character is, on every screen; on the tree,
  * PoB's points counter too.
  */
 function BuildHeader({
-  title,
   buildName,
   result,
   points,
 }: {
-  title: string;
   buildName: string | null;
   result: CalcResult | null;
   points: PassivePoints | null;
@@ -343,13 +340,8 @@ function BuildHeader({
   const character = result?.stats.character;
   return (
     <HStack as="header" gap="sm" paddingX="lg" paddingY="sm" className="h-12 shrink-0 border-b">
-      {buildName && (
-        <Text variant="headline" as="span" tone="secondary" lines={1} title={buildName}>
-          {buildName} /
-        </Text>
-      )}
-      <Text variant="headline" as="h1">
-        {title}
+      <Text variant="headline" as="h1" lines={1} title={buildName ?? undefined}>
+        {buildName ?? "Unnamed build"}
       </Text>
       {character && (
         <HStack gap="xs">
