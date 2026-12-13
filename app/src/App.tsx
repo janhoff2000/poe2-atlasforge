@@ -1,8 +1,9 @@
 import { useEffect, useState, type ComponentType } from "react";
 import {
   Calculator,
-  Download,
+  ClipboardPaste,
   FilePlus2,
+  Download,
   FolderOpen,
   GitCompareArrows,
   Network,
@@ -24,6 +25,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { HStack, Spacer, VStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
@@ -77,22 +79,17 @@ const importScreen: Screen = {
   id: "import",
   label: "Import build",
   icon: Download,
-  about: "Paste a build code from Path of Building (PoE2) or the contents of a saved build file.",
-};
-const openScreen: Screen = {
-  id: "open",
-  label: "Open build",
-  icon: FolderOpen,
   about:
-    "Builds you saved in Path of Building (PoE2). To bring in a character from your account, import it there, save it, and open it here.",
+    "Import a build you saved in Path of Building (PoE2), or paste a build code. To bring in a character from your account, import it in Path of Building first and save it there.",
 };
-const allScreens = [...screenGroups.flat(), openScreen, importScreen];
+const allScreens = [...screenGroups.flat(), importScreen];
 
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
-  const [screenId, setScreenId] = useState(openScreen.id);
+  const [screenId, setScreenId] = useState(importScreen.id);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
   const [buildName, setBuildName] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedBuilds | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
@@ -136,18 +133,24 @@ export default function App() {
 
   // PoB may have saved builds since we last looked, so read the folder again whenever it is shown.
   useEffect(() => {
-    if (screenId === openScreen.id) refreshSaved();
+    if (screenId === importScreen.id) refreshSaved();
   }, [screenId]);
 
-  const screen = allScreens.find((s) => s.id === screenId) ?? openScreen;
+  const screen = allScreens.find((s) => s.id === screenId) ?? importScreen;
   const startNewBuild = () =>
     run("Creating a new build…", newBuild, () => {
       setBuildName("New build");
       setScreenId("tree");
     });
   const openBuild = (build: SavedBuild) =>
-    run(`Opening ${build.name}…`, () => openSavedBuild(build.path), () => {
+    run(`Importing ${build.name}…`, () => openSavedBuild(build.path), () => {
       setBuildName(build.name);
+      setScreenId("tree");
+    });
+  const loadCode = (code: string) =>
+    run("Loading the build…", () => loadBuild(code), () => {
+      setCodeOpen(false);
+      setBuildName("Imported build");
       setScreenId("tree");
     });
 
@@ -159,17 +162,14 @@ export default function App() {
         <BuildHeader title={screen.label} buildName={buildName} result={result} />
         <HStack fill align="stretch" className="min-h-0">
           <VStack fill className="min-h-0">
-            {screen.id === openScreen.id ? (
-              <OpenView saved={saved} error={savedError} status={status} onOpen={openBuild} onRefresh={refreshSaved} />
-            ) : screen.id === importScreen.id ? (
+            {screen.id === importScreen.id ? (
               <ImportView
+                saved={saved}
+                error={savedError}
                 status={status}
-                onLoad={(code) =>
-                  run("Loading the build…", () => loadBuild(code), () => {
-                    setBuildName("Imported build");
-                    setScreenId("tree");
-                  })
-                }
+                onOpen={openBuild}
+                onRefresh={refreshSaved}
+                onPasteCode={() => setCodeOpen(true)}
               />
             ) : (
               <NotBuiltYet screen={screen} />
@@ -199,7 +199,7 @@ export default function App() {
               ))}
             </CommandGroup>
             {saved && saved.builds.length > 0 && (
-              <CommandGroup heading="Open build">
+              <CommandGroup heading="Import build">
                 {saved.builds.map((build) => (
                   <CommandItem
                     key={build.path}
@@ -229,10 +229,21 @@ export default function App() {
                 <FilePlus2 className="text-muted-foreground" />
                 New build
               </CommandItem>
+              <CommandItem
+                onSelect={() => {
+                  setPaletteOpen(false);
+                  setCodeOpen(true);
+                }}
+              >
+                <ClipboardPaste className="text-muted-foreground" />
+                Paste build code
+              </CommandItem>
             </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>
+
+      <CodeDialog open={codeOpen} onOpenChange={setCodeOpen} status={status} onLoad={loadCode} />
     </HStack>
   );
 }
@@ -272,11 +283,6 @@ function Sidebar({
 
       <VStack as="ul" gap="xs">
         <li>
-          <NavItem icon={FolderOpen} active={current === openScreen.id} onClick={() => onNavigate(openScreen.id)}>
-            Open build
-          </NavItem>
-        </li>
-        <li>
           <NavItem icon={Download} active={current === importScreen.id} onClick={() => onNavigate(importScreen.id)}>
             Import build
           </NavItem>
@@ -315,18 +321,20 @@ function BuildHeader({ title, buildName, result }: { title: string; buildName: s
   );
 }
 
-function OpenView({
+function ImportView({
   saved,
   error,
   status,
   onOpen,
   onRefresh,
+  onPasteCode,
 }: {
   saved: SavedBuilds | null;
   error: string | null;
   status: Status;
   onOpen: (build: SavedBuild) => void;
   onRefresh: () => void;
+  onPasteCode: () => void;
 }) {
   const [query, setQuery] = useState("");
   const busy = status.kind === "busy";
@@ -349,9 +357,9 @@ function OpenView({
         <VStack as="section" gap="lg" className="w-full max-w-3xl">
           <VStack gap="xs">
             <Text variant="title2" as="h2">
-              Open a build
+              Import a build
             </Text>
-            <Text tone="secondary">{openScreen.about}</Text>
+            <Text tone="secondary">{importScreen.about}</Text>
           </VStack>
 
           <HStack gap="sm">
@@ -366,6 +374,10 @@ function OpenView({
             </VStack>
             <Button variant="outline" size="icon" aria-label="Read the build folder again" title="Read the build folder again" onClick={onRefresh}>
               <RotateCw />
+            </Button>
+            <Button variant="outline" onClick={onPasteCode}>
+              <ClipboardPaste />
+              Paste build code
             </Button>
           </HStack>
 
@@ -448,37 +460,66 @@ function timeAgo(epochSeconds: number): string {
   return "just now";
 }
 
-function ImportView({ status, onLoad }: { status: Status; onLoad: (code: string) => void }) {
+/** PoB's own way to share a build: a code from its Import/Export tab, which also travels in guides and chats. */
+function CodeDialog({
+  open,
+  onOpenChange,
+  status,
+  onLoad,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  status: Status;
+  onLoad: (code: string) => void;
+}) {
   const [code, setCode] = useState("");
+  const [tried, setTried] = useState(false);
   const busy = status.kind === "busy";
   return (
-    <VStack fill align="center" justify="center" padding="xl">
-      <VStack as="section" gap="lg" className="w-full max-w-xl">
-        <VStack gap="xs">
-          <Text variant="title2" as="h2">
-            Import a build
-          </Text>
-          <Text tone="secondary">{importScreen.about}</Text>
-        </VStack>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setTried(false);
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Paste a build code</DialogTitle>
+          <DialogDescription>
+            In Path of Building, open the build, go to Import/Export Build, click Generate and then Copy. Codes shared
+            in build guides work too, and so does the text of a saved build file.
+          </DialogDescription>
+        </DialogHeader>
         <Textarea
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setTried(false);
+          }}
           aria-label="Build code"
           spellCheck={false}
+          autoFocus
           className="h-40 resize-none"
         />
         <HStack gap="md">
-          <Button disabled={busy || !code.trim()} onClick={() => onLoad(code)}>
+          <Button
+            disabled={busy || !code.trim()}
+            onClick={() => {
+              setTried(true);
+              onLoad(code);
+            }}
+          >
             Load build
           </Button>
-          {status.kind === "error" && (
+          {tried && status.kind === "error" && (
             <Text variant="subheadline" lines={2} className="text-destructive" title={status.message}>
               {status.message}
             </Text>
           )}
         </HStack>
-      </VStack>
-    </VStack>
+      </DialogContent>
+    </Dialog>
   );
 }
 
