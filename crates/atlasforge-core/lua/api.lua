@@ -19,6 +19,9 @@ end
 function af_new_build()
 	newBuild()
 	requireCalculated()
+	-- Only PassiveSpec:Load starts the undo history, so in PoB the first change to a new
+	-- build's tree can't be undone.
+	build.spec:ResetUndo()
 end
 
 function af_load_xml(xmlText, name)
@@ -331,6 +334,8 @@ function af_allocation()
 		ascendancy = spec.curAscendClassBaseName ~= "None" and spec.curAscendClassBaseName or nil,
 		nodes = { },
 		points = passivePoints(),
+		can_undo = spec.undo[2] ~= nil,
+		can_redo = spec.redo[1] ~= nil,
 	}
 	for id, node in pairs(spec.allocNodes) do
 		local entry = { id = id, weapon_set = node.allocMode or 0 }
@@ -560,6 +565,20 @@ local function switchAscendancy(spec, node)
 	end
 end
 
+local function recalculateTree()
+	build.buildFlag = true
+	-- PoB sets the auto level from the points spent only after calculating, and doesn't
+	-- calculate again, so its stats stay one change behind until the next edit.
+	for _ = 1, 3 do
+		local level = build.characterLevel
+		runCallback("OnFrame")
+		if build.characterLevel == level then
+			break
+		end
+		build.buildFlag = true
+	end
+end
+
 -- A left click on a node in PoB's tree: removes an allocated node with the nodes depending on
 -- it, or allocates a node with its path. `choice` is an index from af_node_choices, or an
 -- attribute name as PoB's hotkeys pick it; for an allocated node it switches the choice instead.
@@ -579,17 +598,7 @@ function af_toggle_node(id, choice)
 	end
 	local function changed()
 		spec:AddUndoState()
-		build.buildFlag = true
-		-- PoB sets the auto level from the points spent only after calculating, and doesn't
-		-- calculate again, so its stats stay one change behind until the next edit.
-		for _ = 1, 3 do
-			local level = build.characterLevel
-			runCallback("OnFrame")
-			if build.characterLevel == level then
-				break
-			end
-			build.buildFlag = true
-		end
+		recalculateTree()
 		return { changed = true, choices = { } }
 	end
 	local function applyChoice()
@@ -680,4 +689,50 @@ function af_search_nodes(query)
 	end
 	table.sort(ids)
 	return ids
+end
+
+-- TreeTab's "Reset Tree": removes every allocated node but the class start, and clears the
+-- attribute choices. Like PoB, it adds an undo state, so af_undo_tree brings the tree back.
+-- Returns whether anything was allocated.
+function af_reset_tree()
+	requireCalculated()
+	local spec = build.spec
+	local any = false
+	for _, node in pairs(spec.allocNodes) do
+		if node.type ~= "ClassStart" and node.type ~= "AscendClassStart" then
+			any = true
+			break
+		end
+	end
+	if not any then
+		return false
+	end
+	wipeTable(spec.hashOverrides)
+	spec:ResetNodes()
+	spec:BuildAllDependsAndPaths()
+	spec:AddUndoState()
+	recalculateTree()
+	return true
+end
+
+-- TreeTab's Ctrl+Z. Returns whether there was a change to undo.
+function af_undo_tree()
+	requireCalculated()
+	if not build.spec.undo[2] then
+		return false
+	end
+	build.spec:Undo()
+	recalculateTree()
+	return true
+end
+
+-- TreeTab's Ctrl+Y. Returns whether there was an undone change to redo.
+function af_redo_tree()
+	requireCalculated()
+	if not build.spec.redo[1] then
+		return false
+	end
+	build.spec:Redo()
+	recalculateTree()
+	return true
 end

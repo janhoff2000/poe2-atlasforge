@@ -8,7 +8,7 @@ use atlasforge_core::{
     list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, NodeChoice, NodePreview, SavedBuild,
     TreeAllocation, TreeLayout,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::http::{header, Response};
 use tauri::State;
 
@@ -142,6 +142,40 @@ async fn toggle_node(
     .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
+/// The tree tab's history buttons.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TreeEdit {
+    Reset,
+    Undo,
+    Redo,
+}
+
+/// Resets the passive tree, or undoes or redoes a change to it, as PoB's tree tab does.
+/// `None` when there was nothing to do.
+#[tauri::command]
+async fn edit_tree(engine: State<'_, EngineHandle>, action: TreeEdit) -> Result<Option<CalcResult>, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.call(move |engine| {
+            let started = Instant::now();
+            let changed = match action {
+                TreeEdit::Reset => engine.reset_tree()?,
+                TreeEdit::Undo => engine.undo_tree()?,
+                TreeEdit::Redo => engine.redo_tree()?,
+            };
+            if !changed {
+                return Ok(None);
+            }
+            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+            Ok(Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms }))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e: atlasforge_core::Error| e.to_string())
+}
+
 /// The nodes PoB's tree search highlights for `query`.
 #[tauri::command]
 async fn search_nodes(engine: State<'_, EngineHandle>, query: String) -> Result<Vec<u32>, String> {
@@ -201,7 +235,7 @@ fn main() {
             let path = request.uri().path().to_owned();
             std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
         })
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes])
+        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes, edit_tree])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
 }

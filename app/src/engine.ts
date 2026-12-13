@@ -131,6 +131,10 @@ export interface TreeAllocation {
   nodes: AllocatedNode[];
   /** PoB's points counter; null before PoB has worked it out. */
   points: PassivePoints | null;
+  /** Whether editTree("undo") has a change to undo. */
+  can_undo: boolean;
+  /** Whether editTree("redo") has an undone change to redo. */
+  can_redo: boolean;
 }
 
 /** The points counter in PoB's top bar and its tooltip. */
@@ -226,6 +230,14 @@ export type AttributeName = "Strength" | "Dexterity" | "Intelligence";
 /** Clicks a passive node as in PoB: removes it if allocated, else allocates it with its path. */
 export const toggleNode = (id: number, pick?: { choice?: number; attribute?: AttributeName }) =>
   invoke<NodeClick>("toggle_node", { id, choice: pick?.choice ?? null, attribute: pick?.attribute ?? null });
+
+export type TreeEdit = "reset" | "undo" | "redo";
+
+/**
+ * PoB's "Reset Tree" (which can be undone), Ctrl+Z and Ctrl+Y on the tree. Null when there was
+ * nothing to do.
+ */
+export const editTree = (action: TreeEdit) => invoke<CalcResult | null>("edit_tree", { action });
 
 export const nodeChoices = (id: number) => invoke<NodeChoice[]>("node_choices", { id });
 

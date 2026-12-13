@@ -1,10 +1,13 @@
-import { SearchIcon, XIcon } from "lucide-react";
+import { Redo2Icon, RotateCcwIcon, SearchIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   type AttributeName,
   type CalcResult,
+  editTree,
   type NodeChoice,
   type NodeClick,
   nodeChoices,
@@ -13,6 +16,7 @@ import {
   searchNodes,
   toggleNode,
   type TreeAllocation,
+  type TreeEdit,
   type TreeLayout,
   type TreeNode,
 } from "@/engine";
@@ -46,6 +50,12 @@ interface Picker {
   choices: NodeChoice[];
   x: number;
   y: number;
+}
+
+interface Notice {
+  text: string;
+  /** Offers to undo what just happened. */
+  undo?: boolean;
 }
 
 interface Hover {
@@ -84,7 +94,8 @@ export function PassiveTreeView({
   const heldAttributeRef = useRef<AttributeName | null>(null);
   const clickBusyRef = useRef(false);
   const [picker, setPicker] = useState<Picker | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const editRef = useRef<(action: TreeEdit) => void>(() => {});
   const [hover, setHover] = useState<Hover | null>(null);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -165,6 +176,15 @@ export function PassiveTreeView({
         return;
       }
       if (isTyping(e.target)) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        const action: TreeEdit | null = key === "y" || (key === "z" && e.shiftKey) ? "redo" : key === "z" ? "undo" : null;
+        if (action) {
+          e.preventDefault();
+          editRef.current(action);
+          return;
+        }
+      }
       if (e.key === "Escape") setPicker(null);
       const attribute = ATTRIBUTE_KEYS[e.key.toLowerCase()];
       if (attribute && !e.ctrlKey && !e.metaKey && !e.altKey) heldAttributeRef.current = attribute;
@@ -302,7 +322,7 @@ export function PassiveTreeView({
   function applyClick(click: NodeClick, node: TreeNode, x: number, y: number) {
     if (click.result) onResult(click.result);
     else if (click.choices.length > 0) setPicker({ node, choices: click.choices, x, y });
-    else if (click.message) setNotice(click.message);
+    else if (click.message) setNotice({ text: click.message });
   }
 
   /** PoB's clicks: left allocates or removes, right changes the choice of an allocated node. */
@@ -319,7 +339,7 @@ export function PassiveTreeView({
         applyClick(await toggleNode(node.id, { attribute: heldAttributeRef.current ?? undefined }), node, x, y);
       }
     } catch (err) {
-      setNotice(String(err));
+      setNotice({ text: String(err) });
     } finally {
       clickBusyRef.current = false;
     }
@@ -333,11 +353,33 @@ export function PassiveTreeView({
     try {
       applyClick(await toggleNode(current.node.id, { choice: choice.index }), current.node, current.x, current.y);
     } catch (err) {
-      setNotice(String(err));
+      setNotice({ text: String(err) });
     } finally {
       clickBusyRef.current = false;
     }
   }
+
+  async function runEdit(action: TreeEdit) {
+    if (clickBusyRef.current) return;
+    clickBusyRef.current = true;
+    setPicker(null);
+    try {
+      const result = await editTree(action);
+      if (result) onResult(result);
+      if (action === "reset") setNotice(result ? { text: "Passive tree reset.", undo: true } : null);
+      else if (notice?.undo) setNotice(null);
+    } catch (err) {
+      setNotice({ text: String(err) });
+    } finally {
+      clickBusyRef.current = false;
+    }
+  }
+  editRef.current = runEdit;
+
+  const points = allocation?.points;
+  const spent = points
+    ? points.passives.used + points.ascendancy.used + points.weapon_sets.reduce((n, set) => n + set.used, 0)
+    : 1;
 
   function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
     const camera = cameraRef.current;
@@ -413,8 +455,16 @@ export function PassiveTreeView({
       )}
 
       {notice && (
-        <div className="pointer-events-none absolute bottom-10 left-1/2 max-w-md -translate-x-1/2 rounded-md border bg-popover px-3 py-2 shadow-lg">
-          <Text variant="footnote">{notice}</Text>
+        <div
+          role="status"
+          className={`absolute bottom-10 left-1/2 flex max-w-md -translate-x-1/2 items-center gap-3 rounded-md border bg-popover px-3 py-2 shadow-lg ${notice.undo ? "" : "pointer-events-none"}`}
+        >
+          <Text variant="footnote">{notice.text}</Text>
+          {notice.undo && (
+            <Button variant="outline" size="xs" onClick={() => runEdit("undo")}>
+              Undo
+            </Button>
+          )}
         </div>
       )}
 
@@ -465,12 +515,68 @@ export function PassiveTreeView({
         )}
       </div>
 
+      <div className="absolute top-3 right-3 flex items-center gap-1">
+        <HistoryButton label="Undo" shortcut="Ctrl+Z" disabled={!allocation?.can_undo} onClick={() => runEdit("undo")}>
+          <Undo2Icon />
+        </HistoryButton>
+        <HistoryButton label="Redo" shortcut="Ctrl+Y" disabled={!allocation?.can_redo} onClick={() => runEdit("redo")}>
+          <Redo2Icon />
+        </HistoryButton>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-1 bg-popover/90 backdrop-blur-sm dark:bg-popover/90"
+          disabled={spent === 0}
+          onClick={() => runEdit("reset")}
+        >
+          <RotateCcwIcon data-icon="inline-start" />
+          Reset tree
+        </Button>
+      </div>
+
       <div className="pointer-events-none absolute bottom-3 left-4">
         <Text variant="footnote" tone="tertiary">
           Click a node to allocate or remove it · Drag to move · Scroll to zoom
         </Text>
       </div>
     </div>
+  );
+}
+
+function HistoryButton({
+  label,
+  shortcut,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  shortcut: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label={label}
+            aria-keyshortcuts={shortcut.replace("Ctrl", "Control")}
+            disabled={disabled}
+            onClick={onClick}
+            className="bg-popover/90 backdrop-blur-sm dark:bg-popover/90"
+          >
+            {children}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {label} <span className="text-muted-foreground">{shortcut}</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 

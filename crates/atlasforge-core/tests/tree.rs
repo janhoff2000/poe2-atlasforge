@@ -194,3 +194,58 @@ fn searching_finds_the_nodes_pob_highlights() {
     assert!(keystones.iter().all(|id| layout.nodes.iter().any(|n| n.id == *id)));
     assert!(!keystones.is_empty());
 }
+
+#[test]
+fn resetting_and_undoing_the_tree_work_as_in_pob() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let layout = engine.tree_layout().expect("tree layout");
+    let start = engine.tree_allocation().expect("allocation");
+    assert!(!start.can_undo && !start.can_redo, "a new build has no history");
+    assert!(!engine.reset_tree().expect("reset"), "an empty tree has nothing to reset");
+    assert!(!engine.undo_tree().expect("undo"), "nothing to undo yet");
+
+    let target = layout
+        .nodes
+        .iter()
+        .filter(|n| n.kind == "Notable" && n.ascendancy.is_none())
+        .find(|n| {
+            let preview = engine.node_preview(n.id).expect("preview");
+            preview.action == "add" && preview.points > 2 && engine.node_choices(n.id).expect("choices").is_empty()
+        })
+        .expect("a reachable notable");
+    assert!(engine.toggle_node(target.id, None).expect("allocate").changed);
+    let allocated = engine.tree_allocation().expect("allocation");
+    let allocated_stats = format!("{:?}", engine.stats().expect("stats"));
+    assert!(allocated.can_undo && !allocated.can_redo);
+    let ids = |a: &atlasforge_core::TreeAllocation| {
+        let mut ids: Vec<u32> = a.nodes.iter().map(|n| n.id).collect();
+        ids.sort();
+        ids
+    };
+
+    assert!(engine.reset_tree().expect("reset"));
+    let reset = engine.tree_allocation().expect("allocation");
+    assert_eq!(ids(&reset), ids(&start), "reset leaves only the class start");
+    assert_eq!(reset.points.as_ref().expect("points").passives.used, 0);
+    assert!(reset.can_undo);
+
+    assert!(engine.undo_tree().expect("undo reset"));
+    let restored = engine.tree_allocation().expect("allocation");
+    assert_eq!(ids(&restored), ids(&allocated), "undo brings the tree back");
+    assert_eq!(format!("{:?}", engine.stats().expect("stats")), allocated_stats, "and its stats");
+    assert!(restored.can_redo);
+
+    assert!(engine.undo_tree().expect("undo allocate"));
+    assert_eq!(ids(&engine.tree_allocation().expect("allocation")), ids(&start));
+    assert!(!engine.undo_tree().expect("nothing left"), "history starts at the loaded tree");
+
+    assert!(engine.redo_tree().expect("redo allocate"));
+    assert!(engine.redo_tree().expect("redo reset"));
+    assert_eq!(ids(&engine.tree_allocation().expect("allocation")), ids(&start));
+    assert!(!engine.redo_tree().expect("nothing left to redo"));
+
+    assert!(engine.undo_tree().expect("undo reset again"));
+    assert!(engine.toggle_node(target.id, None).expect("remove").changed);
+    assert!(!engine.tree_allocation().expect("allocation").can_redo, "a new change clears redo, as in PoB");
+}

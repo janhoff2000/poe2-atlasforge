@@ -152,6 +152,12 @@ pub struct TreeAllocation {
     pub nodes: Vec<AllocatedNode>,
     /// PoB's points counter; `None` before PoB has worked it out.
     pub points: Option<PassivePoints>,
+    /// Whether [`crate::Engine::undo_tree`] has a change to undo.
+    #[serde(default)]
+    pub can_undo: bool,
+    /// Whether [`crate::Engine::redo_tree`] has an undone change to redo.
+    #[serde(default)]
+    pub can_redo: bool,
 }
 
 /// The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua).
