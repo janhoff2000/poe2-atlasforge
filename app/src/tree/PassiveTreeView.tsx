@@ -154,6 +154,7 @@ export function PassiveTreeView({ layout, allocation }: { layout: TreeLayout; al
       cameraRef.current = { x: worldX - px / zoom, y: worldY - py / zoom, zoom };
       setHover(null);
       hoverNode(null);
+      requestDraw();
     }
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => {
