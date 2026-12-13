@@ -21,6 +21,6 @@ pub use handle::EngineHandle;
 pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};
 pub use tree::{
-    AllocatedNode, AscendancyArt, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, Sprite, StatChange,
+    AllocatedNode, AscendancyArt, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, PassivePoints, PointCount, Sprite, StatChange,
     TreeAllocation, TreeConnector, TreeLayout, TreeNode,
 };

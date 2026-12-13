@@ -113,10 +113,20 @@ fn clicking_nodes_allocates_and_removes_them_as_pob_does() {
         })
         .expect("a notable a few points from the start");
     let path: HashSet<u32> = preview_of(&mut engine, target.id).highlight.into_iter().collect();
+    let points = |engine: &mut Engine| engine.tree_allocation().expect("allocation").points.expect("points counter");
+    let start = points(&mut engine);
+    assert_eq!(start.passives.used, 0, "a new build has spent no points");
+    assert!(start.passives.max >= 99, "levels alone give 99 points, got {}", start.passives.max);
+    assert_eq!(start.ascendancy.max, 8);
+    assert_eq!(start.required_level, Some(1));
+    assert_eq!(start.progress.as_deref(), Some("Act 1"));
+    let cost = preview_of(&mut engine, target.id).points as i32;
+
     let toggle = engine.toggle_node(target.id, None).expect("allocate");
     assert!(toggle.changed, "{} is allocated: {:?}", target.name, toggle.message);
     let after = allocated(&mut engine);
     assert!(after.contains(&target.id));
+    assert_eq!(points(&mut engine).passives.used, cost, "the counter counts the path");
     let clicked = format!("{:?}", engine.stats().expect("stats"));
     engine.recalculate().expect("recalculate");
     assert_eq!(clicked, format!("{:?}", engine.stats().expect("stats")), "stats are settled at the new level");

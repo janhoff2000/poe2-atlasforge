@@ -283,6 +283,43 @@ function af_tree()
 	return result
 end
 
+-- PoB's points counter from its top bar (Build:EstimatePlayerProgress), read from the text PoB
+-- shows rather than worked out again: "used / max" for passives, each weapon set and the
+-- ascendancy, and the tooltip's estimate of level and progress.
+local function passivePoints()
+	local display = build.controls and build.controls.pointDisplay
+	if not (display and display.str) then
+		return nil
+	end
+	local counts = { }
+	for used, max in stripColors(display.str):gmatch("(%-?%d+)%s*/%s*(%-?%d+)") do
+		table.insert(counts, { used = tonumber(used), max = tonumber(max) })
+	end
+	if #counts < 2 then
+		return nil
+	end
+	local weaponSets = { }
+	for i = 2, #counts - 1 do
+		local code = colorCodes["WEAPONSET" .. (i - 1)]
+		counts[i].color = code and code:match("^%^x%x%x%x%x%x%x$") and ("#" .. code:sub(3)) or nil
+		table.insert(weaponSets, counts[i])
+	end
+	local req = stripColors(display.req or "")
+	local warnings = { }
+	for _, line in ipairs(build.controls.warnings and build.controls.warnings.lines or { }) do
+		table.insert(warnings, stripColors(line))
+	end
+	return {
+		passives = counts[1],
+		weapon_sets = weaponSets,
+		ascendancy = counts[#counts],
+		required_level = tonumber(req:match("Required Level: (%d+)")),
+		progress = req:match("Act: ([^\n]+)"),
+		extra_points = tonumber(req:match("Extra Skillpoints: (%-?%d+)")) or 0,
+		warnings = warnings,
+	}
+end
+
 -- Which nodes the current build has allocated. `weapon_set` is PoE2's weapon-set passive
 -- points: 0 for the shared tree, 1 or 2 for nodes that only count with that weapon set.
 function af_allocation()
@@ -293,6 +330,7 @@ function af_allocation()
 		class_id = spec.curClassId,
 		ascendancy = spec.curAscendClassBaseName ~= "None" and spec.curAscendClassBaseName or nil,
 		nodes = { },
+		points = passivePoints(),
 	}
 	for id, node in pairs(spec.allocNodes) do
 		local entry = { id = id, weapon_set = node.allocMode or 0 }

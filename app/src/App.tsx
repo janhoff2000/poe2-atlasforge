@@ -33,8 +33,11 @@ import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CalcResult,
+  type PassivePoints,
+  type PointCount,
   DisplayStat,
   formatStat,
   loadBuild,
@@ -173,7 +176,12 @@ export default function App() {
       <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild} />
 
       <VStack as="main" fill className="overflow-hidden rounded-lg border bg-card">
-        <BuildHeader title={screen.label} buildName={buildName} result={result} />
+        <BuildHeader
+          title={screen.label}
+          buildName={buildName}
+          result={result}
+          points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
+        />
         <HStack fill align="stretch" className="min-h-0">
           <VStack fill className="min-h-0">
             {screen.id === importScreen.id ? (
@@ -317,8 +325,21 @@ function Sidebar({
   );
 }
 
-/** Which build is open, the screen title and who the character is, on every screen. */
-function BuildHeader({ title, buildName, result }: { title: string; buildName: string | null; result: CalcResult | null }) {
+/**
+ * Which build is open, the screen title and who the character is, on every screen; on the tree,
+ * PoB's points counter too.
+ */
+function BuildHeader({
+  title,
+  buildName,
+  result,
+  points,
+}: {
+  title: string;
+  buildName: string | null;
+  result: CalcResult | null;
+  points: PassivePoints | null;
+}) {
   const character = result?.stats.character;
   return (
     <HStack as="header" gap="sm" paddingX="lg" paddingY="sm" className="h-12 shrink-0 border-b">
@@ -337,6 +358,81 @@ function BuildHeader({ title, buildName, result }: { title: string; buildName: s
           {character.ascendancy && <Badge variant="outline">{character.ascendancy}</Badge>}
         </HStack>
       )}
+      {points && (
+        <>
+          <Spacer />
+          <PointsCounter points={points} />
+        </>
+      )}
+    </HStack>
+  );
+}
+
+/**
+ * PoB's points counter: points spent of those a level-100 character has, per pool. Like PoB, it
+ * never stops you from spending more; it turns red and the tooltip says what is over.
+ */
+function PointsCounter({ points }: { points: PassivePoints }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <HStack gap="md" tabIndex={0} aria-label="Passive points" className="cursor-default rounded-sm">
+          <PointPool label="Passives" counts={[points.passives]} />
+          {points.weapon_sets.length > 0 && <PointPool label="Weapon sets" counts={points.weapon_sets} />}
+          <PointPool label="Ascendancy" counts={[points.ascendancy]} />
+        </HStack>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="end" className="max-w-xs">
+        <VStack gap="xs" className="min-w-44">
+          {points.required_level != null && <PointsDetail label="Required level" value={String(points.required_level)} />}
+          {points.progress && <PointsDetail label="Progress" value={points.progress} />}
+          <PointsDetail
+            label="Extra points"
+            value={`${points.extra_points > 0 ? "+" : ""}${points.extra_points}`}
+          />
+          {points.warnings.map((warning) => (
+            <Text key={warning} variant="footnote" className="text-loss">
+              {warning}
+            </Text>
+          ))}
+        </VStack>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function PointsDetail({ label, value }: { label: string; value: string }) {
+  return (
+    <HStack gap="md">
+      <Text variant="footnote" tone="tertiary">
+        {label}
+      </Text>
+      <Spacer />
+      <Text variant="footnote" weight="medium" className="tabular-nums">
+        {value}
+      </Text>
+    </HStack>
+  );
+}
+
+/** One pool's counts; weapon sets show one count each, in PoB's colour for the set. */
+function PointPool({ label, counts }: { label: string; counts: PointCount[] }) {
+  return (
+    <HStack gap="xs" className="whitespace-nowrap">
+      <Text variant="footnote" tone="tertiary">
+        {label}
+      </Text>
+      {counts.map((count, i) => (
+        <Text
+          key={i}
+          variant="footnote"
+          weight="medium"
+          className={count.used > count.max ? "text-loss tabular-nums" : "tabular-nums"}
+          style={count.color && count.used <= count.max ? { color: count.color } : undefined}
+        >
+          {count.used}/{count.max}
+        </Text>
+      ))}
     </HStack>
   );
 }

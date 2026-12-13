@@ -129,6 +129,31 @@ export interface TreeAllocation {
   class_id: number;
   ascendancy: string | null;
   nodes: AllocatedNode[];
+  /** PoB's points counter; null before PoB has worked it out. */
+  points: PassivePoints | null;
+}
+
+/** The points counter in PoB's top bar and its tooltip. */
+export interface PassivePoints {
+  passives: PointCount;
+  /** PoE2's weapon-set passive points, one count per weapon set. */
+  weapon_sets: PointCount[];
+  ascendancy: PointCount;
+  /** The level the allocated points need, as PoB estimates it. */
+  required_level: number | null;
+  /** Where in the campaign that level is: "Act 3", "Endgame". */
+  progress: string | null;
+  /** Passive points from items and the like, on top of levels and quests. */
+  extra_points: number;
+  /** PoB's build warnings, such as "You have too many passive points allocated". */
+  warnings: string[];
+}
+
+export interface PointCount {
+  used: number;
+  max: number;
+  /** PoB's colour for a weapon set ("#RRGGBB"). */
+  color: string | null;
 }
 
 export interface AllocatedNode {

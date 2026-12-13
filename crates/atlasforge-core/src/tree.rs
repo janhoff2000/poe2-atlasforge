@@ -150,6 +150,35 @@ pub struct TreeAllocation {
     pub ascendancy: Option<String>,
     #[serde(default)]
     pub nodes: Vec<AllocatedNode>,
+    /// PoB's points counter; `None` before PoB has worked it out.
+    pub points: Option<PassivePoints>,
+}
+
+/// The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PassivePoints {
+    pub passives: PointCount,
+    /// PoE2's weapon-set passive points, one count per weapon set.
+    #[serde(default)]
+    pub weapon_sets: Vec<PointCount>,
+    pub ascendancy: PointCount,
+    /// The level the allocated points need, as PoB estimates it.
+    pub required_level: Option<u32>,
+    /// Where in the campaign that level is: "Act 3", "Endgame".
+    pub progress: Option<String>,
+    /// Passive points from items and the like, on top of levels and quests.
+    pub extra_points: i32,
+    /// PoB's build warnings, such as "You have too many passive points allocated".
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PointCount {
+    pub used: i32,
+    pub max: i32,
+    /// PoB's colour for a weapon set ("#RRGGBB").
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
