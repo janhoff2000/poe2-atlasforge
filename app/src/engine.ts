@@ -33,7 +33,30 @@ export interface CalcResult {
   elapsed_ms: number;
 }
 
+/** A build file in Path of Building's build folder (crates/atlasforge-core/src/saved_builds.rs). */
+export interface SavedBuild {
+  name: string;
+  /** Subfolder with "/" separators, "" for the top level. */
+  folder: string;
+  path: string;
+  level: number | null;
+  class_name: string | null;
+  ascendancy: string | null;
+  /** Seconds since the Unix epoch. */
+  modified: number | null;
+}
+
+export interface SavedBuilds {
+  /** null when Path of Building (PoE2) has never saved a build on this computer. */
+  dir: string | null;
+  builds: SavedBuild[];
+}
+
 export const newBuild = () => invoke<CalcResult>("new_build");
+
+export const savedBuilds = () => invoke<SavedBuilds>("saved_builds");
+
+export const openSavedBuild = (path: string) => invoke<CalcResult>("open_saved_build", { path });
 
 export const loadBuild = (code: string) => invoke<CalcResult>("load_build", { code });
 

@@ -3,9 +3,11 @@ import {
   Calculator,
   Download,
   FilePlus2,
+  FolderOpen,
   GitCompareArrows,
   Network,
   NotebookPen,
+  RotateCw,
   Shirt,
   SlidersHorizontal,
   Sparkles,
@@ -22,12 +24,24 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
 import { HStack, Spacer, VStack } from "@/components/ui/layout";
+import { ListRow } from "@/components/ui/list-row";
 import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
-import { CalcResult, DisplayStat, formatStat, loadBuild, newBuild } from "@/engine";
+import {
+  CalcResult,
+  DisplayStat,
+  formatStat,
+  loadBuild,
+  newBuild,
+  openSavedBuild,
+  SavedBuild,
+  SavedBuilds,
+  savedBuilds,
+} from "@/engine";
 
 type Status =
   | { kind: "busy"; message: string }
@@ -65,13 +79,23 @@ const importScreen: Screen = {
   icon: Download,
   about: "Paste a build code from Path of Building (PoE2) or the contents of a saved build file.",
 };
-const allScreens = [...screenGroups.flat(), importScreen];
+const openScreen: Screen = {
+  id: "open",
+  label: "Open build",
+  icon: FolderOpen,
+  about:
+    "Builds you saved in Path of Building (PoE2). To bring in a character from your account, import it there, save it, and open it here.",
+};
+const allScreens = [...screenGroups.flat(), openScreen, importScreen];
 
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
-  const [screenId, setScreenId] = useState("import");
+  const [screenId, setScreenId] = useState(openScreen.id);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [buildName, setBuildName] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SavedBuilds | null>(null);
+  const [savedError, setSavedError] = useState<string | null>(null);
 
   async function run(message: string, action: () => Promise<CalcResult>, then?: () => void) {
     setStatus({ kind: "busy", message });
@@ -101,21 +125,51 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const screen = allScreens.find((s) => s.id === screenId) ?? importScreen;
-  const startNewBuild = () => run("Creating a new build…", newBuild, () => setScreenId("tree"));
+  async function refreshSaved() {
+    try {
+      setSaved(await savedBuilds());
+      setSavedError(null);
+    } catch (err) {
+      setSavedError(String(err));
+    }
+  }
+
+  // PoB may have saved builds since we last looked, so read the folder again whenever it is shown.
+  useEffect(() => {
+    if (screenId === openScreen.id) refreshSaved();
+  }, [screenId]);
+
+  const screen = allScreens.find((s) => s.id === screenId) ?? openScreen;
+  const startNewBuild = () =>
+    run("Creating a new build…", newBuild, () => {
+      setBuildName("New build");
+      setScreenId("tree");
+    });
+  const openBuild = (build: SavedBuild) =>
+    run(`Opening ${build.name}…`, () => openSavedBuild(build.path), () => {
+      setBuildName(build.name);
+      setScreenId("tree");
+    });
 
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
       <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild} />
 
       <VStack as="main" fill className="overflow-hidden rounded-lg border bg-card">
-        <BuildHeader title={screen.label} result={result} />
+        <BuildHeader title={screen.label} buildName={buildName} result={result} />
         <HStack fill align="stretch" className="min-h-0">
           <VStack fill className="min-h-0">
-            {screen.id === "import" ? (
+            {screen.id === openScreen.id ? (
+              <OpenView saved={saved} error={savedError} status={status} onOpen={openBuild} onRefresh={refreshSaved} />
+            ) : screen.id === importScreen.id ? (
               <ImportView
                 status={status}
-                onLoad={(code) => run("Loading the build…", () => loadBuild(code), () => setScreenId("tree"))}
+                onLoad={(code) =>
+                  run("Loading the build…", () => loadBuild(code), () => {
+                    setBuildName("Imported build");
+                    setScreenId("tree");
+                  })
+                }
               />
             ) : (
               <NotBuiltYet screen={screen} />
@@ -144,6 +198,27 @@ export default function App() {
                 </CommandItem>
               ))}
             </CommandGroup>
+            {saved && saved.builds.length > 0 && (
+              <CommandGroup heading="Open build">
+                {saved.builds.map((build) => (
+                  <CommandItem
+                    key={build.path}
+                    value={build.path}
+                    keywords={[build.name, build.folder, describeBuild(build)]}
+                    onSelect={() => {
+                      setPaletteOpen(false);
+                      openBuild(build);
+                    }}
+                  >
+                    <FolderOpen className="text-muted-foreground" />
+                    {build.name}
+                    <Text variant="footnote" tone="tertiary" as="span" lines={1}>
+                      {describeBuild(build)}
+                    </Text>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
             <CommandGroup heading="Build">
               <CommandItem
                 onSelect={() => {
@@ -197,6 +272,11 @@ function Sidebar({
 
       <VStack as="ul" gap="xs">
         <li>
+          <NavItem icon={FolderOpen} active={current === openScreen.id} onClick={() => onNavigate(openScreen.id)}>
+            Open build
+          </NavItem>
+        </li>
+        <li>
           <NavItem icon={Download} active={current === importScreen.id} onClick={() => onNavigate(importScreen.id)}>
             Import build
           </NavItem>
@@ -211,11 +291,16 @@ function Sidebar({
   );
 }
 
-/** The screen title and who the character is, on every screen. */
-function BuildHeader({ title, result }: { title: string; result: CalcResult | null }) {
+/** Which build is open, the screen title and who the character is, on every screen. */
+function BuildHeader({ title, buildName, result }: { title: string; buildName: string | null; result: CalcResult | null }) {
   const character = result?.stats.character;
   return (
     <HStack as="header" gap="sm" paddingX="lg" paddingY="sm" className="h-12 shrink-0 border-b">
+      {buildName && (
+        <Text variant="headline" as="span" tone="secondary" lines={1} title={buildName}>
+          {buildName} /
+        </Text>
+      )}
       <Text variant="headline" as="h1">
         {title}
       </Text>
@@ -228,6 +313,139 @@ function BuildHeader({ title, result }: { title: string; result: CalcResult | nu
       )}
     </HStack>
   );
+}
+
+function OpenView({
+  saved,
+  error,
+  status,
+  onOpen,
+  onRefresh,
+}: {
+  saved: SavedBuilds | null;
+  error: string | null;
+  status: Status;
+  onOpen: (build: SavedBuild) => void;
+  onRefresh: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const busy = status.kind === "busy";
+  const needle = query.trim().toLowerCase();
+  const builds = (saved?.builds ?? []).filter(
+    (b) => !needle || `${b.folder} ${b.name} ${describeBuild(b)}`.toLowerCase().includes(needle),
+  );
+  const folders = groupByFolder(builds);
+
+  let empty: string | null = null;
+  if (error) empty = error;
+  else if (!saved) empty = "Looking for your builds…";
+  else if (!saved.dir) empty = "Path of Building (PoE2) hasn't saved a build on this computer yet.";
+  else if (saved.builds.length === 0) empty = "Path of Building's build folder is empty.";
+  else if (builds.length === 0) empty = `No build matches “${query.trim()}”.`;
+
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <VStack align="center" padding="xl">
+        <VStack as="section" gap="lg" className="w-full max-w-3xl">
+          <VStack gap="xs">
+            <Text variant="title2" as="h2">
+              Open a build
+            </Text>
+            <Text tone="secondary">{openScreen.about}</Text>
+          </VStack>
+
+          <HStack gap="sm">
+            <VStack fill>
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter by name, class or ascendancy"
+                aria-label="Filter builds"
+                autoFocus
+              />
+            </VStack>
+            <Button variant="outline" size="icon" aria-label="Read the build folder again" title="Read the build folder again" onClick={onRefresh}>
+              <RotateCw />
+            </Button>
+          </HStack>
+
+          {status.kind === "error" && (
+            <Text variant="subheadline" lines={2} className="text-destructive" title={status.message}>
+              {status.message}
+            </Text>
+          )}
+
+          {empty ? (
+            <Text tone="secondary" className={error ? "text-destructive" : undefined}>
+              {empty}
+            </Text>
+          ) : (
+            <VStack gap="lg">
+              {folders.map(([folder, group]) => (
+                <VStack gap="xs" key={folder}>
+                  {folder && (
+                    <Text variant="caption1" tone="secondary" as="h3">
+                      {folder}
+                    </Text>
+                  )}
+                  <VStack as="ul" gap="none">
+                    {group.map((build) => (
+                      <li key={build.path}>
+                        <ListRow
+                          title={build.name}
+                          detail={describeBuild(build)}
+                          trailing={build.modified != null ? timeAgo(build.modified) : undefined}
+                          disabled={busy}
+                          onClick={() => onOpen(build)}
+                        />
+                      </li>
+                    ))}
+                  </VStack>
+                </VStack>
+              ))}
+            </VStack>
+          )}
+
+          {saved?.dir && (
+            <Text variant="footnote" tone="tertiary" lines={1} title={saved.dir}>
+              From {saved.dir}
+            </Text>
+          )}
+        </VStack>
+      </VStack>
+    </ScrollArea>
+  );
+}
+
+/** "Level 92 Knight", as PoB's build list says it: the ascendancy if there is one, else the class. */
+function describeBuild(build: SavedBuild): string {
+  return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
+}
+
+function groupByFolder(builds: SavedBuild[]): [string, SavedBuild[]][] {
+  const folders = new Map<string, SavedBuild[]>();
+  for (const build of builds) {
+    folders.set(build.folder, [...(folders.get(build.folder) ?? []), build]);
+  }
+  return [...folders.entries()];
+}
+
+const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const timeUnits: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["week", 7 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+function timeAgo(epochSeconds: number): string {
+  const seconds = epochSeconds - Date.now() / 1000;
+  for (const [unit, size] of timeUnits) {
+    if (Math.abs(seconds) >= size) return relativeTime.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
 }
 
 function ImportView({ status, onLoad }: { status: Status; onLoad: (code: string) => void }) {

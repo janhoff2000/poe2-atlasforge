@@ -10,10 +10,12 @@ mod codec;
 mod engine;
 mod error;
 mod handle;
+mod saved_builds;
 mod stats;
 
 pub use codec::{decode_build_code, encode_build_code};
 pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
 pub use error::{Error, Result};
 pub use handle::EngineHandle;
+pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};

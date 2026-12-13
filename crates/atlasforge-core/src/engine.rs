@@ -115,6 +115,13 @@ impl Engine {
         self.call("af_load_xml", (xml, name))
     }
 
+    /// Loads a build file saved by PoB and calculates it, named after the file as PoB does.
+    pub fn load_file(&mut self, path: &Path) -> Result<()> {
+        let xml = std::fs::read_to_string(path)?;
+        let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        self.load_xml(&xml, &name)
+    }
+
     /// Loads a PoB build code (or raw build XML) and calculates it.
     pub fn load_build_code(&mut self, code: &str) -> Result<()> {
         let xml = codec::decode_build_code(code)?;
