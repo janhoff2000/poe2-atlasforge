@@ -1,0 +1,29 @@
+{
+  "skills": {
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "installMode": "copy",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "layout-kit": {
+      "commit": "e53498932555f5d7174eddf5f90d88980887d3e6",
+      "computedHash": "449de5306740f4ce8a2cbd72ef78cd089b3771250cfcf67ccc03bf56947081bc",
+      "installMode": "copy",
+      "skillPath": "skills/layout-kit/SKILL.md",
+      "source": "janhoff2000/layout-kit",
+      "sourceType": "github"
+    },
+    "linear-design-principles": {
+      "commit": "cda1a661c08fccddc5a5fb789eb2662031d9fe6d",
+      "computedHash": "d2008151a11862d420924293bb27a039034afacb0c5edd875abe9184cde88ab5",
+      "installMode": "copy",
+      "skillPath": "skills/linear-design-principles/SKILL.md",
+      "source": "tylergibbs1/linearprincipals",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

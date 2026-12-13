@@ -1,0 +1,60 @@
+# PoE2 Atlasforge — guide for AI coding sessions
+
+Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
+
+## Architecture
+
+- `engine/pob2` — Git submodule of PathOfBuilding-PoE2. **Never edit files here.**
+  It follows PoB's `master` branch (releases), not `dev`, so it matches the PoB players
+  have installed. Upstream updates must stay a plain `git submodule update --remote`. If PoB itself
+  needs a change, it goes upstream as a pull request.
+- `crates/atlasforge-core` — Rust. Embeds LuaJIT via mlua and boots PoB headless.
+  - `lua/boot.lua` replaces PoB's HeadlessWrapper; `lua/api.lua` is the *only* place
+    that touches PoB internals (`build`, `calcsTab.mainOutput`, ...). When upstream
+    refactors break something, fix it there.
+  - `Engine` sets the process working directory to `engine/pob2/src` (PoB uses relative
+    paths): one engine per process, absolute paths everywhere else.
+  - `EngineHandle` runs the engine on its own thread; apps use that, never `Engine` directly.
+- `app/` — Tauri 2 desktop app. `src-tauri/` is Rust (commands call `EngineHandle`),
+  `src/` is React + TypeScript. `src/engine.ts` mirrors the Rust types in `stats.rs`.
+- Planned: `crates/atlasforge-mcp` (MCP server on top of core), build optimizer.
+
+## UI (app/src)
+
+- Package manager and script runner is **Bun** (no Node.js): `bun install`, `bun run <script>`,
+  `bun x <tool>` (the Windows install has no `bunx` shim). Never use npm/npx or commit a `package-lock.json`.
+- Tailwind CSS v4 + shadcn/ui, always dark (`<html class="dark">`). Add shadcn components with
+  `bun x --bun shadcn@latest add <name>`; they land in `src/components/ui/` and may be edited there.
+- Layout and text use [layout-kit](https://github.com/janhoff2000/layout-kit): `VStack`, `HStack`,
+  `Stack`, `ZStack`, `Spacer`, `Grid`, `Text` from `@/components/ui/layout` and `@/components/ui/text`.
+  No raw `div`/`p`/`span`/`h1`..., no layout classes (flex, gap, padding, margin, font sizes) in
+  feature code; `className` is for visual classes only (colors, borders, radius, width/height).
+  `bun run lint` (oxlint) enforces this. Update the kit with `bun x --bun shadcn@latest add @layout-kit/all --overwrite`.
+- The passive tree will be its own WebGL canvas component; layout-kit does not apply inside it.
+
+## Design
+
+- Linear-style ("option A"): a quiet sidebar for navigation, the work in one raised panel, and
+  the stat column always visible on the right. Colours and type follow
+  `docs/design/references/linear-DESIGN.md` (near-black surface ladder, hairline borders, Inter,
+  lavender `#5e6ad2` as the only interface accent). Method: `.claude/skills/linear-design-principles`.
+- Every other colour is a game colour from PoB (stat labels, item rarity) and carries meaning.
+  Use `text-gain` / `text-loss` for better and worse values.
+- Screens keep PoB's tab names and order (`docs/design/pob-layout.md`), and each one says in a
+  sentence what it is for. No warm browns, cream, brass or serif display type: the user rejected
+  that look as too much like Claude.
+
+## Rules
+
+- The engine computes every number. The UI and any AI features never do game math.
+- Keep `atlasforge-core` free of UI code.
+- Run `cargo test -p atlasforge-core --release` after engine-related changes:
+  `tests/reference/` holds builds saved by real PoB, and our numbers must match.
+
+## Commands
+
+```powershell
+cargo run -p atlasforge-core --release --example probe [-- build.xml]
+cargo test -p atlasforge-core --release
+cd app; bun install; bun tauri dev
+```

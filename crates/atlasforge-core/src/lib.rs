@@ -1,0 +1,19 @@
+//! Atlasforge core: runs the Path of Building (PoE2) calculation engine
+//! headless inside Rust, and exposes builds and their stats as plain data.
+//!
+//! - [`Engine`] owns one Lua state running PoB. It is not thread-safe and
+//!   changes the process working directory, so use one per process.
+//! - [`EngineHandle`] runs an `Engine` on its own thread and is what apps
+//!   (the desktop UI, the MCP server) should use.
+
+mod codec;
+mod engine;
+mod error;
+mod handle;
+mod stats;
+
+pub use codec::{decode_build_code, encode_build_code};
+pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
+pub use error::{Error, Result};
+pub use handle::EngineHandle;
+pub use stats::{BuildStats, CharacterInfo, DisplayStat};

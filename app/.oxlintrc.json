@@ -1,0 +1,18 @@
+{
+  "jsPlugins": ["./lint/layout-kit-plugin.mjs"],
+  "rules": {
+    "layout-kit/no-raw-elements": "error",
+    "layout-kit/no-layout-classes": "error",
+    "layout-kit/require-disable-reason": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/components/ui/**"],
+      "rules": {
+        "layout-kit/no-raw-elements": "off",
+        "layout-kit/no-layout-classes": "off"
+      }
+    }
+  ],
+  "options": { "reportUnusedDisableDirectives": "error" }
+}

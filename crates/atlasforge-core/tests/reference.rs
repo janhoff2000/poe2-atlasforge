@@ -1,0 +1,88 @@
+//! Reference tests against the real Path of Building app.
+//!
+//! When PoB saves a build, it stores its own calculated numbers in the file as
+//! `<PlayerStat stat="..." value="..."/>`. Every `.xml` build in
+//! `tests/reference/` (repository root) is loaded into our embedded engine and
+//! must produce the same numbers. See tests/reference/README.md.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use atlasforge_core::{Engine, EngineConfig};
+
+/// Relative difference we accept (rounding in the saved file).
+const TOLERANCE: f64 = 1e-4;
+
+fn close(a: f64, b: f64) -> bool {
+    (a - b).abs() <= TOLERANCE * a.abs().max(b.abs()).max(1.0)
+}
+
+fn saved_player_stats(xml: &str) -> Vec<(String, f64)> {
+    let doc = roxmltree::Document::parse(xml).expect("build file is valid XML");
+    doc.descendants()
+        .filter(|n| n.has_tag_name("PlayerStat"))
+        .filter_map(|n| Some((n.attribute("stat")?.to_owned(), n.attribute("value")?.parse().ok()?)))
+        .collect()
+}
+
+/// Every `.xml` build in `dir` as (name, contents). A missing folder has none.
+fn builds_in(dir: &std::path::Path, prefix: &str) -> Vec<(String, String)> {
+    std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|ext| ext == "xml"))
+                .map(|p| {
+                    let name = format!("{prefix}{}", p.file_stem().unwrap().to_string_lossy());
+                    (name, std::fs::read_to_string(&p).unwrap())
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn matches_path_of_building() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/reference");
+    // `local/` is git-ignored: personal builds that should be tested but not published.
+    let mut builds = builds_in(&dir, "");
+    builds.extend(builds_in(&dir.join("local"), "local/"));
+    builds.sort();
+
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+
+    // Smoke test: an empty character calculates and has life.
+    engine.new_build().unwrap();
+    let life = engine.stats().unwrap().output.get("Life").copied().unwrap_or(0.0);
+    assert!(life > 0.0, "a new level-1 build should have life, got {life}");
+
+    if builds.is_empty() {
+        eprintln!("no reference builds in {} yet: only the smoke test ran", dir.display());
+        return;
+    }
+
+    let mut failures = Vec::new();
+    for (name, xml) in &builds {
+        let expected = saved_player_stats(xml);
+        engine.load_xml(xml, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let stats = engine.stats().unwrap();
+        let actual: HashMap<&str, f64> = stats
+            .output
+            .iter()
+            .map(|(k, v)| (k.as_str(), *v))
+            .chain(stats.display.iter().map(|s| (s.key.as_str(), s.value)))
+            .collect();
+
+        let mut compared = 0;
+        for (stat, want) in &expected {
+            let Some(&got) = actual.get(stat.as_str()) else { continue };
+            compared += 1;
+            if !close(got, *want) {
+                failures.push(format!("{name}: {stat} is {got}, PoB saved {want}"));
+            }
+        }
+        assert!(compared > 0, "{name}: no saved PlayerStat values could be compared");
+        eprintln!("{name}: {compared}/{} saved stats compared", expected.len());
+    }
+    assert!(failures.is_empty(), "differences from Path of Building:\n{}", failures.join("\n"));
+}

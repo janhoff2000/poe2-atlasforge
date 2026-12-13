@@ -1,0 +1,19 @@
+[package]
+name = "atlasforge-core"
+description = "Runs the Path of Building (PoE2) calculation engine headless and exposes it to Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# PoB-PoE2 uses LuaJIT's compound assignment (`x += 1`, added July 2026), so the
+# vendored LuaJIT must be at least luajit-src 210.7.3 (mlua 0.12+).
+mlua = { version = "0.12", features = ["luajit", "vendored", "serialize"] }
+serde.workspace = true
+thiserror.workspace = true
+flate2 = "1"
+base64 = "0.22"
+
+[dev-dependencies]
+memory-stats = "1"
+roxmltree = "0.20"

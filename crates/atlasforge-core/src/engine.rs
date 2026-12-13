@@ -1,0 +1,166 @@
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
+
+use crate::codec;
+use crate::{BuildStats, Error, Result};
+
+const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
+const BOOT: &str = include_str!("../lua/boot.lua");
+const API: &str = include_str!("../lua/api.lua");
+
+/// Where to find Path of Building and where it may write its settings.
+#[derive(Debug, Clone)]
+pub struct EngineConfig {
+    /// The PathOfBuilding-PoE2 checkout (the `engine/pob2` submodule).
+    pub engine_dir: PathBuf,
+    /// Folder PoB uses as its "user path" (settings, caches). Never inside the submodule.
+    pub user_dir: PathBuf,
+}
+
+impl EngineConfig {
+    pub fn new(engine_dir: impl Into<PathBuf>) -> Self {
+        Self { engine_dir: engine_dir.into(), user_dir: default_user_dir() }
+    }
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self::new(default_engine_dir())
+    }
+}
+
+/// `ATLASFORGE_ENGINE_DIR` if set, else the submodule in this repository.
+pub fn default_engine_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("ATLASFORGE_ENGINE_DIR") {
+        return dir.into();
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/pob2")
+}
+
+/// `%LOCALAPPDATA%\Atlasforge\pob`, falling back to the temp folder.
+pub fn default_user_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Atlasforge")
+        .join("pob")
+}
+
+/// One running Path of Building engine.
+///
+/// PoB resolves its files relative to the working directory, so creating an
+/// engine sets the process working directory to `engine_dir/src`. Use one
+/// engine per process, and absolute paths everywhere else.
+pub struct Engine {
+    lua: Lua,
+}
+
+impl Engine {
+    /// Boots PoB: loads all game data and the mod cache. Takes a few seconds.
+    pub fn new(config: &EngineConfig) -> Result<Self> {
+        let engine_dir = std::path::absolute(&config.engine_dir)?;
+        let src_dir = engine_dir.join("src");
+        if !src_dir.join("HeadlessWrapper.lua").is_file() {
+            return Err(Error::EngineNotFound(engine_dir));
+        }
+        std::fs::create_dir_all(&config.user_dir)?;
+        let user_dir = std::path::absolute(&config.user_dir)?;
+        std::env::set_current_dir(&src_dir)?;
+
+        // SAFETY: PoB is trusted code and expects the full LuaJIT standard
+        // library (jit, bit, ffi, debug), as in its own runtime.
+        let lua = unsafe { Lua::unsafe_new_with(StdLib::ALL, LuaOptions::default()) };
+
+        let globals = lua.globals();
+        globals.set("__af_src_dir", lua_path(&src_dir))?;
+        globals.set("__af_runtime_lua_dir", lua_path(&engine_dir.join("runtime").join("lua")))?;
+        globals.set("__af_user_path", format!("{}/", lua_path(&user_dir)))?;
+        globals.set(
+            "__af_inflate",
+            lua.create_function(|lua, data: mlua::LuaString| match codec::inflate(&data.as_bytes()) {
+                Ok(out) => Ok(Value::String(lua.create_string(&out)?)),
+                Err(_) => Ok(Value::Nil),
+            })?,
+        )?;
+        globals.set(
+            "__af_deflate",
+            lua.create_function(|lua, (data, gzip): (mlua::LuaString, Option<bool>)| {
+                let out = codec::deflate(&data.as_bytes(), gzip.unwrap_or(false))
+                    .map_err(mlua::Error::external)?;
+                lua.create_string(&out)
+            })?,
+        )?;
+        let started = Instant::now();
+        globals.set(
+            "__af_get_time",
+            lua.create_function(move |_, ()| Ok(started.elapsed().as_millis() as f64))?,
+        )?;
+
+        lua.load(UTF8_SHIM).set_name("@atlasforge/utf8_shim.lua").exec()?;
+        lua.load(BOOT).set_name("@atlasforge/boot.lua").exec()?;
+        lua.load(API).set_name("@atlasforge/api.lua").exec()?;
+
+        Ok(Self { lua })
+    }
+
+    /// Replaces the current build with an empty level-1 character.
+    pub fn new_build(&mut self) -> Result<()> {
+        self.call("af_new_build", ())
+    }
+
+    /// Loads build XML (as saved by PoB) and calculates it.
+    pub fn load_xml(&mut self, xml: &str, name: &str) -> Result<()> {
+        self.call("af_load_xml", (xml, name))
+    }
+
+    /// Loads a PoB build code (or raw build XML) and calculates it.
+    pub fn load_build_code(&mut self, code: &str) -> Result<()> {
+        let xml = codec::decode_build_code(code)?;
+        self.load_xml(&xml, "Imported build")
+    }
+
+    /// Recalculates the current build from scratch.
+    pub fn recalculate(&mut self) -> Result<()> {
+        self.call("af_recalc", ())
+    }
+
+    /// The current build's calculated stats.
+    pub fn stats(&mut self) -> Result<BuildStats> {
+        let value: Value = self.call("af_stats", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Bytes currently used by the Lua heap (the engine's data and state).
+    pub fn lua_memory_bytes(&self) -> usize {
+        self.lua.used_memory()
+    }
+
+    /// Runs a full garbage collection. PoB lets garbage grow to 4x before
+    /// collecting, so call this after big one-off work like loading a build.
+    pub fn collect_garbage(&self) -> Result<()> {
+        Ok(self.lua.gc_collect()?)
+    }
+
+    /// Runs a Lua chunk inside the engine and returns its results as text. For debugging
+    /// differences from PoB; apps go through the typed methods above.
+    pub fn eval(&self, chunk: &str) -> Result<String> {
+        let values: mlua::MultiValue = self.lua.load(chunk).set_name("=eval").eval()?;
+        Ok(values
+            .iter()
+            .map(|v| v.to_string().unwrap_or_else(|_| format!("{v:?}")))
+            .collect::<Vec<_>>()
+            .join("\t"))
+    }
+
+    fn call<A: IntoLuaMulti, R: FromLuaMulti>(&self, name: &str, args: A) -> Result<R> {
+        let func: Function = self.lua.globals().get(name)?;
+        Ok(func.call(args)?)
+    }
+}
+
+/// Lua-friendly path: forward slashes, no trailing separator.
+fn lua_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_owned()
+}
