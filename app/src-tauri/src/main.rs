@@ -1,12 +1,14 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod gem_icons;
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atlasforge_core::{
-    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, NodeChoice, NodePreview, SavedBuild,
-    TreeAllocation, TreeLayout,
+    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, SavedBuild,
+    SkillEdit, Skills, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
 use tauri::http::{header, Response};
@@ -142,6 +144,97 @@ async fn toggle_node(
     .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
+/// What a change on the Skills tab did: the recalculated build and the groups as they are now,
+/// or why PoB refused.
+#[derive(Serialize)]
+struct SkillsChange {
+    result: Option<CalcResult>,
+    skills: Skills,
+    message: Option<String>,
+}
+
+/// The Skills tab's socket groups and main skill.
+#[tauri::command]
+async fn skills(engine: State<'_, EngineHandle>) -> Result<Skills, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.skills()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// The gems PoB's gem picker offers.
+#[tauri::command]
+async fn gem_list(engine: State<'_, EngineHandle>) -> Result<Vec<GemInfo>, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.gem_list()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// PoB's Gem Options.
+#[tauri::command]
+async fn gem_options(engine: State<'_, EngineHandle>) -> Result<GemOptions, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.gem_options()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Changes PoB's Gem Options, and returns them as PoB keeps them.
+#[tauri::command]
+async fn set_gem_options(engine: State<'_, EngineHandle>, options: GemOptions) -> Result<GemOptions, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.set_gem_options(&options)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// What each gem would do to the sort stat if it were added to a group.
+#[tauri::command]
+async fn rank_gems(engine: State<'_, EngineHandle>, group: u32, supports: bool) -> Result<GemRanking, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.rank_gems(group, supports)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// PoB's tooltip for a gem in a socket group, or for any gem as the gem picker would add it.
+#[tauri::command]
+async fn gem_tooltip(engine: State<'_, EngineHandle>, gem: GemRef) -> Result<GemTooltip, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.gem_tooltip(&gem)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Makes a change on the Skills tab as PoB does, and recalculates.
+#[tauri::command]
+async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result<SkillsChange, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        engine.call(move |engine| {
+            let started = Instant::now();
+            let change = engine.edit_skills(&edit)?;
+            let result = if change.changed {
+                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+                Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+            } else {
+                None
+            };
+            Ok(SkillsChange { result, skills: engine.skills()?, message: change.message })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e: atlasforge_core::Error| e.to_string())
+}
+
 /// The tree tab's history buttons.
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -196,10 +289,18 @@ async fn node_choices(engine: State<'_, EngineHandle>, id: u32) -> Result<Vec<No
         .map_err(|e| e.to_string())
 }
 
-/// Serves PoB's artwork (the passive tree's `TreeData` and the tooltips' `Assets`) from the
-/// engine, so it is used where PoB ships it. The page loads it from `http://pob.localhost/`.
+/// Serves PoB's artwork (the passive tree's `TreeData`, the tooltips' `Assets` and skill icons
+/// as `gem-icon/<atlas>/<layer>.png`) from the engine, so it is used where PoB ships it. The
+/// page loads it from `http://pob.localhost/`.
 fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
     let relative = path.trim_start_matches('/');
+    if let Some(icon) = relative.strip_prefix("gem-icon/") {
+        let png = icon
+            .strip_suffix(".png")
+            .and_then(|icon| icon.rsplit_once('/'))
+            .and_then(|(atlas, layer)| gem_icons::png(pob_src, atlas, layer.parse().ok()?));
+        return art_response(png, "image/png");
+    }
     let public = relative.starts_with("TreeData/") || relative.starts_with("Assets/");
     let safe = public && relative.split('/').all(|part| {
         !part.is_empty() && !part.starts_with('.') && part.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
@@ -211,6 +312,10 @@ fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
         _ => "",
     };
     let body = if safe && !content_type.is_empty() { std::fs::read(&file).ok() } else { None };
+    art_response(body, content_type)
+}
+
+fn art_response(body: Option<Vec<u8>>, content_type: &str) -> Response<Vec<u8>> {
     let response = Response::builder().header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
     match body {
         Some(bytes) => response
@@ -235,7 +340,7 @@ fn main() {
             let path = request.uri().path().to_owned();
             std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
         })
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes, edit_tree])
+        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes, edit_tree, skills, gem_list, edit_skills, gem_options, set_gem_options, rank_gems, gem_tooltip])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
 }

@@ -4,7 +4,7 @@ use std::time::Instant;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
 use crate::codec;
-use crate::{BuildStats, Error, NodeChoice, NodePreview, NodeToggle, Result, TreeAllocation, TreeLayout};
+use crate::{BuildStats, Error, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, NodeToggle, Result, SkillEdit, SkillEditResult, Skills, TreeAllocation, TreeLayout};
 
 const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
 const BOOT: &str = include_str!("../lua/boot.lua");
@@ -189,6 +189,53 @@ impl Engine {
     /// The options a node offers: attributes or a notable's variants. Empty for other nodes.
     pub fn node_choices(&mut self, id: u32) -> Result<Vec<NodeChoice>> {
         let value: Value = self.call("af_node_choices", id)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The Skills tab: every socket group of the active skill set and which one is the main skill.
+    pub fn skills(&mut self) -> Result<Skills> {
+        let value: Value = self.call("af_skills", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The gems PoB's gem picker offers, by name.
+    pub fn gem_list(&mut self) -> Result<Vec<GemInfo>> {
+        let value: Value = self.call("af_gem_list", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// PoB's Gem Options, as saved with the build.
+    pub fn gem_options(&mut self) -> Result<GemOptions> {
+        let value: Value = self.call("af_gem_options", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Changes PoB's Gem Options; returns them as PoB keeps them (quality is capped at 23).
+    pub fn set_gem_options(&mut self, options: &GemOptions) -> Result<GemOptions> {
+        let options = self.lua.to_value(options)?;
+        let value: Value = self.call("af_set_gem_options", options)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// What each support (or, with `supports` false, each skill gem) would do to the sort stat if
+    /// it were added to `group`, as PoB's gem picker works it out.
+    pub fn rank_gems(&mut self, group: u32, supports: bool) -> Result<GemRanking> {
+        let value: Value = self.call("af_rank_gems", (group, supports))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// PoB's tooltip for a gem, as its Skills tab shows it on hover.
+    pub fn gem_tooltip(&mut self, gem: &GemRef) -> Result<GemTooltip> {
+        let gem = self.lua.to_value(gem)?;
+        let value: Value = self.call("af_gem_tooltip", gem)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Makes a change on the Skills tab as PoB's controls do, then recalculates. Every change can
+    /// be undone with [`SkillEdit::Undo`].
+    pub fn edit_skills(&mut self, edit: &SkillEdit) -> Result<SkillEditResult> {
+        let edit = self.lua.to_value(edit)?;
+        let value: Value = self.call("af_edit_skills", edit)?;
         Ok(self.lua.from_value(value)?)
     }
 

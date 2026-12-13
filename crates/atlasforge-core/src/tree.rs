@@ -249,7 +249,7 @@ pub struct NodePreview {
 }
 
 /// One display stat's change, formatted by PoB.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StatChange {
     pub label: String,
     /// The change in the stat's own unit, e.g. `+15` or `-1,204.5`.

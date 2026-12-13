@@ -13,3 +13,6 @@ tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 atlasforge-core = { path = "../../crates/atlasforge-core" }
+zstd = "0.14.5"
+png = "0.18.1"
+texture2ddecoder = "0.1.2"

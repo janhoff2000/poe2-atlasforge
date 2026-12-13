@@ -11,6 +11,7 @@ mod engine;
 mod error;
 mod handle;
 mod saved_builds;
+mod skills;
 mod stats;
 mod tree;
 
@@ -19,6 +20,11 @@ pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
 pub use error::{Error, Result};
 pub use handle::EngineHandle;
 pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
+pub use skills::{
+    ColorRun, Corruption, DefaultGemLevel, Gem, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,
+    SkillEdit, SkillEditResult, TooltipLine,
+    Skills, SocketGroup, SupportFilter, WeaponSet,
+};
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};
 pub use tree::{
     AllocatedNode, AscendancyArt, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, PassivePoints, PointCount, Sprite, StatChange,

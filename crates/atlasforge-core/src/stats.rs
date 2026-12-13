@@ -20,6 +20,9 @@ pub struct CharacterInfo {
     pub class_name: Option<String>,
     pub ascendancy: Option<String>,
     pub main_skill: Option<String>,
+    /// Why PoB turned the main skill off ("Main Hand weapon is not usable with this skill").
+    #[serde(default)]
+    pub main_skill_disabled: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

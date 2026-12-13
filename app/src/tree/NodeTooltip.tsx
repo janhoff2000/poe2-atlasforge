@@ -28,8 +28,8 @@ const COLOR = {
 };
 
 /** The game's typefaces, when installed; Georgia is the closest that ships with Windows. */
-const FONTIN = '"Fontin", Georgia, serif';
-const FONTIN_SMALL_CAPS = '"Fontin SmallCaps", Georgia, serif';
+export const FONTIN = '"Fontin", Georgia, serif';
+export const FONTIN_SMALL_CAPS = '"Fontin SmallCaps", Georgia, serif';
 
 /** Gap between the cursor and the tooltip, and the least room kept to the canvas edges. */
 const OFFSET = 16;
@@ -51,7 +51,7 @@ function pathHeading(preview: NodePreview): string {
 }
 
 /** A comparison as a table: stat, change in its own unit, and the relative change where PoB gives one. */
-function Changes({ heading, changes }: { heading: string; changes: StatChange[] }) {
+export function Changes({ heading, changes }: { heading: string; changes: StatChange[] }) {
   return (
     <div className="flex flex-col gap-1">
       <div style={{ color: COLOR.normal, fontSize: 13 }}>{heading}</div>

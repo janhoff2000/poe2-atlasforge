@@ -11,8 +11,8 @@ import {
   RotateCw,
   Shirt,
   SlidersHorizontal,
-  Sparkles,
   Users,
+  Gem,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,8 @@ import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
+import { SkillsView } from "@/skills/SkillsView";
+import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CalcResult,
@@ -68,7 +70,7 @@ type Screen = {
 const screenGroups: Screen[][] = [
   [
     { id: "tree", label: "Tree", icon: Network, about: "Spend passive points and see what each node changes." },
-    { id: "skills", label: "Skills", icon: Sparkles, about: "Choose your skill gems and supports, and which skill the numbers are for." },
+    { id: "skills", label: "Skills", icon: Gem, about: "Choose your skill gems and supports, and the weapon sets you use them with." },
     { id: "items", label: "Items", icon: Shirt, about: "Equip gear and see what an item would change before you swap it." },
     { id: "calcs", label: "Calcs", icon: Calculator, about: "Every number broken down, so you can see where it comes from." },
   ],
@@ -182,7 +184,7 @@ export default function App() {
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
         />
         <HStack fill align="stretch" className="min-h-0">
-          <VStack fill className="min-h-0">
+          <VStack fill className="min-h-0 min-w-0">
             {screen.id === importScreen.id ? (
               <ImportView
                 saved={saved}
@@ -198,11 +200,13 @@ export default function App() {
               ) : (
                 <NotBuiltYet screen={screen} note="Loading the tree…" />
               )
+            ) : screen.id === "skills" ? (
+              <SkillsView result={result} about={screen.about} onResult={setResult} />
             ) : (
               <NotBuiltYet screen={screen} />
             )}
           </VStack>
-          <StatColumn result={result} status={status} />
+          <StatColumn result={result} status={status} onResult={setResult} />
         </HStack>
       </VStack>
 
@@ -652,19 +656,21 @@ function NotBuiltYet({ screen, note = "This screen isn't built yet." }: { screen
 }
 
 /** Always visible, like PoB's sidebar: every stat PoB shows, in PoB's groups and colours. */
-function StatColumn({ result, status }: { result: CalcResult | null; status: Status }) {
+function StatColumn({
+  result,
+  status,
+  onResult,
+}: {
+  result: CalcResult | null;
+  status: Status;
+  onResult: (result: CalcResult) => void;
+}) {
   const groups = groupStats(result?.stats.display ?? []);
-  const mainSkill = result?.stats.character.main_skill;
 
   return (
     <VStack as="aside" aria-label="Character stats" className="w-72 shrink-0 border-l">
-      <VStack gap="xs" paddingX="lg" paddingY="md" className="border-b">
-        <Text variant="caption1" tone="secondary">
-          Main skill
-        </Text>
-        <Text variant="callout" weight="medium" lines={1}>
-          {mainSkill ?? "None selected"}
-        </Text>
+      <VStack paddingX="lg" paddingY="md" className="border-b">
+        <StatsSkillPicker result={result} onResult={onResult} />
       </VStack>
 
       <ScrollArea className="min-h-0 flex-1">

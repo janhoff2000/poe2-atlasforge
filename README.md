@@ -44,9 +44,10 @@ bun tauri dev                                             # run the desktop app
 
 ## Updating Path of Building
 
-The submodule follows PoB's `master` branch, so this moves to the latest release.
-The submodule is a shallow clone that only knows PoB's default branch (`dev`), so the
-first command is needed once per clone:
+The submodule follows PoB's `master` branch (set in `.gitmodules`), so this moves to the
+latest release. It is a shallow clone, and a shallow clone only fetches the branch GitHub
+marks as default, which for PoB is `dev`. The first command lets it fetch `master` too;
+it is needed once per clone:
 
 ```powershell
 git -C engine/pob2 remote set-branches origin master
