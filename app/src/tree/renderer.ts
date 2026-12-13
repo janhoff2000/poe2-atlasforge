@@ -35,6 +35,11 @@ const WEAPON_SET_TINT: Record<number, Tint> = {
 /** PoB turns the nodes that depend on a hovered allocated node red. */
 const DEPENDENT: Tint = [1, 0, 0, 1];
 const BACKGROUND: Tint = [0.031, 0.043, 0.059, 1];
+/** PassiveTreeView rings search matches with this red ring. */
+const SEARCH_RING = "Assets/small_ring.png";
+const SEARCH_TINT: Tint = [1, 0, 0, 1];
+/** PoB's ring is 140 tree units across at its default zoom. */
+const SEARCH_RING_HALF = 140;
 
 /** The class portrait sheets are 3000 px; half of that is plenty at tree zoom and saves GPU memory. */
 const HALF_RESOLUTION = /^background-/;
@@ -131,6 +136,8 @@ export class TreeRenderer {
   /** The hovered node's path or dependents, drawn over the tree so hovering never rebuilds it. */
   private overlay: Mesh;
   private hover: Mesh;
+  private search: Mesh;
+  private matches: number[] = [];
   private hoverId: number | null = null;
   private nodesById: Map<number, TreeNode>;
   private textures = new Map<string, WebGLTexture>();
@@ -156,6 +163,7 @@ export class TreeRenderer {
     this.tree = new Mesh(gl, this.program);
     this.overlay = new Mesh(gl, this.program);
     this.hover = new Mesh(gl, this.program);
+    this.search = new Mesh(gl, this.program);
     this.nodesById = new Map(layout.nodes.map((n) => [n.id, n]));
     const ext = gl.getExtension("EXT_texture_filter_anisotropic");
     this.anisotropy = ext ? { ext, max: Math.min(8, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) } : null;
@@ -213,6 +221,30 @@ export class TreeRenderer {
     for (const range of ranges) this.load(range.file);
   }
 
+  /** Rings the nodes a tree search found, as PoB does; an empty list clears them. */
+  setSearchMatches(ids: number[]) {
+    this.matches = ids;
+    this.rebuildSearch();
+  }
+
+  private rebuildSearch() {
+    const vertices: number[] = [];
+    const uv = [0, 0, 1, 0, 1, 1, 0, 1];
+    const [r, g, b, a] = SEARCH_TINT;
+    for (const id of this.matches) {
+      const node = this.nodesById.get(id);
+      if (!node || !this.visible.has(id)) continue;
+      const h = SEARCH_RING_HALF;
+      const corners = [node.x - h, node.y - h, node.x + h, node.y - h, node.x + h, node.y + h, node.x - h, node.y + h];
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        vertices.push(corners[i * 2], corners[i * 2 + 1], uv[i * 2], uv[i * 2 + 1], r * a, g * a, b * a, a);
+      }
+    }
+    const count = vertices.length / FLOATS_PER_VERTEX;
+    this.search.upload(new Float32Array(vertices), count ? [{ layer: Layer.Frame, file: SEARCH_RING, first: 0, count }] : []);
+    if (count) this.loadAsset(SEARCH_RING);
+  }
+
   private shown(node: TreeNode): TreeNode {
     const icon = this.chosenIcons.get(node.id);
     return icon ? { ...node, icon } : node;
@@ -253,6 +285,7 @@ export class TreeRenderer {
     const { vertices, ranges } = batch.finish();
     this.tree.upload(vertices, ranges);
     for (const range of ranges) this.load(range.file);
+    this.rebuildSearch();
   }
 
   draw(camera: Camera, width: number, height: number, dpr: number, hoverId: number | null) {
@@ -282,6 +315,7 @@ export class TreeRenderer {
     this.overlay.draw(this.textures, Layer.Portrait, Layer.Connector);
     this.tree.draw(this.textures, Layer.Icon, Layer.Frame);
     this.overlay.draw(this.textures, Layer.Icon, Layer.Frame);
+    this.search.draw(this.textures, Layer.Frame, Layer.Frame);
     this.hover.draw(this.textures, Layer.Portrait, Layer.Frame);
     gl.bindVertexArray(null);
   }
@@ -310,6 +344,7 @@ export class TreeRenderer {
     this.tree.dispose();
     this.overlay.dispose();
     this.hover.dispose();
+    this.search.dispose();
     gl.deleteProgram(this.program);
   }
 
@@ -335,9 +370,17 @@ export class TreeRenderer {
   }
 
   private load(file: string) {
+    this.fetchTexture(file, `${POB_ART_URL}TreeData/${this.layout.version}/${file}`);
+  }
+
+  private loadAsset(file: string) {
+    this.fetchTexture(file, POB_ART_URL + file);
+  }
+
+  private fetchTexture(file: string, url: string) {
     if (this.requested.has(file)) return;
     this.requested.add(file);
-    loadBitmap(`${POB_ART_URL}TreeData/${this.layout.version}/${file}`, HALF_RESOLUTION.test(file))
+    loadBitmap(url, HALF_RESOLUTION.test(file))
       .then((bitmap) => {
         if (this.disposed) return;
         this.textures.set(file, this.upload(bitmap, this.repeating.has(file)));

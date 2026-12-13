@@ -174,6 +174,13 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    /// The nodes PoB's tree search highlights: every word of `query` (or "quoted phrase") must
+    /// appear in a node's name, stats, modifiers, type or ascendancy. Empty for an empty query.
+    pub fn search_nodes(&mut self, query: &str) -> Result<Vec<u32>> {
+        let value: Value = self.call("af_search_nodes", query)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     /// The passive nodes the current build has allocated.
     pub fn tree_allocation(&mut self) -> Result<TreeAllocation> {
         let value: Value = self.call("af_allocation", ())?;

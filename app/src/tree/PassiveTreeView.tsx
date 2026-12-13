@@ -1,4 +1,6 @@
+import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import {
   type AttributeName,
@@ -8,6 +10,7 @@ import {
   nodeChoices,
   type NodePreview,
   nodePreview,
+  searchNodes,
   toggleNode,
   type TreeAllocation,
   type TreeLayout,
@@ -31,6 +34,9 @@ const ATTRIBUTE_KEYS: Record<string, AttributeName> = {
   "3": "Dexterity",
   d: "Dexterity",
 };
+
+/** How long typing pauses before the engine searches, so each keystroke doesn't start a search. */
+const SEARCH_DELAY_MS = 150;
 
 /** How far the mouse may move between press and release for it to count as a click, not a drag. */
 const CLICK_SLOP_PX = 5;
@@ -82,6 +88,9 @@ export function PassiveTreeView({
   const [hover, setHover] = useState<Hover | null>(null);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<number[] | null>(null);
 
   function requestDraw() {
     if (frameRef.current) return;
@@ -126,7 +135,36 @@ export function PassiveTreeView({
   }, [layout, allocation]);
 
   useEffect(() => {
+    if (!query.trim()) {
+      setMatches(null);
+      return;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      searchNodes(query)
+        .then((ids) => current && setMatches(ids))
+        .catch((err) => console.error("Could not search the tree:", err));
+    }, SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, allocation]);
+
+  useEffect(() => {
+    rendererRef.current?.setSearchMatches(matches ?? []);
+    requestDraw();
+  }, [matches, layout]);
+
+  useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+        return;
+      }
+      if (isTyping(e.target)) return;
       if (e.key === "Escape") setPicker(null);
       const attribute = ATTRIBUTE_KEYS[e.key.toLowerCase()];
       if (attribute && !e.ctrlKey && !e.metaKey && !e.altKey) heldAttributeRef.current = attribute;
@@ -388,6 +426,45 @@ export function PassiveTreeView({
         </div>
       )}
 
+      <div className="absolute top-3 left-3 flex items-center gap-2">
+        <div className="relative w-72">
+          <Input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                if (query) setQuery("");
+                else e.currentTarget.blur();
+              }
+            }}
+            placeholder="Search nodes (Ctrl+F)"
+            aria-label="Search the passive tree"
+            spellCheck={false}
+            className="bg-popover/90 pr-8 pl-8 backdrop-blur-sm dark:bg-popover/90"
+          />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          {query && (
+            <button
+              type="button"
+              aria-label="Clear the search"
+              className="absolute top-1/2 right-1.5 grid size-5 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+            >
+              <XIcon className="size-3.5" />
+            </button>
+          )}
+        </div>
+        {matches && (
+          <Text variant="footnote" tone={matches.length ? "secondary" : "tertiary"} className="tabular-nums">
+            {matches.length === 0 ? "No nodes match" : `${matches.length} ${matches.length === 1 ? "node" : "nodes"}`}
+          </Text>
+        )}
+      </div>
+
       <div className="pointer-events-none absolute bottom-3 left-4">
         <Text variant="footnote" tone="tertiary">
           Click a node to allocate or remove it · Drag to move · Scroll to zoom
@@ -395,6 +472,10 @@ export function PassiveTreeView({
       </div>
     </div>
   );
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
 /** A node allocated with a choice shows what was chosen, as PoB's tree does. */

@@ -163,3 +163,34 @@ fn clicking_nodes_allocates_and_removes_them_as_pob_does() {
     engine.toggle_node(attribute.id, None).expect("remove attribute node");
     assert!(!allocated(&mut engine).contains(&attribute.id));
 }
+
+#[test]
+fn searching_finds_the_nodes_pob_highlights() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let layout = engine.tree_layout().expect("tree layout");
+    let ids: HashSet<u32> = layout.nodes.iter().map(|n| n.id).collect();
+
+    assert!(engine.search_nodes("").expect("empty search").is_empty());
+    assert!(engine.search_nodes("   ").expect("blank search").is_empty());
+
+    let stun = engine.search_nodes("stun").expect("search stun");
+    assert!(stun.len() > 20, "many nodes mention stun, found {}", stun.len());
+    assert!(stun.iter().all(|id| ids.contains(id)), "matches are tree nodes");
+    let mentions = |id: &u32, word: &str| {
+        let node = layout.nodes.iter().find(|n| n.id == *id).expect("node in layout");
+        node.name.to_lowercase().contains(word) || node.stats.iter().any(|line| line.to_lowercase().contains(word))
+    };
+    assert!(stun.iter().filter(|id| mentions(id, "stun")).count() * 2 > stun.len(), "most matches say stun");
+
+    let both = engine.search_nodes("stun threshold").expect("two words");
+    assert!(!both.is_empty() && both.len() < stun.len(), "every word must match");
+    assert!(both.iter().all(|id| stun.contains(id)));
+
+    let phrase = engine.search_nodes("\"stun threshold\"").expect("quoted phrase");
+    assert!(phrase.len() <= both.len(), "a phrase matches only in that order");
+
+    let keystones = engine.search_nodes("keystone").expect("node type");
+    assert!(keystones.iter().all(|id| layout.nodes.iter().any(|n| n.id == *id)));
+    assert!(!keystones.is_empty());
+}

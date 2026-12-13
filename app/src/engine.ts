@@ -229,6 +229,12 @@ export const toggleNode = (id: number, pick?: { choice?: number; attribute?: Att
 
 export const nodeChoices = (id: number) => invoke<NodeChoice[]>("node_choices", { id });
 
+/**
+ * The nodes PoB's tree search highlights: every word (or "quoted phrase") must appear in a node's
+ * name, stats, modifiers, type or ascendancy.
+ */
+export const searchNodes = (query: string) => invoke<number[]>("search_nodes", { query });
+
 /** A build file in Path of Building's build folder (crates/atlasforge-core/src/saved_builds.rs). */
 export interface SavedBuild {
   name: string;

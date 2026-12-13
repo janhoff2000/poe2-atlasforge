@@ -645,3 +645,39 @@ function af_toggle_node(id, choice)
 	spec:AllocNode(node)
 	return changed()
 end
+
+-- The words of a tree search as PassiveTreeView splits them: "quoted phrases" stay whole, the
+-- rest is split on spaces, all lower case.
+local function searchWords(query)
+	local search = query:lower()
+	local words = { }
+	for phrase in search:gmatch('"([^"]*)"') do
+		table.insert(words, phrase)
+		search = search:gsub('"' .. phrase:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1") .. '"', "")
+	end
+	for word in search:gmatch("%S+") do
+		table.insert(words, word)
+	end
+	return words
+end
+
+-- The nodes PoB's tree search highlights for `query`: every word must appear in the node's
+-- name, a stat line, a modifier's name, its type or its ascendancy (PassiveTreeView
+-- DoesNodeMatchSearchParams).
+function af_search_nodes(query)
+	requireCalculated()
+	local viewer = build.treeTab.viewer
+	local words = searchWords(query or "")
+	local ids = { }
+	if #words == 0 then
+		return ids
+	end
+	viewer.searchParams = words
+	for id, node in pairs(build.spec.nodes) do
+		if viewer:DoesNodeMatchSearchParams(build, node) then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	return ids
+end

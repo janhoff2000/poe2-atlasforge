@@ -142,6 +142,16 @@ async fn toggle_node(
     .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
+/// The nodes PoB's tree search highlights for `query`.
+#[tauri::command]
+async fn search_nodes(engine: State<'_, EngineHandle>, query: String) -> Result<Vec<u32>, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.search_nodes(&query)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 /// The options a node offers (attributes, a notable's variants), to change an allocated one.
 #[tauri::command]
 async fn node_choices(engine: State<'_, EngineHandle>, id: u32) -> Result<Vec<NodeChoice>, String> {
@@ -191,7 +201,7 @@ fn main() {
             let path = request.uri().path().to_owned();
             std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
         })
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices])
+        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
 }
