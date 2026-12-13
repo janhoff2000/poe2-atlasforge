@@ -28,10 +28,146 @@ export interface BuildStats {
   output: Record<string, number>;
 }
 
+/**
+ * The passive tree as PoB's PassiveTreeView draws it (crates/atlasforge-core/src/tree.rs).
+ * Positions and sizes are tree units, y down; sizes are half extents.
+ */
+export interface TreeLayout {
+  /** PoB's tree version key, e.g. "1_0"; also the folder of the art files. */
+  version: string;
+  nodes: TreeNode[];
+  connectors: TreeConnector[];
+  sprites: Record<string, Sprite>;
+  /** Named whole-file images (the link textures), as file names. */
+  images: Record<string, string>;
+  classes: ClassArt[];
+  decorations: Decoration[];
+}
+
+export interface TreeNode {
+  id: number;
+  x: number;
+  y: number;
+  kind: "Normal" | "Notable" | "Keystone" | "Socket" | "ClassStart" | "AscendClassStart";
+  name: string;
+  stats: string[];
+  reminder: string[];
+  flavour: string | null;
+  /** PoB's tooltip header kind: PASSIVE, NOTABLE, KEYSTONE, JEWEL, ASCENDANCY, ORACLE_..., or UNKNOWN. */
+  header: string;
+  ascendancy: string | null;
+  /** How far from its centre PoB counts the mouse as over the node. */
+  radius: number;
+  /** Nodes that must all be allocated before this one shows. */
+  unlock: number[];
+  icon: string | null;
+  icon_size: number;
+  frames: { unalloc: string; path: string; alloc: string } | null;
+  frame_size: number;
+  effect: string | null;
+  effect_size: number;
+}
+
+/** A region of a sprite sheet, in texture coordinates, and its size in pixels. */
+export interface Sprite {
+  file: string;
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  w: number;
+  h: number;
+}
+
+export type LineState = "Normal" | "Intermediate" | "Active";
+
+/** PoB's textured quad for the link between two nodes; the texture is `images[art + state]`. */
+export interface TreeConnector {
+  a: number;
+  b: number;
+  ascendancy: string | null;
+  art: string;
+  uv: number[];
+  quads: Partial<Record<LineState, number[]>>;
+}
+
+export interface ClassArt {
+  id: number;
+  name: string;
+  start_node: number | null;
+  background: {
+    sprite: string;
+    x: number;
+    y: number;
+    size: number;
+    ring_sprite: string;
+    ring_size: number;
+    active_sprite: string;
+    active_size: number;
+  } | null;
+  ascendancies: {
+    id: string;
+    sprite: string;
+    x: number;
+    y: number;
+    size: number;
+    replace: string | null;
+    replace_by: string | null;
+  }[];
+}
+
+export interface Decoration {
+  x: number;
+  y: number;
+  sprite: string;
+  size: number;
+  unlock: number[];
+}
+
+export interface TreeAllocation {
+  version: string;
+  class_id: number;
+  ascendancy: string | null;
+  /** weapon_set: 0 for the shared tree, 1 or 2 for PoE2's weapon-set passive points. */
+  nodes: { id: number; weapon_set: number }[];
+}
+
 export interface CalcResult {
   stats: BuildStats;
+  allocation: TreeAllocation;
   elapsed_ms: number;
 }
+
+export const treeLayout = () => invoke<TreeLayout>("tree_layout");
+
+/** One display stat's change, formatted by PoB (crates/atlasforge-core/src/tree.rs). */
+export interface StatChange {
+  label: string;
+  /** e.g. "+15" or "-1,204.5". */
+  change: string;
+  /** e.g. "+4.9%", for stats PoB compares relatively. */
+  percent: string | null;
+  per_point: string | null;
+  better: boolean;
+  minion: boolean;
+}
+
+/** What hovering a node previews, as PoB's tooltip shows it. */
+export interface NodePreview {
+  /** "add" for a node not allocated, "remove" for an allocated one, "granted" when an item grants it. */
+  action: "add" | "remove" | "granted";
+  /** Passive points to reach the node; 0 when allocated. */
+  points: number;
+  reachable_without_path: boolean;
+  /** Nodes that come with this one: its path, or the nodes depending on an allocated node. */
+  path_length: number;
+  /** The nodes PoB highlights while the node is hovered. */
+  highlight: number[];
+  node_changes: StatChange[];
+  path_changes: StatChange[];
+}
+
+export const nodePreview = (id: number) => invoke<NodePreview>("node_preview", { id });
 
 /** A build file in Path of Building's build folder (crates/atlasforge-core/src/saved_builds.rs). */
 export interface SavedBuild {

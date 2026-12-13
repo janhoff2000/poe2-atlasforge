@@ -43,7 +43,10 @@ import {
   SavedBuild,
   SavedBuilds,
   savedBuilds,
+  TreeLayout,
+  treeLayout,
 } from "@/engine";
+import { PassiveTreeView } from "@/tree/PassiveTreeView";
 
 type Status =
   | { kind: "busy"; message: string }
@@ -93,6 +96,7 @@ export default function App() {
   const [buildName, setBuildName] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedBuilds | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
+  const [layout, setLayout] = useState<TreeLayout | null>(null);
 
   async function run(message: string, action: () => Promise<CalcResult>, then?: () => void) {
     setStatus({ kind: "busy", message });
@@ -136,6 +140,16 @@ export default function App() {
     if (screenId === importScreen.id) refreshSaved();
   }, [screenId]);
 
+  // The layout only changes with the tree version, and it is large, so fetch it once per version.
+  const treeVersion = result?.allocation.version;
+  useEffect(() => {
+    if (treeVersion && layout?.version !== treeVersion) {
+      treeLayout()
+        .then(setLayout)
+        .catch((err) => setStatus({ kind: "error", message: String(err) }));
+    }
+  }, [treeVersion]);
+
   const screen = allScreens.find((s) => s.id === screenId) ?? importScreen;
   const startNewBuild = () =>
     run("Creating a new build…", newBuild, () => {
@@ -171,6 +185,12 @@ export default function App() {
                 onRefresh={refreshSaved}
                 onPasteCode={() => setCodeOpen(true)}
               />
+            ) : screen.id === "tree" ? (
+              layout ? (
+                <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} />
+              ) : (
+                <NotBuiltYet screen={screen} note="Loading the tree…" />
+              )
             ) : (
               <NotBuiltYet screen={screen} />
             )}
@@ -524,7 +544,7 @@ function CodeDialog({
 }
 
 /** Says what a screen will be for, so the empty app still explains PoB's tabs. */
-function NotBuiltYet({ screen }: { screen: Screen }) {
+function NotBuiltYet({ screen, note = "This screen isn't built yet." }: { screen: Screen; note?: string }) {
   return (
     <VStack fill align="center" justify="center" padding="xl">
       <VStack gap="sm" align="center" className="max-w-sm">
@@ -536,7 +556,7 @@ function NotBuiltYet({ screen }: { screen: Screen }) {
           {screen.about}
         </Text>
         <Text variant="footnote" tone="tertiary" align="center">
-          This screen isn't built yet.
+          {note}
         </Text>
       </VStack>
     </VStack>

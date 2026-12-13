@@ -105,3 +105,311 @@ function af_stats()
 
 	return result
 end
+
+local function nodeIds(list)
+	local ids = { }
+	for _, id in ipairs(list or { }) do
+		table.insert(ids, id)
+	end
+	return ids
+end
+
+-- The header artwork PassiveTreeView:AddNodeName picks for a node's tooltip, as PoB's
+-- Tooltip names it (NOTABLE, ASCENDANCY, ORACLE_KEYSTONE, ...).
+local function tooltipHeader(node)
+	local header = ({ Normal = "PASSIVE", Notable = "NOTABLE", Socket = "JEWEL", Keystone = "KEYSTONE" })[node.type] or "UNKNOWN"
+	if (node.type == "Notable" or node.type == "Normal") and node.ascendancyName then
+		header = "ASCENDANCY"
+	end
+	if node.unlockConstraint and node.unlockConstraint.ascendancy then
+		header = "ORACLE_" .. header
+	end
+	return header
+end
+
+-- A node as PassiveTreeView draws it: an icon (greyed until allocated), a frame per state and
+-- a glow behind it. Sizes are half extents in tree units, as PoB's DrawAsset uses them.
+local function treeNode(tree, id, node)
+	local target = node.targetSize or { }
+	local stats, reminder = { }, { }
+	for _, line in ipairs(node.sd or { }) do
+		table.insert(stats, stripColors(line))
+	end
+	for _, line in ipairs(node.reminderText or { }) do
+		table.insert(reminder, stripColors(line))
+	end
+	local entry = {
+		id = id,
+		x = node.x,
+		y = node.y,
+		kind = node.type,
+		name = node.dn or "",
+		stats = stats,
+		reminder = reminder,
+		flavour = node.flavourText and stripColors(node.flavourText),
+		header = tooltipHeader(node),
+		ascendancy = node.ascendancyName,
+		radius = node.size or (target.overlay and target.overlay.width) or target.width or 0,
+		unlock = nodeIds(node.unlockConstraint and node.unlockConstraint.nodes),
+		icon = node.icon,
+		icon_size = target.width or 0,
+		frame_size = (target.overlay and target.overlay.width) or target.width or 0,
+		effect = node.activeEffectImage,
+		effect_size = target.effect and target.effect.width or 0,
+	}
+	if node.overlay then
+		entry.frames = { unalloc = node.overlay.unalloc, path = node.overlay.path, alloc = node.overlay.alloc }
+	end
+	if node.type == "ClassStart" then
+		entry.icon, entry.frames = nil, nil
+	elseif node.type == "AscendClassStart" then
+		local middle = "AscendancyMiddle"
+		if node.ascendancyName and tree.secondaryAscendNameMap and tree.secondaryAscendNameMap[node.ascendancyName] then
+			middle = "Azmeri" .. middle
+		end
+		entry.icon, entry.frames = nil, { unalloc = middle, path = middle, alloc = middle }
+	elseif node.type == "Socket" or node.containJewelSocket then
+		entry.icon = nil
+		entry.frame_size = target.width or entry.frame_size
+	end
+	return entry
+end
+
+local function classArt(tree, classId, class)
+	local entry = { id = classId, name = class.name, start_node = class.startNodeId, ascendancies = { } }
+	local bg = class.background
+	if bg then
+		entry.background = {
+			sprite = bg.image,
+			x = bg.x * tree.scaleImage,
+			y = bg.y * tree.scaleImage,
+			size = bg.width,
+			ring_sprite = "BGTree",
+			ring_size = bg.bg and bg.bg.width or 0,
+			active_sprite = "BGTreeActive",
+			active_size = bg.active and bg.active.width or 0,
+		}
+	end
+	for ascendId, ascend in pairs(class.classes or { }) do
+		if ascendId ~= 0 and ascend.background then
+			table.insert(entry.ascendancies, {
+				id = ascend.id or ascend.name,
+				sprite = ascend.background.image,
+				x = ascend.background.x * tree.scaleImage,
+				y = ascend.background.y * tree.scaleImage,
+				size = ascend.background.width,
+				replace = ascend.replace,
+				replace_by = ascend.replaceBy,
+			})
+		end
+	end
+	return entry
+end
+
+-- The passive tree as PoB's PassiveTreeView draws it, so a canvas outside PoB can draw it the
+-- same way. Positions and sizes are tree units (y down). Sprites are regions of sheets and
+-- images are whole files, both in TreeData/<version>/. Connectors are PoB's textured link
+-- quads, one per line state.
+function af_tree()
+	requireCalculated()
+	local tree = build.spec.tree
+	local result = {
+		version = tree.treeVersion,
+		nodes = { },
+		connectors = { },
+		sprites = { },
+		images = { },
+		classes = { },
+		decorations = { },
+	}
+
+	for id, node in pairs(tree.nodes) do
+		if node.x and node.group and not node.isProxy and not node.group.isProxy then
+			if node.type ~= "OnlyImage" then
+				table.insert(result.nodes, treeNode(tree, id, node))
+			elseif node.activeEffectImage then
+				table.insert(result.decorations, {
+					x = node.x,
+					y = node.y,
+					sprite = node.activeEffectImage,
+					size = node.targetSize and node.targetSize.width or 0,
+					unlock = nodeIds(node.unlockConstraint and node.unlockConstraint.nodes),
+				})
+			end
+		end
+	end
+
+	for _, connector in ipairs(tree.connectors or { }) do
+		local quads = { }
+		for state, vert in pairs(connector.vert or { }) do
+			quads[state] = { vert[1], vert[2], vert[3], vert[4], vert[5], vert[6], vert[7], vert[8] }
+		end
+		local c = connector.c
+		table.insert(result.connectors, {
+			a = connector.nodeId1,
+			b = connector.nodeId2,
+			ascendancy = connector.ascendancyName,
+			art = connector.connectionArt .. connector.type,
+			uv = { c[9], c[10], c[11], c[12], c[13], c[14], c[15], c[16] },
+			quads = quads,
+		})
+	end
+
+	for sheet, entries in pairs(tree.spriteCoords or { }) do
+		for name, coords in pairs(entries) do
+			local sprite = tree.spriteMap[name]
+			if sprite then
+				result.sprites[name] = {
+					file = sheet,
+					u0 = sprite[1],
+					v0 = sprite[2],
+					u1 = sprite[3],
+					v1 = sprite[4],
+					w = coords.w,
+					h = coords.h,
+				}
+			end
+		end
+	end
+	for name, asset in pairs(tree.assets or { }) do
+		if type(asset[1]) == "string" then
+			result.images[name] = asset[1]
+		end
+	end
+	for classId, class in pairs(tree.classes) do
+		table.insert(result.classes, classArt(tree, classId, class))
+	end
+
+	return result
+end
+
+-- Which nodes the current build has allocated. `weapon_set` is PoE2's weapon-set passive
+-- points: 0 for the shared tree, 1 or 2 for nodes that only count with that weapon set.
+function af_allocation()
+	requireCalculated()
+	local spec = build.spec
+	local result = {
+		version = spec.tree.treeVersion,
+		class_id = spec.curClassId,
+		ascendancy = spec.curAscendClassBaseName ~= "None" and spec.curAscendClassBaseName or nil,
+		nodes = { },
+	}
+	for id, node in pairs(spec.allocNodes) do
+		table.insert(result.nodes, { id = id, weapon_set = node.allocMode or 0 })
+	end
+	return result
+end
+
+-- PoB's CompareStatList, returning the changes instead of writing tooltip lines: each display
+-- stat that differs, formatted as PoB formats it ("+15", "+4.9%"), and whether it is a gain.
+local function statChanges(statList, actor, baseOutput, compareOutput, nodeCount, minion)
+	local changes = { }
+	if not (actor and baseOutput and compareOutput) then
+		return changes
+	end
+	local skillFlags = actor.mainSkill and actor.mainSkill.activeEffect and actor.mainSkill.activeEffect.statSet
+		and actor.mainSkill.activeEffect.statSet.skillFlags or { }
+	for _, stat in ipairs(statList or { }) do
+		if stat.stat and (not stat.flag or skillFlags[stat.flag]) and not stat.childStat and stat.stat ~= "SkillDPS" then
+			local after = compareOutput[stat.stat] or 0
+			local before = baseOutput[stat.stat] or 0
+			local diff = after - before
+			if stat.stat == "FullDPS" and not compareOutput[stat.stat] then
+				diff = 0
+			end
+			if (diff > 0.001 or diff < -0.001)
+				and (not stat.condFunc or stat.condFunc(after, compareOutput) or stat.condFunc(before, baseOutput)) then
+				local scale = (stat.pc or stat.mod) and 100 or 1
+				local change = {
+					label = stripColors(stat.label or stat.stat),
+					change = formatNumSep(string.format("%+" .. stat.fmt, diff * scale)),
+					better = (stat.lowerIsBetter and diff < 0) or (not stat.lowerIsBetter and diff > 0),
+					minion = minion,
+				}
+				if stat.compPercent and after ~= 0 and before ~= 0 then
+					change.percent = string.format("%+.1f%%", after / before * 100 - 100)
+				end
+				if nodeCount then
+					change.per_point = formatNumSep(string.format("%+" .. stat.fmt, diff * scale / nodeCount))
+				end
+				table.insert(changes, change)
+			end
+		end
+	end
+	return changes
+end
+
+local function allStatChanges(baseOutput, compareOutput, nodeCount)
+	local env = build.calcsTab.mainEnv
+	local changes = { }
+	if compareOutput then
+		if env.player.mainSkill and env.player.mainSkill.minion and baseOutput.Minion and compareOutput.Minion then
+			changes = statChanges(build.minionDisplayStats, env.minion, baseOutput.Minion, compareOutput.Minion, nodeCount, true)
+		end
+		for _, change in ipairs(statChanges(build.displayStats, env.player, baseOutput, compareOutput, nodeCount, false)) do
+			table.insert(changes, change)
+		end
+	end
+	return changes
+end
+
+-- What PoB's tooltip shows when hovering a node, from PassiveTreeView: the stat changes from
+-- the node alone and with the nodes it brings along (its path, or for an allocated node the
+-- nodes that depend on it), and the nodes PoB highlights while hovering.
+function af_node_preview(id)
+	requireCalculated()
+	local spec = build.spec
+	local node = spec.nodes[id]
+	if not node then
+		error("no passive node " .. tostring(id))
+	end
+	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
+	local path = (node.alloc and node.depends) or node.path or { }
+	local pathNodes = { }
+	for _, pathNode in pairs(path) do
+		pathNodes[pathNode] = true
+	end
+	local granted = build.calcsTab.mainEnv.grantedPassives[node.id]
+	local leaps = node.intuitiveLeapLikesAffecting or { }
+
+	local nodeOutput, pathOutput
+	if node.alloc then
+		nodeOutput = calcFunc({ removeNodes = { [node] = true } })
+		if #path > 1 then
+			pathOutput = calcFunc({ removeNodes = pathNodes })
+		end
+	elseif granted then
+		nodeOutput = calcFunc({ removeNodes = { [node.id] = true } })
+	else
+		nodeOutput = calcFunc({ addNodes = { [node] = true } })
+		if #path > 1 then
+			pathOutput = calcFunc({ addNodes = pathNodes })
+		end
+	end
+	local showPath = #path > 1 and not granted and (#leaps == 0 or node.alloc)
+
+	local highlight = { }
+	if node.alloc then
+		for _, depNode in pairs(node.depends or { }) do
+			table.insert(highlight, depNode.id)
+		end
+	elseif node.path and #leaps == 0 then
+		local effective = spec:GetEffectiveAllocationPath(node) or { }
+		for _, pathNode in ipairs(effective) do
+			table.insert(highlight, pathNode.id)
+		end
+		if effective.root then
+			table.insert(highlight, effective.root.id)
+		end
+	end
+
+	return {
+		action = (node.alloc and "remove") or (granted and "granted") or "add",
+		points = (not node.alloc and node.path and node.pathDist) or 0,
+		reachable_without_path = #leaps > 0,
+		path_length = #path,
+		highlight = highlight,
+		node_changes = allStatChanges(calcBase, nodeOutput),
+		path_changes = showPath and allStatChanges(calcBase, pathOutput, #path) or { },
+	}
+end

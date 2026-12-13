@@ -40,6 +40,44 @@ Deflate = __af_deflate
 GetTime = __af_get_time
 GetUserPath = function() return __af_user_path end
 
+-- PoB lays out the passive tree's textured links from image sizes, and the stub reports every
+-- image as 1x1. Read the real size from the PNG or WebP header instead; nothing is decoded.
+local function imageSize(path)
+	local file = io.open(path, "rb")
+	if not file then
+		return 0, 0
+	end
+	local head = file:read(32) or ""
+	file:close()
+	local function byte(i)
+		return head:byte(i) or 0
+	end
+	if head:sub(2, 4) == "PNG" then
+		return byte(17) * 16777216 + byte(18) * 65536 + byte(19) * 256 + byte(20),
+			byte(21) * 16777216 + byte(22) * 65536 + byte(23) * 256 + byte(24)
+	elseif head:sub(1, 4) == "RIFF" and head:sub(9, 12) == "WEBP" then
+		local chunk = head:sub(13, 16)
+		if chunk == "VP8X" then
+			return 1 + byte(25) + byte(26) * 256 + byte(27) * 65536, 1 + byte(28) + byte(29) * 256 + byte(30) * 65536
+		elseif chunk == "VP8L" then
+			local bits = byte(22) + byte(23) * 256 + byte(24) * 65536 + byte(25) * 16777216
+			return bit.band(bits, 0x3FFF) + 1, bit.band(bit.rshift(bits, 14), 0x3FFF) + 1
+		elseif chunk == "VP8 " then
+			return bit.band(byte(27) + byte(28) * 256, 0x3FFF), bit.band(byte(29) + byte(30) * 256, 0x3FFF)
+		end
+	end
+	return 0, 0
+end
+
+local imageHandle = getmetatable(NewImageHandle())
+function imageHandle:Load(fileName)
+	self.valid = true
+	self.width, self.height = imageSize(fileName)
+end
+function imageHandle:ImageSize()
+	return self.width or 1, self.height or 1
+end
+
 -- Command-line arguments, as the standalone luajit sets them. PoB reads arg[1]
 -- as a build link to download at startup; we never pass one.
 arg = { }

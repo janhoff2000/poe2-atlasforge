@@ -1,0 +1,198 @@
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+/// The passive tree as PoB's PassiveTreeView draws it (`af_tree` in lua/api.lua). It depends
+/// only on the tree version, so apps can fetch it once per version. Positions and sizes are
+/// tree units, y down; sizes are half extents, as PoB draws them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeLayout {
+    /// PoB's tree version key, e.g. `1_0`. The art files live in `src/TreeData/<version>/`.
+    pub version: String,
+    pub nodes: Vec<TreeNode>,
+    /// PoB's textured link quads between nodes.
+    pub connectors: Vec<TreeConnector>,
+    /// Named regions of the sprite sheets.
+    pub sprites: HashMap<String, Sprite>,
+    /// Named whole-file images (the link textures), as file names.
+    pub images: HashMap<String, String>,
+    /// Each class's centre artwork and its ascendancies' artwork.
+    pub classes: Vec<ClassArt>,
+    /// The faint images in the middle of node groups.
+    pub decorations: Vec<Decoration>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeNode {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    /// PoB's node type: `Normal`, `Notable`, `Keystone`, `Socket`, `ClassStart`, `AscendClassStart`.
+    pub kind: String,
+    pub name: String,
+    /// The node's stat lines, without PoB's colour codes.
+    #[serde(default)]
+    pub stats: Vec<String>,
+    /// Explanations PoB adds under the stats.
+    #[serde(default)]
+    pub reminder: Vec<String>,
+    /// The game's flavour text, which PoB shows at the bottom of the tooltip.
+    pub flavour: Option<String>,
+    /// Which header artwork PoB's tooltip uses: `PASSIVE`, `NOTABLE`, `KEYSTONE`, `JEWEL`,
+    /// `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
+    pub header: String,
+    /// The ascendancy the node belongs to, e.g. `Knight`.
+    pub ascendancy: Option<String>,
+    /// How far from its centre PoB counts the mouse as over the node.
+    pub radius: f64,
+    /// Nodes that must all be allocated before this one shows on the tree.
+    #[serde(default)]
+    pub unlock: Vec<u32>,
+    pub icon: Option<String>,
+    pub icon_size: f64,
+    pub frames: Option<NodeFrames>,
+    pub frame_size: f64,
+    /// Artwork PoB draws behind the node, bright once it is allocated.
+    pub effect: Option<String>,
+    pub effect_size: f64,
+}
+
+/// The frame sprite for each node state: not allocated, on the path being previewed, allocated.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeFrames {
+    pub unalloc: String,
+    pub path: String,
+    pub alloc: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Sprite {
+    /// The sheet's file name.
+    pub file: String,
+    /// The region in texture coordinates (0..1).
+    pub u0: f64,
+    pub v0: f64,
+    pub u1: f64,
+    pub v1: f64,
+    /// The region's size in pixels.
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeConnector {
+    pub a: u32,
+    pub b: u32,
+    pub ascendancy: Option<String>,
+    /// Prefix of the texture's name in [`TreeLayout::images`]; append the line state.
+    pub art: String,
+    /// Texture coordinates of the quad's four corners (u, v pairs).
+    pub uv: Vec<f64>,
+    /// The quad's four corners (x, y pairs) for each line state: `Normal`, `Intermediate`, `Active`.
+    pub quads: HashMap<String, Vec<f64>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClassArt {
+    pub id: u32,
+    pub name: String,
+    pub start_node: Option<u32>,
+    pub background: Option<ClassBackground>,
+    #[serde(default)]
+    pub ascendancies: Vec<AscendancyArt>,
+}
+
+/// The class portrait at the tree's centre, with the ring around it and the ring's highlight,
+/// which PoB turns to face the class's start node.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClassBackground {
+    pub sprite: String,
+    pub x: f64,
+    pub y: f64,
+    pub size: f64,
+    pub ring_sprite: String,
+    pub ring_size: f64,
+    pub active_sprite: String,
+    pub active_size: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AscendancyArt {
+    pub id: String,
+    pub sprite: String,
+    pub x: f64,
+    pub y: f64,
+    pub size: f64,
+    /// The ascendancy this one stands in for when chosen (PoB hides it otherwise).
+    pub replace: Option<String>,
+    /// The ascendancy that, when chosen, takes this one's place.
+    pub replace_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Decoration {
+    pub x: f64,
+    pub y: f64,
+    pub sprite: String,
+    pub size: f64,
+    #[serde(default)]
+    pub unlock: Vec<u32>,
+}
+
+/// The nodes the current build has allocated (`af_allocation` in lua/api.lua).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TreeAllocation {
+    /// Tree version the build uses; matches [`TreeLayout::version`].
+    pub version: String,
+    /// The build's class, as [`ClassArt::id`] names it.
+    pub class_id: u32,
+    /// The build's ascendancy, as [`TreeNode::ascendancy`] names it.
+    pub ascendancy: Option<String>,
+    #[serde(default)]
+    pub nodes: Vec<AllocatedNode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AllocatedNode {
+    pub id: u32,
+    /// PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only.
+    pub weapon_set: u8,
+}
+
+/// What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodePreview {
+    /// `add` for a node not allocated, `remove` for an allocated one, `granted` when an item grants it.
+    pub action: String,
+    /// Passive points needed to reach the node; 0 when it is allocated.
+    pub points: u32,
+    /// The node can be allocated without a path to it (Intuitive Leap and the like).
+    pub reachable_without_path: bool,
+    /// Nodes that come with this one: its path, or for an allocated node the nodes depending on it.
+    pub path_length: u32,
+    /// The nodes PoB highlights while the node is hovered.
+    #[serde(default)]
+    pub highlight: Vec<u32>,
+    /// How the build's stats change with this node alone.
+    #[serde(default)]
+    pub node_changes: Vec<StatChange>,
+    /// How they change with the whole path (empty when the path is just the node).
+    #[serde(default)]
+    pub path_changes: Vec<StatChange>,
+}
+
+/// One display stat's change, formatted by PoB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StatChange {
+    pub label: String,
+    /// The change in the stat's own unit, e.g. `+15` or `-1,204.5`.
+    pub change: String,
+    /// The relative change, e.g. `+4.9%`, for stats PoB compares that way.
+    pub percent: Option<String>,
+    /// The change per passive point, for path changes.
+    pub per_point: Option<String>,
+    /// Whether the change makes the build better (higher, or lower for stats where lower is better).
+    pub better: bool,
+    /// The stat is the minion's rather than the player's.
+    pub minion: bool,
+}

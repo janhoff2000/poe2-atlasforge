@@ -7,7 +7,7 @@
   },
   "overrides": [
     {
-      "files": ["src/components/ui/**"],
+      "files": ["src/components/ui/**", "src/tree/**"],
       "rules": {
         "layout-kit/no-raw-elements": "off",
         "layout-kit/no-layout-classes": "off"

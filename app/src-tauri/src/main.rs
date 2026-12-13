@@ -1,17 +1,23 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use atlasforge_core::{list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, SavedBuild};
+use atlasforge_core::{
+    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, NodePreview, SavedBuild,
+    TreeAllocation, TreeLayout,
+};
 use serde::Serialize;
+use tauri::http::{header, Response};
 use tauri::State;
 
 /// What every calculating command returns to the UI.
 #[derive(Serialize)]
 struct CalcResult {
     stats: BuildStats,
+    /// Allocated passive nodes, so the tree redraws with every change.
+    allocation: TreeAllocation,
     /// Time the engine spent on the action (load + calculate), in milliseconds.
     elapsed_ms: f64,
 }
@@ -27,7 +33,7 @@ where
             let started = Instant::now();
             action(engine)?;
             let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            Ok(CalcResult { stats: engine.stats()?, elapsed_ms })
+            Ok(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
         })
     })
     .await
@@ -76,13 +82,66 @@ async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Res
     calculate(&engine, move |engine| engine.load_file(&path)).await
 }
 
+/// The passive tree of the current build's tree version, laid out as PoB draws it.
+#[tauri::command]
+async fn tree_layout(engine: State<'_, EngineHandle>) -> Result<TreeLayout, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.tree_layout()))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// What hovering a passive node shows: its path and the stat changes it brings.
+#[tauri::command]
+async fn node_preview(engine: State<'_, EngineHandle>, id: u32) -> Result<NodePreview, String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.node_preview(id)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+/// Serves PoB's artwork (the passive tree's `TreeData` and the tooltips' `Assets`) from the
+/// engine, so it is used where PoB ships it. The page loads it from `http://pob.localhost/`.
+fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
+    let relative = path.trim_start_matches('/');
+    let public = relative.starts_with("TreeData/") || relative.starts_with("Assets/");
+    let safe = public && relative.split('/').all(|part| {
+        !part.is_empty() && !part.starts_with('.') && part.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+    });
+    let file = pob_src.join(relative);
+    let content_type = match file.extension().and_then(|e| e.to_str()) {
+        Some("webp") => "image/webp",
+        Some("png") => "image/png",
+        _ => "",
+    };
+    let body = if safe && !content_type.is_empty() { std::fs::read(&file).ok() } else { None };
+    let response = Response::builder().header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
+    match body {
+        Some(bytes) => response
+            .header(header::CONTENT_TYPE, content_type)
+            .header(header::CACHE_CONTROL, "max-age=31536000, immutable")
+            .body(bytes),
+        None => response.status(404).body(Vec::new()),
+    }
+    .expect("static response parts are valid")
+}
+
 fn main() {
+    let config = EngineConfig::default();
+    let pob_src = config.engine_dir.join("src");
     // The engine boots on its own thread while the window opens.
-    let engine = EngineHandle::spawn(EngineConfig::default()).expect("could not start the engine thread");
+    let engine = EngineHandle::spawn(config).expect("could not start the engine thread");
 
     tauri::Builder::default()
         .manage(engine)
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build])
+        .register_asynchronous_uri_scheme_protocol("pob", move |_ctx, request, responder| {
+            let pob_src = pob_src.clone();
+            let path = request.uri().path().to_owned();
+            std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
+        })
+        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview])
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
 }

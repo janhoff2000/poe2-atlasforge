@@ -4,7 +4,7 @@ use std::time::Instant;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
 use crate::codec;
-use crate::{BuildStats, Error, Result};
+use crate::{BuildStats, Error, NodePreview, Result, TreeAllocation, TreeLayout};
 
 const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
 const BOOT: &str = include_str!("../lua/boot.lua");
@@ -136,6 +136,25 @@ impl Engine {
     /// The current build's calculated stats.
     pub fn stats(&mut self) -> Result<BuildStats> {
         let value: Value = self.call("af_stats", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The passive tree the current build uses, laid out as PoB draws it.
+    pub fn tree_layout(&mut self) -> Result<TreeLayout> {
+        let value: Value = self.call("af_tree", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// What hovering a passive node shows: the stat changes from allocating or removing it and
+    /// its path, and the nodes on that path.
+    pub fn node_preview(&mut self, id: u32) -> Result<NodePreview> {
+        let value: Value = self.call("af_node_preview", id)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The passive nodes the current build has allocated.
+    pub fn tree_allocation(&mut self) -> Result<TreeAllocation> {
+        let value: Value = self.call("af_allocation", ())?;
         Ok(self.lua.from_value(value)?)
     }
 
