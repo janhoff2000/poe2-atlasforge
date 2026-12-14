@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
+import { calculatorsLabel } from "./calcs/label";
 import { ConfigurationView } from "./ConfigurationView";
 import { PartyView } from "./PartyView";
 import { ExportView } from "./ExportView";
@@ -91,7 +92,7 @@ const screenGroups: Screen[][] = [
     { id: "tree", label: "Tree", icon: Network, about: "Spend passive points and see what each node changes." },
     { id: "skills", label: "Skills", icon: SkillOrb, about: "Choose a skill gem, then add support gems to change how it works." },
     { id: "items", label: "Items", icon: Shirt, about: "" },
-    { id: "calcs", label: "Calcs", icon: Calculator, about: "Every number broken down, so you can see where it comes from." },
+    { id: "calcs", label: calculatorsLabel, icon: Calculator, about: "Every number broken down, so you can see where it comes from." },
   ],
   [
     { id: "configuration", label: "Configuration", icon: SlidersHorizontal, about: "Describe the fight: buffs you have up, the enemy's state, and boss stats." },

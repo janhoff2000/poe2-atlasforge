@@ -6,6 +6,7 @@ import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
+import { calculatorsLabel } from "./label";
 import { calculations, editCalcs, type CalcResult, type CalcSection } from "@/engine";
 import { useEngine } from "@/use-engine";
 import { CalculationControls } from "./CalculationControls";
@@ -66,7 +67,7 @@ export function CalcsView({ active, result, onResult }: {
         <VStack gap="none" fill className="min-h-0">
           <VStack padding="md" gap="md" className="border-b">
             <HStack gap="md" wrap>
-              <Text variant="title3">Calcs</Text>
+              <Text variant="title3">{calculatorsLabel}</Text>
               <Text variant="footnote" tone="secondary">Select an underlined value to see how it was calculated.</Text>
               {!!floating.length && <Button variant="ghost" size="sm" onClick={() => setFloating([])}>Dock all</Button>}
             </HStack>

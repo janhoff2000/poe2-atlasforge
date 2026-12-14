@@ -7,6 +7,7 @@ import { NumberStepper } from "@/components/ui/number-stepper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Text } from "@/components/ui/text";
+import { calculatorsLabel } from "@/calcs/label";
 import { Textarea } from "@/components/ui/textarea";
 import { buildLibraries, compare, comparisonTree, describeBuild, filterLibraries, type CalcResult, type CompareEdit, type Comparison, type TreeLayout } from "@/engine";
 import { PassiveTreeView } from "@/tree/PassiveTreeView";
@@ -16,6 +17,7 @@ import { ComparisonTable } from "./ComparisonTable";
 import { Choice, Toggle, type Edit } from "./Controls";
 
 const tabs = ["Summary", "Tree", "Skills", "Items", "Calcs", "Config"];
+const tabLabels = tabs.map(view => view === "Calcs" ? calculatorsLabel : view);
 
 function ImportComparison({ edit, busy }: { edit: Edit; busy: boolean }) {
   const saved = useEngine(buildLibraries, []);
@@ -181,7 +183,7 @@ export function CompareView({ name, result, layout, onResult }: {
         {settings && view === "Tree" && <Text variant="footnote" tone="secondary">Changing versions creates a copy. Unavailable passives may be removed from that copy.</Text>}
       </VStack>
       <HStack gap="sm" paddingX="md" paddingY="sm" wrap>
-        <SegmentedControl wrap options={tabs} value={tab} label="Comparison view" onChange={i => {
+        <SegmentedControl wrap options={tabLabels} value={tab} label="Comparison view" onChange={i => {
           if (!busy) { setTab(i); setPower(false); }
         }} />
         {busy && <Text variant="footnote" tone="secondary" role="status">Calculating…</Text>}

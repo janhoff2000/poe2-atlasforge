@@ -6,6 +6,7 @@ import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
+import { calculatorsLabel } from "@/calcs/label";
 import { Textarea } from "@/components/ui/textarea";
 import { party, inspectSupport, resolveCode, type CalcResult, type Party, type PartyEdit } from "@/engine";
 import { useEngine } from "@/use-engine";
@@ -173,7 +174,7 @@ export function PartyView({ active, about, onResult }: {
               </VStack>;
             })}
           </Grid>
-          <Text variant="footnote" tone="secondary">The strongest aura applies. Your curses take priority over party curses. See Calcs for the breakdown.</Text>
+          <Text variant="footnote" tone="secondary">The strongest aura applies. Your curses take priority over party curses. See {calculatorsLabel} for the breakdown.</Text>
         </VStack>
       </VStack>
     </VStack>
