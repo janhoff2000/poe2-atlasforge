@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 // Tauri expects a fixed dev-server port and handles the Rust side itself.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  envPrefix: ["VITE_", "TAURI_ENV_DEBUG"],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },

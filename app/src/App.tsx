@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { version } from "../package.json";
 import { UpdateNotice } from "./UpdateNotice";
 import {
   Calculator,
@@ -408,10 +409,11 @@ function Sidebar({
     <VStack as="nav" aria-label="Screens" gap="lg" paddingX="xs" paddingY="sm" className="w-56 shrink-0">
       {/* No Search button yet: until search covers nodes, items and settings it would only
           repeat this sidebar. Ctrl+K still opens it for keyboard users. */}
-      <HStack paddingX="sm">
+      <HStack paddingX="sm" align="baseline" gap="sm">
         <Text variant="headline" as="span">
           Atlasforge
         </Text>
+        <Text as="span" variant="caption1" tone="secondary">v{version}</Text>
       </HStack>
 
       <VStack fill gap="lg" className="min-h-0 overflow-y-auto">
