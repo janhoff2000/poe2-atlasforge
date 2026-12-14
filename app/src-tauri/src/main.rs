@@ -33,23 +33,44 @@ struct NodeClick {
     message: Option<String>,
 }
 
-/// Runs an engine action off the UI threads and returns the resulting stats.
+impl CalcResult {
+    /// The build as it is after an action that began at `started`.
+    fn since(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        Ok(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+    }
+}
+
+/// Runs blocking work off the UI threads and gives the page the error as text.
+async fn blocking<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> atlasforge_core::Result<T> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+}
+
+/// Runs an engine action on the engine's thread. Every command that uses the engine goes through here.
+async fn run<T, F>(engine: &EngineHandle, action: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut Engine) -> atlasforge_core::Result<T> + Send + 'static,
+{
+    let engine = engine.clone();
+    blocking(move || engine.call(action)).await
+}
+
+/// Runs an engine action and returns the recalculated build.
 async fn calculate<F>(engine: &EngineHandle, action: F) -> Result<CalcResult, String>
 where
     F: FnOnce(&mut Engine) -> atlasforge_core::Result<()> + Send + 'static,
 {
-    let engine = engine.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        engine.call(move |engine| {
-            let started = Instant::now();
-            action(engine)?;
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            Ok(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
-        })
+    run(engine, move |engine| {
+        let started = Instant::now();
+        action(engine)?;
+        CalcResult::since(engine, started)
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| e.to_string())
 }
 
 /// Starts a fresh level-1 character. The first call also waits for the engine to boot.
@@ -75,7 +96,7 @@ struct SavedBuilds {
 /// Lists the builds saved by the installed Path of Building, as its own build list does.
 #[tauri::command]
 async fn saved_builds() -> Result<SavedBuilds, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    blocking(|| {
         let Some(dir) = pob_build_dir() else {
             return Ok(SavedBuilds { dir: None, builds: Vec::new() });
         };
@@ -83,8 +104,6 @@ async fn saved_builds() -> Result<SavedBuilds, String> {
         Ok(SavedBuilds { dir: Some(dir), builds })
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
 /// Opens a build file saved by Path of Building.
@@ -96,21 +115,13 @@ async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Res
 /// The passive tree of the current build's tree version, laid out as PoB draws it.
 #[tauri::command]
 async fn tree_layout(engine: State<'_, EngineHandle>) -> Result<TreeLayout, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.tree_layout()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, |engine| engine.tree_layout()).await
 }
 
 /// What hovering a passive node shows: its path and the stat changes it brings.
 #[tauri::command]
 async fn node_preview(engine: State<'_, EngineHandle>, id: u32) -> Result<NodePreview, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.node_preview(id)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.node_preview(id)).await
 }
 
 /// Clicks a passive node as in PoB's tree. `choice` picks an option from `node_choices`;
@@ -122,26 +133,16 @@ async fn toggle_node(
     choice: Option<u32>,
     attribute: Option<Attribute>,
 ) -> Result<NodeClick, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        engine.call(move |engine| {
-            let started = Instant::now();
-            let toggle = match attribute {
-                Some(attribute) => engine.toggle_node_with_attribute(id, attribute)?,
-                None => engine.toggle_node(id, choice)?,
-            };
-            let result = if toggle.changed {
-                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-                Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
-            } else {
-                None
-            };
-            Ok(NodeClick { result, choices: toggle.choices, message: toggle.message })
-        })
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let toggle = match attribute {
+            Some(attribute) => engine.toggle_node_with_attribute(id, attribute)?,
+            None => engine.toggle_node(id, choice)?,
+        };
+        let result = if toggle.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        Ok(NodeClick { result, choices: toggle.choices, message: toggle.message })
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
 /// What a change on the Skills tab did: the recalculated build and the groups as they are now,
@@ -156,83 +157,49 @@ struct SkillsChange {
 /// The Skills tab's socket groups and main skill.
 #[tauri::command]
 async fn skills(engine: State<'_, EngineHandle>) -> Result<Skills, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.skills()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, |engine| engine.skills()).await
 }
 
 /// The gems PoB's gem picker offers.
 #[tauri::command]
 async fn gem_list(engine: State<'_, EngineHandle>) -> Result<Vec<GemInfo>, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.gem_list()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, |engine| engine.gem_list()).await
 }
 
 /// PoB's Gem Options.
 #[tauri::command]
 async fn gem_options(engine: State<'_, EngineHandle>) -> Result<GemOptions, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(|engine| engine.gem_options()))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, |engine| engine.gem_options()).await
 }
 
 /// Changes PoB's Gem Options, and returns them as PoB keeps them.
 #[tauri::command]
 async fn set_gem_options(engine: State<'_, EngineHandle>, options: GemOptions) -> Result<GemOptions, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.set_gem_options(&options)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.set_gem_options(&options)).await
 }
 
 /// What each gem would do to the sort stat if it were added to a group.
 #[tauri::command]
 async fn rank_gems(engine: State<'_, EngineHandle>, group: u32, supports: bool) -> Result<GemRanking, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.rank_gems(group, supports)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.rank_gems(group, supports)).await
 }
 
 /// PoB's tooltip for a gem in a socket group, or for any gem as the gem picker would add it.
 #[tauri::command]
 async fn gem_tooltip(engine: State<'_, EngineHandle>, gem: GemRef) -> Result<GemTooltip, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.gem_tooltip(&gem)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.gem_tooltip(&gem)).await
 }
 
 /// Makes a change on the Skills tab as PoB does, and recalculates.
 #[tauri::command]
 async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result<SkillsChange, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        engine.call(move |engine| {
-            let started = Instant::now();
-            let change = engine.edit_skills(&edit)?;
-            let result = if change.changed {
-                let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-                Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
-            } else {
-                None
-            };
-            Ok(SkillsChange { result, skills: engine.skills()?, message: change.message })
-        })
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let change = engine.edit_skills(&edit)?;
+        let result = if change.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        Ok(SkillsChange { result, skills: engine.skills()?, message: change.message })
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
 /// The tree tab's history buttons.
@@ -248,45 +215,28 @@ enum TreeEdit {
 /// `None` when there was nothing to do.
 #[tauri::command]
 async fn edit_tree(engine: State<'_, EngineHandle>, action: TreeEdit) -> Result<Option<CalcResult>, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        engine.call(move |engine| {
-            let started = Instant::now();
-            let changed = match action {
-                TreeEdit::Reset => engine.reset_tree()?,
-                TreeEdit::Undo => engine.undo_tree()?,
-                TreeEdit::Redo => engine.redo_tree()?,
-            };
-            if !changed {
-                return Ok(None);
-            }
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            Ok(Some(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms }))
-        })
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let changed = match action {
+            TreeEdit::Reset => engine.reset_tree()?,
+            TreeEdit::Undo => engine.undo_tree()?,
+            TreeEdit::Redo => engine.redo_tree()?,
+        };
+        if changed { CalcResult::since(engine, started).map(Some) } else { Ok(None) }
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e: atlasforge_core::Error| e.to_string())
 }
 
 /// The nodes PoB's tree search highlights for `query`.
 #[tauri::command]
 async fn search_nodes(engine: State<'_, EngineHandle>, query: String) -> Result<Vec<u32>, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.search_nodes(&query)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.search_nodes(&query)).await
 }
 
 /// The options a node offers (attributes, a notable's variants), to change an allocated one.
 #[tauri::command]
 async fn node_choices(engine: State<'_, EngineHandle>, id: u32) -> Result<Vec<NodeChoice>, String> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.call(move |engine| engine.node_choices(id)))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    run(&engine, move |engine| engine.node_choices(id)).await
 }
 
 /// Serves PoB's artwork (the passive tree's `TreeData`, the tooltips' `Assets` and skill icons
