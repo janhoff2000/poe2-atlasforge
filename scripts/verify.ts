@@ -64,6 +64,22 @@ const checks: Check[] = [
       return output ? `Delete ${output}: this project uses Bun (bun install, bun run <script>, bun x <tool>).` : null;
     },
   },
+  {
+    group: "guards",
+    name: "no escape hatches",
+    run: async () => {
+      const { output } = await exec([
+        "git", "grep", "--untracked", "-nE",
+        String.raw`#!?\[(allow|expect)\(|@ts-(ignore|expect-error|nocheck)|(oxlint|eslint)-disable|as unknown as|luacheck:[[:space:]]*ignore`,
+        "--", ".", ":!engine/**", ":!.claude/**", ":!*.md", ":!app/lint/**", ":!app/src/bindings.ts", ":!scripts/verify.ts",
+      ]);
+      return output
+        ? `Suppressing a check hides a problem instead of fixing it:\n${output}\n` +
+            "Fix the cause so the check passes. If the rule itself is wrong for this project, change it in its " +
+            "config (.oxlintrc.json, Cargo.toml lints, tsconfig) for every file, not with a comment or attribute here."
+        : null;
+    },
+  },
   command("rust", "cargo clippy", ["cargo", "clippy", "--workspace", "--all-targets", "--release", "--", "-D", "warnings"]),
   command("rust", "cargo test", ["cargo", "test", "--workspace", "--release"]),
   command("app", "tsc", [process.execPath, "x", "tsc", "--noEmit", "-p", "."], join(root, "app")),

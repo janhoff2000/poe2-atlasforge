@@ -49,6 +49,10 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
 - The engine computes every number. The UI and any AI features never do game math.
 - Keep `atlasforge-core` free of UI code.
+- Fix the root cause. Never leave a workaround (a timer or retry hiding an ordering bug, a swallowed
+  error, a special case around a bug elsewhere) or a comment defending one; a bug in PoB goes upstream.
+  Verify refuses suppressed checks (`#[allow]`, `#[expect]`, `@ts-ignore`, lint-disable comments,
+  `as unknown as`): a rule that is wrong for this project changes in its config, for every file.
 - `bun scripts/verify.ts` runs every check: Clippy (warnings are errors), all Rust tests (`tests/reference/`
   holds builds saved by real PoB, and our numbers must match), tsc and oxlint. Claude Code runs it as the
   Stop hook (`.claude/settings.json`), so a turn cannot end red; run it yourself after bigger changes.
