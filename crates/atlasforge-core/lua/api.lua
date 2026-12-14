@@ -965,6 +965,186 @@ function af_toggle_node(id, choice)
 	return changed()
 end
 
+local function configField(tab, control, option, section, group)
+	local id = option.var
+	local input = tab.input[id]
+	local default = tab:GetDefaultState(id)
+	local value = tostring(input or "")
+	local options = {}
+	local help = control.tooltipText() or ""
+	if option.type == "list" then
+		value = tostring(option.defaultIndex or 1)
+		for index, choice in ipairs(option.list) do
+			options[index] = stripColors(choice.label):gsub("[\r\n]+", " · ")
+			if choice.val == input then
+				value = tostring(index)
+			end
+		end
+		if option.tooltipFunc then
+			local tip = { Clear = function() end }
+			function tip:AddLine(_, text)
+				help = help .. text
+			end
+			option.tooltipFunc(tip, "BODY", tonumber(value), option.list[tonumber(value)])
+		end
+	elseif option.type == "check" then
+		value = tostring(input or false)
+	end
+	return {
+		id = id, section = section, group = group, kind = option.type,
+		label = stripColors(option.label or id):gsub(":$",""),
+		help = stripColors(help), options = options, value = value,
+		placeholder = tostring(tab.placeholder[id] or ""),
+		changed = input ~= nil and input ~= default,
+	}
+end
+
+function af_configuration()
+	requireCalculated()
+	local tab = build.configTab
+	local active = tab.activeConfigSetId
+	local sets, fields, modifiers = {}, {}, {}
+	for _, id in ipairs(tab.configSetOrderList) do
+		table.insert(sets, { id = id, title = tab.configSets[id].title or "Default" })
+	end
+	for i, block in ipairs(tab.configSets[active].customModsList) do
+		modifiers[i] = { title = block.title or "Default", text = block.text or "", enabled = block.enabled ~= false }
+	end
+	local section, group
+	local sectionIndex, controlIndex = 0, 0
+	for _, option in ipairs(require("Modules.ConfigOptions")) do
+		if option.section then
+			sectionIndex, controlIndex = sectionIndex + 1, 0
+			section, group = option.section, ""
+		else
+			controlIndex = controlIndex + 1
+			local control = tab.sectionList[sectionIndex].varControlList[controlIndex]
+			if not option.var then
+				group = stripColors(option.label or ""):gsub(":$", "")
+			elseif not option.legacy then
+				local forBuild = control:IsShown()
+				tab.toggleConfigs = true
+				local visible = forBuild or control:IsShown()
+				tab.toggleConfigs = false
+				if visible then
+					local field = configField(tab, control, option, section, group)
+					field.for_build = forBuild
+					table.insert(fields, field)
+				end
+			end
+		end
+	end
+	return { active = active, sets = sets, fields = fields, modifiers = modifiers }
+end
+
+local function configValue(id, value)
+	for _, option in ipairs(require("Modules.ConfigOptions")) do
+		if option.var == id and not option.legacy then
+			if option.type == "list" then
+				local index = tonumber(value)
+				local choice = assert(option.list[index], "Invalid configuration choice")
+				return choice.val, choice
+			elseif option.type == "check" then
+				assert(value == "true" or value == "false", "Expected a checkbox value")
+				return value == "true"
+			else
+				local pattern = option.type == "float" and "^%d*%.?%d*$" or option.type == "count" and "^%d+$" or "^%-?%d+$"
+				assert(value == "" or (#value <= 7 and value:match(pattern) and isFinite(tonumber(value))), "Invalid configuration number")
+				return tonumber(value)
+			end
+		end
+	end
+	error("Unknown configuration option")
+end
+
+local function prepareConfigValue(controls, id, value)
+	local control = assert(controls[id], "Unknown configuration field")
+	local proposed, choice = configValue(id, value)
+	if choice then
+		control.selIndex = tonumber(value)
+	end
+	return proposed, choice
+end
+
+function af_configuration_preview(id, value)
+	requireCalculated()
+	local tab = build.configTab
+	local calculate, base = build.calcsTab:GetMiscCalculator()
+	local active = tab.activeConfigSetId
+	local original = tab.configSets[active]
+	local mods, enemyMods, level, flag = tab.modList, tab.enemyModList, tab.enemyLevel, build.buildFlag
+	-- Boss presets read the selected index and write defaults and locks to other controls.
+	local originalControls, controls = tab.varControls, {}
+	for key, control in pairs(originalControls) do
+		controls[key] = setmetatable({}, { __index = control })
+	end
+	local preview = copyTable(original)
+	preview.input[id] = prepareConfigValue(controls, id, value)
+	tab.varControls = controls
+	tab.configSets[active], tab.input, tab.placeholder = preview, preview.input, preview.placeholder
+	local ok, output = pcall(function()
+		tab:BuildModList()
+		return calculate()
+	end)
+	tab.configSets[active], tab.input, tab.placeholder = original, original.input, original.placeholder
+	tab.modList, tab.enemyModList, tab.enemyLevel, build.buildFlag = mods, enemyMods, level, flag
+	tab.varControls = originalControls
+	if not ok then
+		error(output)
+	end
+	return allStatChanges(base, output)
+end
+
+function af_edit_configuration(edit)
+	requireCalculated()
+	local tab = build.configTab
+	local active = tab.activeConfigSetId
+	local groups = tab.configSets[active].customModsList
+	local action = edit.action
+	if action == "set" then
+		local value, choice = prepareConfigValue(tab.varControls, edit.id, edit.value)
+		local control = tab.varControls[edit.id]
+		if choice then
+			control.selFunc(control.selIndex, choice)
+		elseif type(value) == "boolean" then
+			control.changeFunc(value)
+		else
+			control.changeFunc(edit.value)
+		end
+	elseif action == "activate" then
+		assert(tab.configSets[edit.id], "Unknown configuration set")
+		tab:SetActiveConfigSet(edit.id)
+	elseif action == "create" or action == "copy" then
+		local set = action == "create" and tab:NewConfigSet(nil, edit.title) or tab:CopyConfigSet(active, edit.title)
+		tab:SetActiveConfigSet(set.id)
+	elseif action == "rename" then
+		tab:RenameConfigSet(active, edit.title)
+	elseif action == "delete" then
+		assert(#tab.configSetOrderList > 1, "Keep at least one configuration set")
+		for index, id in ipairs(tab.configSetOrderList) do
+			if id == active then
+				tab:DeleteConfigSet(id, index)
+				break
+			end
+		end
+		tab:SetActiveConfigSet(tab.configSetOrderList[1])
+	else
+		if action == "addGroup" then
+			table.insert(groups, { title = "Group " .. (#groups + 1), enabled = true, text = "" })
+		elseif action == "removeGroup" then
+			assert(groups[edit.index] and #groups > 1, "Cannot remove modifier group")
+			table.remove(groups, edit.index)
+		elseif action == "updateGroup" then
+			assert(groups[edit.index], "Unknown modifier group")
+			groups[edit.index] = edit.group
+		else
+			error("Unknown configuration edit")
+		end
+		tab:BuildModList()
+	end
+	recalculateSettled()
+end
+
 -- The words of a tree search as PassiveTreeView splits them: "quoted phrases" stay whole, the
 -- rest is split on spaces, all lower case.
 local function searchWords(query)

@@ -15,6 +15,9 @@ export type CalcControl = bindings.CalcControl;
 export type CharacterInfo = bindings.CharacterInfo_Serialize;
 export type ChosenNode = bindings.ChosenNode_Serialize;
 export type ClassArt = bindings.ClassArt_Serialize;
+export type Configuration = bindings.Configuration;
+export type ConfigEdit = bindings.ConfigEdit;
+export type ConfigField = bindings.ConfigField;
 export type Corruption = bindings.Corruption;
 export type Decoration = bindings.Decoration;
 export type DefaultGemLevel = bindings.DefaultGemLevel;
@@ -69,6 +72,9 @@ export const {
   newBuild,
   calculations,
   editCalcs,
+  configuration,
+  configurationPreview,
+  editConfiguration,
   loadBuild,
   savedBuilds,
   openSavedBuild,

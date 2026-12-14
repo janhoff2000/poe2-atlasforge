@@ -3,14 +3,20 @@ import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
 /**
- * A whole number with − and + buttons that can also be typed. Typed values are sent when the field
+ * A number with − and + buttons that can also be typed. Typed values are sent when the field
  * loses focus or Enter is pressed; the arrow keys step. Unless strictMax is set, `max` only stops stepping up, so a value
  * past it can still be typed (a gem levelled past its natural maximum, for example).
  */
 function NumberStepper({
+  id,
   value,
-  min,
+  min = -Infinity,
   max,
+  maxLength = 2,
+  decimal = false,
+  placeholder,
+  onClear,
+  onPreview,
   strictMax = false,
   suffix,
   label,
@@ -18,9 +24,15 @@ function NumberStepper({
   onCommit,
   className,
 }: {
-  value: number
-  min: number
+  id?: string
+  value: number | null
+  min?: number
   max?: number
+  maxLength?: number
+  decimal?: boolean
+  placeholder?: number
+  onClear?: () => void
+  onPreview?: (draft: string | null) => void
   strictMax?: boolean
   /** Quiet text after the number, such as "/ 20". */
   suffix?: string
@@ -29,22 +41,40 @@ function NumberStepper({
   onCommit: (value: number) => void
   className?: string
 }) {
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
+  const saved = String(value ?? "")
+  const [draft, setDraft] = useState(saved)
+  useEffect(() => setDraft(saved), [saved])
 
-  const canLower = !disabled && value > min
-  const canRaise = !disabled && (max === undefined || value < max) && value < 99
-  const step = (delta: number) => {
-    if (delta < 0 ? canLower : canRaise) onCommit(value + delta)
+  function valid(text: string) {
+    const n = Number(text)
+    return text !== "" && Number.isFinite(n) && n >= min && (!strictMax || max === undefined || n <= max)
+  }
+  function reset() {
+    setDraft(saved)
+    onPreview?.(null)
   }
   function commit() {
-    const parsed = Number.parseInt(draft, 10)
-    if (Number.isNaN(parsed) || parsed < min || (strictMax && max !== undefined && parsed > max)) setDraft(String(value))
-    else if (parsed !== value) onCommit(parsed)
+    reset()
+    if (draft === "" && value !== null) onClear?.()
+    else if (valid(draft) && Number(draft) !== value) onCommit(Number(draft))
+  }
+  function candidate(delta: number) {
+    const current = valid(draft) ? Number(draft) : placeholder ?? value ?? 0
+    const next = Math.max(min, Number((current + delta).toFixed(maxLength)))
+    if (disabled || next === current || String(next).length > maxLength) return null
+    if (delta > 0 && max !== undefined && next > max) return null
+    return next
+  }
+  const lower = candidate(-1)
+  const higher = candidate(1)
+  function step(result: number | null) {
+    if (result === null) return
+    reset()
+    if (result !== value) onCommit(result)
   }
 
   const stepButton =
-    "flex h-full w-6 shrink-0 items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:bg-accent/60 disabled:pointer-events-none disabled:opacity-30"
+    "flex h-full w-6 shrink-0 items-center justify-center text-foreground/75 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent disabled:pointer-events-none disabled:opacity-30"
   return (
     <div
       role="group"
@@ -56,29 +86,37 @@ function NumberStepper({
         className
       )}
     >
-      <button type="button" tabIndex={-1} aria-label={`Lower ${label}`} disabled={!canLower} onClick={() => step(-1)} className={stepButton}>
+      <button type="button" tabIndex={-1} aria-label={`Lower ${label}`} disabled={lower === null} onMouseDown={e => e.preventDefault()} onClick={() => step(lower)} className={stepButton}>
         <Minus className="size-3" />
       </button>
       <input
+        id={id}
         value={draft}
-        inputMode="numeric"
-        maxLength={2}
+        placeholder={placeholder === undefined && onClear ? "Auto" : placeholder?.toString()}
+        inputMode={decimal ? "decimal" : "numeric"}
+        maxLength={maxLength}
         disabled={disabled}
         aria-label={label}
-        onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))}
+        onChange={(e) => {
+          const text = e.target.value
+          if (min >= 0 && text.startsWith("-")) return
+          if (!(decimal ? /^-?\d*\.?\d*$/ : /^-?\d*$/).test(text)) return
+          setDraft(text)
+          onPreview?.(valid(text) || (text === "" && onClear) ? text : null)
+        }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur()
-          if (e.key === "Escape") setDraft(String(value))
+          if (e.key === "Escape") reset()
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault()
-            step(e.key === "ArrowUp" ? 1 : -1)
+            step(e.key === "ArrowUp" ? higher : lower)
           }
         }}
-        className="h-full w-6 min-w-0 bg-transparent text-center font-medium tabular-nums outline-none"
+        className={cn("h-full min-w-0 bg-transparent text-center font-medium tabular-nums outline-none placeholder:text-muted-foreground", maxLength > 2 ? "w-20" : "w-6")}
       />
       {suffix && <span className="shrink-0 pr-0.5 text-xs text-muted-foreground tabular-nums">{suffix}</span>}
-      <button type="button" tabIndex={-1} aria-label={`Raise ${label}`} disabled={!canRaise} onClick={() => step(1)} className={stepButton}>
+      <button type="button" tabIndex={-1} aria-label={`Raise ${label}`} disabled={higher === null} onMouseDown={e => e.preventDefault()} onClick={() => step(higher)} className={stepButton}>
         <Plus className="size-3" />
       </button>
     </div>

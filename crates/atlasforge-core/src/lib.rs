@@ -9,6 +9,8 @@
 mod calcs;
 pub use calcs::*;
 mod codec;
+mod configuration;
+pub use configuration::*;
 mod crafting;
 pub use crafting::*;
 pub use items::CatalogItem;

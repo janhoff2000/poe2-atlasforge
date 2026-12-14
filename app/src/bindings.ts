@@ -34,6 +34,9 @@ export const commands = {
 	editTree: (action: TreeEdit, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("edit_tree", { action }, options),
 	calculations: (options?: InvokeOptions) => __TAURI_INVOKE<Calculations_Serialize>("calculations", undefined, options),
 	editCalcs: (field: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_calcs", { field, value }, options),
+	configuration: (options?: InvokeOptions) => __TAURI_INVOKE<Configuration>("configuration", undefined, options),
+	configurationPreview: (id: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<StatChange_Serialize[]>("configuration_preview", { id, value }, options),
+	editConfiguration: (edit: ConfigEdit, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_configuration", { edit }, options),
 	/** The Skills tab's socket groups and main skill. */
 	skills: (options?: InvokeOptions) => __TAURI_INVOKE<Skills_Serialize>("skills", undefined, options),
 	/** The gems PoB's gem picker offers. */
@@ -401,6 +404,34 @@ export type ColorRun = {
 	text: string,
 	/**  `#rrggbb`. */
 	color: string,
+};
+
+export type ConfigEdit = { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
+
+export type ConfigField = {
+	id: string,
+	section: string,
+	group: string,
+	label: string,
+	help: string,
+	kind: string,
+	value: string,
+	placeholder: string,
+	options: string[],
+	changed: boolean,
+	for_build: boolean,
+};
+
+export type ConfigSet = {
+	id: number,
+	title: string,
+};
+
+export type Configuration = {
+	active: number,
+	sets: ConfigSet[],
+	fields: ConfigField[],
+	modifiers: ModifierGroup[],
 };
 
 /**
@@ -1205,6 +1236,12 @@ export type MinionOption = {
 	category: string,
 	recommended: boolean,
 	selected: boolean,
+};
+
+export type ModifierGroup = {
+	title: string,
+	enabled: boolean,
+	text: string,
 };
 
 /**  One option a node asks for before it is allocated (`af_node_choices` in lua/api.lua). */

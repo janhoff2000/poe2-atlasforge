@@ -219,6 +219,21 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn configuration(&mut self) -> Result<crate::Configuration> {
+        let value: Value = self.call("af_configuration", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn configuration_preview(&mut self, id: &str, value: &str) -> Result<Vec<crate::StatChange>> {
+        let changes: Value = self.call("af_configuration_preview", (id, value))?;
+        Ok(self.lua.from_value(changes)?)
+    }
+
+    pub fn edit_configuration(&mut self, edit: &crate::ConfigEdit) -> Result<()> {
+        let edit = self.lua.to_value(edit)?;
+        self.call("af_edit_configuration", edit)
+    }
+
     pub fn edit_calcs(&mut self, field: &str, value: &str) -> Result<()> {
         self.call("af_edit_calcs", (field, value))
     }

@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use atlasforge_core::{
     list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview, SavedBuild,
-    Calculations, SkillEdit, Skills, TreeAllocation, TreeLayout,
+    Calculations, ConfigEdit, Configuration, SkillEdit, Skills, StatChange, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
 use tauri::http::{header, Response};
@@ -154,6 +154,21 @@ struct SkillsChange {
     result: Option<CalcResult>,
     skills: Skills,
     message: Option<String>,
+}
+
+#[tauri::command]
+async fn configuration(engine: State<'_, EngineHandle>) -> Result<Configuration, String> {
+    run(&engine, Engine::configuration).await
+}
+
+#[tauri::command]
+async fn configuration_preview(engine: State<'_, EngineHandle>, id: String, value: String) -> Result<Vec<StatChange>, String> {
+    run(&engine, move |engine| engine.configuration_preview(&id, &value)).await
+}
+
+#[tauri::command]
+async fn edit_configuration(engine: State<'_, EngineHandle>, edit: ConfigEdit) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.edit_configuration(&edit)).await
 }
 
 #[tauri::command]
@@ -383,6 +398,9 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             edit_tree,
             calculations,
             edit_calcs,
+            configuration,
+            configuration_preview,
+            edit_configuration,
             skills,
             gem_list,
             edit_skills,

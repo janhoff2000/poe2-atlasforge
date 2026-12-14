@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
+import { ConfigurationView } from "./ConfigurationView";
 import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -208,6 +209,8 @@ export default function App() {
                 )
               ) : screen.id === "skills" ? (
                 <SkillsView result={result} about={screen.about} onResult={setResult} />
+              ) : screen.id === "configuration" ? (
+                <ConfigurationView result={result} onResult={setResult} />
               ) : screen.id === "items" ? (
                 <ItemsView result={result} onResult={setResult} />
               ) : (
