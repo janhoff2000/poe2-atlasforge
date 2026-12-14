@@ -28,6 +28,7 @@ import { Inventory } from "./Inventory";
 import { ItemEditor } from "./ItemEditor";
 import { ItemSets } from "./ItemSets";
 import { Picker } from "./Picker";
+import { EmptySlot } from "./EmptySlot";
 import { PasteHint } from "./PasteHint";
 import { GearDrag, type DragItem } from "./drag";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -426,7 +427,13 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
           <Picker items={items} slot={slot} source={source} onOpen={onOpen} onEdit={async edit => {
             if (await onEdit(edit)) setSource(0);
           }} />
-        ) : !item ? <Text tone="secondary">Nothing equipped here.</Text>
+        ) : !item ? (
+          <EmptySlot
+            icon={shapeOf(slot).icon}
+            onCraft={() => onOpen({ slot: slot.name })}
+            onChoose={slot.choices.length ? () => setSource(1) : undefined}
+          />
+        )
           : tooltip ? <VStack gap="md" className="max-w-[480px]">
               <ItemTooltipView tooltip={{ ...tooltip, comparisons: [] }} />
               {tooltip.comparisons.map((comparison, i) => <Comparison key={i} comparison={comparison} />)}

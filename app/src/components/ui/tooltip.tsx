@@ -54,4 +54,24 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+function HelpTooltip({ hint, children, side = "left" }: {
+  hint?: string
+  children: React.ReactElement
+  side?: React.ComponentProps<typeof TooltipContent>["side"]
+}) {
+  if (!hint) return children
+  return (
+    <Tooltip delayDuration={300}>
+      <TooltipTrigger asChild onFocus={(event) => {
+        if (!event.target.matches(":focus-visible")) event.preventDefault()
+      }}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side={side} collisionPadding={8} className="max-w-64 leading-relaxed">
+        {hint}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export { HelpTooltip, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }

@@ -5,6 +5,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Text } from "@/components/ui/text";
 import { type CalcResult, editSkills, type SkillEdit, type SocketGroup, skills as fetchSkills } from "@/engine";
 import { useEngine } from "@/use-engine";
+import { SkillVariants } from "./SkillVariants";
+import { SkillUnavailable } from "./SkillUnavailable";
 
 /**
  * PoB's main skill controls at the top of its sidebar: which skill the stat column is calculated
@@ -33,6 +35,7 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
   const groups = skills?.groups ?? [];
   const main = skills?.main_group ?? null;
   const group = main === null ? null : groups[main];
+  const skill = group?.skills[group.main_skill];
   const disabled = result?.stats.character.main_skill_disabled;
   const error = editError ?? loadError;
 
@@ -76,12 +79,10 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
           </SelectContent>
         </Select>
       )}
-      {disabled && (
-        <HStack gap="xs" align="start" className="text-loss">
-          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-          <Text variant="caption1">Skill disabled: {disabled}</Text>
-        </HStack>
+      {main !== null && group && skill && (
+        <SkillVariants skill={skill} group={main} position={group.main_skill} onEdit={choose} stretch />
       )}
+      {disabled && <SkillUnavailable reason={disabled} />}
       {error && (
         <HStack gap="xs" align="start" className="text-loss">
           <TriangleAlert className="size-3.5 shrink-0" aria-hidden />

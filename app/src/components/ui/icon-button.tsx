@@ -1,3 +1,4 @@
+import { ShortcutHint } from "./kbd"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -24,8 +25,7 @@ function IconButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">
-        {label}
-        {shortcut && ` · ${shortcut}`}
+        {shortcut ? <ShortcutHint keys={shortcut}>{label}</ShortcutHint> : label}
       </TooltipContent>
     </Tooltip>
   )

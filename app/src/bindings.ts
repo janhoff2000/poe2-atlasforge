@@ -43,7 +43,7 @@ export const commands = {
 	/** Changes PoB's Gem Options, and returns them as PoB keeps them. */
 	setGemOptions: (options: GemOptions, _options?: InvokeOptions) => __TAURI_INVOKE<GemOptions>("set_gem_options", { options }, _options),
 	/** What each gem would do to the sort stat if it were added to a group. */
-	rankGems: (group: number, supports: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GemRanking_Serialize>("rank_gems", { group, supports }, options),
+	rankGems: (group: number | null, supports: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GemRanking_Serialize>("rank_gems", { group, supports }, options),
 	/** PoB's tooltip for a gem in a socket group, or for any gem as the gem picker would add it. */
 	gemTooltip: (gem: GemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GemTooltip_Serialize>("gem_tooltip", { gem }, options),
 	/** The Items tab's slots and items. */
@@ -375,8 +375,17 @@ export type GemInfo_Deserialize = {
 	max_level: number,
 	/**  The character level the gem's first level needs. */
 	required_level: number,
-	/**  The gem's tags as the game lists them ("AoE, Melee, Slam"). */
+	/**  The first tag shown by the game, such as Attack or Spell. */
+	gem_type?: string | null,
+	/**  The gem's remaining tags as the game lists them ("AoE, Melee, Slam"). */
 	tags: string,
+	/**  The gem's cutting tier, when PoB provides a positive tier. */
+	tier?: number | null,
+	/**  The game's weapon requirement labels. */
+	weapons: string[],
+	persistent: boolean,
+	/**  A positive base Spirit reservation on a granted skill at any level. */
+	reserves_spirit: boolean,
 };
 
 export type GemInfo_Serialize = {
@@ -395,8 +404,17 @@ export type GemInfo_Serialize = {
 	max_level: number,
 	/**  The character level the gem's first level needs. */
 	required_level: number,
-	/**  The gem's tags as the game lists them ("AoE, Melee, Slam"). */
+	/**  The first tag shown by the game, such as Attack or Spell. */
+	gem_type: string | null,
+	/**  The gem's remaining tags as the game lists them ("AoE, Melee, Slam"). */
 	tags: string,
+	/**  The gem's cutting tier, when PoB provides a positive tier. */
+	tier: number | null,
+	/**  The game's weapon requirement labels. */
+	weapons: string[],
+	persistent: boolean,
+	/**  A positive base Spirit reservation on a granted skill at any level. */
+	reserves_spirit: boolean,
 };
 
 /**
@@ -449,17 +467,17 @@ export type GemRef = GemRef_Serialize | GemRef_Deserialize;
  *  A gem to show PoB's tooltip for: one in a socket group (positions from 0), or any gem by id as
  *  the gem picker would add it.
  */
-export type GemRef_Deserialize = ({ group: number; gem: number }) & { id?: never } | 
+export type GemRef_Deserialize = ({ group: number; gem: number }) & { id?: never; new_group?: never } | 
 /**  With `group`, the tooltip also says what adding the gem to that group would change. */
-({ id: string; group?: number | null }) & { gem?: never };
+({ id: string; group?: number | null }) & { gem?: never; new_group?: never } | ({ new_group: string }) & { gem?: never; group?: never; id?: never };
 
 /**
  *  A gem to show PoB's tooltip for: one in a socket group (positions from 0), or any gem by id as
  *  the gem picker would add it.
  */
-export type GemRef_Serialize = ({ group: number; gem: number }) & { id?: never } | 
+export type GemRef_Serialize = ({ group: number; gem: number }) & { id?: never; new_group?: never } | 
 /**  With `group`, the tooltip also says what adding the gem to that group would change. */
-({ id: string; group?: number }) & { gem?: never };
+({ id: string; group?: number }) & { gem?: never; new_group?: never } | ({ new_group: string }) & { gem?: never; group?: never; id?: never };
 
 /**  PoB's gem tooltip, line by line as GemTooltip writes it. */
 export type GemTooltip = GemTooltip_Serialize | GemTooltip_Deserialize;
@@ -1276,7 +1294,7 @@ export type SkillEdit = SkillEdit_Serialize | SkillEdit_Deserialize;
 /**  A change on the Skills tab, as PoB's controls make it. */
 export type SkillEdit_Deserialize = 
 /**  PoB's "New" button: an empty, enabled group at the end. */
-{ kind: "new_group" } | { kind: "delete_group"; group: number } | 
+{ kind: "new_group" } | { kind: "new_group_with_gem"; gem_id: string } | { kind: "delete_group"; group: number } | 
 /**  Makes a group the one the stats are for, and optionally picks which of its skills. */
 { kind: "set_main"; group: number; skill?: number | null } | 
 /**  Which of a skill's [`GroupSkill::stat_sets`] the stats are for. */
@@ -1291,7 +1309,7 @@ export type SkillEdit_Deserialize =
 /**  A change on the Skills tab, as PoB's controls make it. */
 export type SkillEdit_Serialize = 
 /**  PoB's "New" button: an empty, enabled group at the end. */
-{ kind: "new_group" } | { kind: "delete_group"; group: number } | 
+{ kind: "new_group" } | { kind: "new_group_with_gem"; gem_id: string } | { kind: "delete_group"; group: number } | 
 /**  Makes a group the one the stats are for, and optionally picks which of its skills. */
 { kind: "set_main"; group: number; skill?: number } | 
 /**  Which of a skill's [`GroupSkill::stat_sets`] the stats are for. */
@@ -1335,6 +1353,8 @@ export type SkillsChange_Serialize = {
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
 export type Skills_Deserialize = {
 	groups: SocketGroup_Deserialize[],
+	weapon_icons: { [key in string]: string },
+	spirit: Spirit,
 	/**  The group the stats are calculated for; `None` when the build has no groups. */
 	main_group?: number | null,
 	/**  Whether [`SkillEdit::Undo`] has a change to undo. */
@@ -1346,6 +1366,8 @@ export type Skills_Deserialize = {
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
 export type Skills_Serialize = {
 	groups: SocketGroup_Serialize[],
+	weapon_icons: { [key in string]: string },
+	spirit: Spirit,
 	/**  The group the stats are calculated for; `None` when the build has no groups. */
 	main_group: number | null,
 	/**  Whether [`SkillEdit::Undo`] has a change to undo. */
@@ -1380,7 +1402,7 @@ export type SocketGroup_Deserialize = {
 	 *  The weapon sets the build has (two, or three with an extra set), and whether the group is
 	 *  used in each.
 	 */
-	weapon_sets: WeaponSet[],
+	weapon_sets: WeaponSet_Deserialize[],
 	/**  Why the weapon sets can't be changed: skills from weapons and Spirit reservations. */
 	weapon_sets_fixed?: string | null,
 	/**  The active skills the group grants, which may come from supports as well as skill gems. */
@@ -1411,12 +1433,18 @@ export type SocketGroup_Serialize = {
 	 *  The weapon sets the build has (two, or three with an extra set), and whether the group is
 	 *  used in each.
 	 */
-	weapon_sets: WeaponSet[],
+	weapon_sets: WeaponSet_Serialize[],
 	/**  Why the weapon sets can't be changed: skills from weapons and Spirit reservations. */
 	weapon_sets_fixed: string | null,
 	/**  The active skills the group grants, which may come from supports as well as skill gems. */
 	skills: GroupSkill_Serialize[],
 	gems: Gem_Serialize[],
+};
+
+export type Spirit = {
+	total: number,
+	reserved: number,
+	remaining: number,
 };
 
 export type Sprite = {
@@ -1648,11 +1676,24 @@ export type TreeNode_Serialize = {
 };
 
 /**  One of PoB's Set checkboxes on a socket group. */
-export type WeaponSet = {
+export type WeaponSet = WeaponSet_Serialize | WeaponSet_Deserialize;
+
+/**  One of PoB's Set checkboxes on a socket group. */
+export type WeaponSet_Deserialize = {
 	/**  The group is used while this weapon set is out. */
 	enabled: boolean,
 	/**  The group's skill can be used with the weapons in this set. */
 	usable: boolean,
+	disabled_reason?: string | null,
+};
+
+/**  One of PoB's Set checkboxes on a socket group. */
+export type WeaponSet_Serialize = {
+	/**  The group is used while this weapon set is out. */
+	enabled: boolean,
+	/**  The group's skill can be used with the weapons in this set. */
+	usable: boolean,
+	disabled_reason: string | null,
 };
 
 /* Tauri Specta runtime */

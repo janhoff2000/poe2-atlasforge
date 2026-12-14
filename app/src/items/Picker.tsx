@@ -1,6 +1,8 @@
-import { Backpack, Pencil, SearchX } from "lucide-react";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { dpsHelp } from "@/lib/stat-help";
+import { Pencil, SearchX } from "lucide-react";
+import { EmptySlot } from "./EmptySlot";
 import { useContext, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { HStack, VStack } from "@/components/ui/layout";
@@ -20,11 +22,17 @@ function Filter({ label, value, options, change }: {
 }) {
   return (
     <Select value={value} onValueChange={change}>
-      <SelectTrigger aria-label={label} size="sm" className="max-w-full">
-        <SelectValue />
-      </SelectTrigger>
+      <HelpTooltip hint={dpsHelp(value)}>
+        <SelectTrigger aria-label={label} size="sm" className="max-w-full">
+          <SelectValue />
+        </SelectTrigger>
+      </HelpTooltip>
       <SelectContent>
-        {options.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+        {options.map(option => (
+          <HelpTooltip key={option} hint={dpsHelp(option)}>
+            <SelectItem value={option}>{option}</SelectItem>
+          </HelpTooltip>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -60,13 +68,7 @@ export function Picker({ items, slot, source, onEdit, onOpen }: {
         && matches(row.item.name + " " + row.raw))
       .map(({item, raw}) => ({item, where: null, raw}));
   if (source === 1 && !slot.choices.length) {
-    return (
-      <VStack fill align="center" justify="center" gap="sm">
-        <Backpack aria-hidden="true" className="size-6 text-muted-foreground" />
-        <Text variant="footnote" tone="secondary">No gear for this slot</Text>
-        <Button size="sm" variant="outline" onClick={() => onOpen({slot: slot.name})}>Craft item</Button>
-      </VStack>
-    );
+    return <EmptySlot onCraft={() => onOpen({slot: slot.name})} />;
   }
   return (
     <VStack fill={!rows.length} gap="sm" className="min-w-0">

@@ -1,6 +1,6 @@
 //! The Skills tab: socket groups and gems are edited as PoB's controls edit them.
 
-use atlasforge_core::{Corruption, Engine, EngineConfig, GemInfo, GemRef, GemTooltip, SkillEdit, Skills, TooltipLine};
+use atlasforge_core::{Corruption, Engine, EngineConfig, GemInfo, GemRef, GemTooltip, ItemEdit, SkillEdit, Skills, Spirit, TooltipLine};
 
 fn edit(engine: &mut Engine, edit: SkillEdit) {
     let result = engine.edit_skills(&edit).expect("edit");
@@ -9,6 +9,62 @@ fn edit(engine: &mut Engine, edit: SkillEdit) {
 
 fn user_groups(skills: &Skills) -> Vec<&atlasforge_core::SocketGroup> {
     skills.groups.iter().filter(|g| g.deletable).collect()
+}
+
+#[test]
+fn gem_catalog_exposes_pob_cutting_data() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let icons = engine.skills().expect("skills").weapon_icons;
+    for family in ["Bow", "Crossbow", "Dagger", "Mace", "Quarterstaff", "Shield", "Spear", "Sword", "Talisman", "Unarmed"] {
+        assert!(icons[family].starts_with("gem-icons_"), "{family}");
+    }
+    let gems = engine.gem_list().expect("gem list");
+    let find = |name| gems.iter().find(|gem| gem.name == name && gem.tier.is_some()).unwrap_or_else(|| panic!("{name} has a cutting tier"));
+
+    let leap_slam = find("Leap Slam");
+    assert_eq!(leap_slam.tier, Some(7));
+    assert_eq!(leap_slam.gem_type.as_deref(), Some("Attack"));
+    assert_eq!(leap_slam.weapons, ["One Hand Mace", "Two Hand Mace"]);
+    assert!(!leap_slam.persistent && !leap_slam.reserves_spirit);
+
+    let arctic_armour = find("Arctic Armour");
+    assert_eq!(arctic_armour.tier, Some(4));
+    assert!(arctic_armour.weapons.is_empty());
+    assert!(arctic_armour.persistent && arctic_armour.reserves_spirit);
+
+    assert!(gems.iter().any(|gem| gem.tier.is_none()));
+}
+
+#[test]
+fn spirit_tracks_equipment_and_active_reservations() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let spirit = |engine: &mut Engine| engine.skills().expect("skills").spirit;
+    assert_eq!(spirit(&mut engine), Spirit { total: 100.0, reserved: 0.0, remaining: 100.0 });
+
+    let gems = engine.gem_list().expect("gem list");
+    let add_skill = |engine: &mut Engine, name: &str| {
+        let gem = gems.iter().find(|gem| gem.name == name).unwrap_or_else(|| panic!("{name} is offered"));
+        edit(engine, SkillEdit::NewGroup);
+        let group = engine.skills().expect("skills").groups.len() as u32 - 1;
+        edit(engine, SkillEdit::AddGem { group, gem_id: gem.id.clone() });
+        group
+    };
+    add_skill(&mut engine, "Arctic Armour");
+    assert_eq!(spirit(&mut engine), Spirit { total: 100.0, reserved: 30.0, remaining: 70.0 });
+    let group = add_skill(&mut engine, "Cast on Critical");
+    assert_eq!(spirit(&mut engine), Spirit { total: 100.0, reserved: 130.0, remaining: -30.0 });
+
+    let amulet = "Item Class: Amulets\nRarity: Rare\nSpirit Knot\nAmber Amulet\n--------\n+40 to Spirit";
+    assert!(engine.edit_items(&ItemEdit::Paste { text: amulet.into() }).expect("paste amulet").changed);
+    let reserved = spirit(&mut engine);
+    assert_eq!(reserved, Spirit { total: 140.0, reserved: 130.0, remaining: 10.0 });
+
+    edit(&mut engine, SkillEdit::Group { group, enabled: Some(false), full_dps: None, label: None });
+    assert_eq!(spirit(&mut engine), Spirit { total: 140.0, reserved: 30.0, remaining: 110.0 });
+    edit(&mut engine, SkillEdit::Undo);
+    assert_eq!(spirit(&mut engine), reserved);
 }
 
 #[test]
@@ -179,6 +235,26 @@ fn weapon_sets_and_disabled_skills_are_as_in_pob() {
     assert!(skills.groups[shield as usize].weapon_sets.iter().all(|s| !s.usable), "no set has a shield");
     assert_eq!(engine.stats().expect("stats").character.main_skill_disabled.as_deref(), reason);
     assert!(skills.groups[group as usize].skills[0].disabled.is_none(), "Frostbolt still works");
+    assert!(skills.groups[group as usize].weapon_sets.iter().all(|set| set.disabled_reason.is_none()));
+    assert!(skills.groups[shield as usize].weapon_sets.iter().all(|set| set.disabled_reason.as_deref().is_some_and(|text| text.contains("Shield"))));
+
+    edit(&mut engine, SkillEdit::NewGroupWithGem { gem_id: id("Cyclone") });
+    let skills = engine.skills().expect("skills");
+    let cyclone = &skills.groups[(shield + 1) as usize];
+    for set in &cyclone.weapon_sets {
+        assert!(!set.usable);
+        assert!(set.disabled_reason.as_deref().is_some_and(|text| text.contains("Dual Swords or Two Hand Sword")), "{set:?}");
+    }
+
+    edit(&mut engine, SkillEdit::NewGroupWithGem { gem_id: id("Ancestral Warrior Totem") });
+    edit(&mut engine, SkillEdit::SetMain { group: shield + 2, skill: None });
+    let skills = engine.skills().expect("skills");
+    let totem = &skills.groups[(shield + 2) as usize];
+    let requirement = Some("Ancestral Warrior Totem requires One Hand Mace or Two Hand Mace.");
+    assert!(totem.enabled);
+    assert_eq!(totem.skills[0].disabled.as_deref(), requirement);
+    assert_eq!(engine.stats().expect("stats").character.main_skill_disabled.as_deref(), requirement);
+    assert!(totem.weapon_sets.iter().all(|set| !set.usable && set.disabled_reason.as_deref() == requirement));
 }
 
 #[test]
@@ -216,6 +292,33 @@ fn gem_options_and_ranking_work_as_in_pob() {
     assert!(fitting.iter().any(|g| g.value.unwrap() > ranking.base), "some support raises its damage");
     assert!(ranking.gems.iter().filter(|g| !g.can_support).all(|g| g.value.is_none()), "the rest aren't");
     assert_eq!(engine.skills().expect("skills").groups[group as usize].gems.len(), 1, "ranking leaves the group as it was");
+}
+
+#[test]
+fn new_skill_group_previews_and_adds_one_gem_with_one_undo() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+    let gem_id = engine.gem_list().expect("gem list").into_iter()
+        .find(|gem| gem.name == "Herald of Ice").expect("Herald of Ice is offered").id;
+    let group_count = engine.skills().expect("skills").groups.len();
+
+    let ranking = engine.rank_gems(None, false).expect("prospective ranking");
+    let herald = ranking.gems.iter().find(|gem| gem.id == gem_id).expect("ranked Herald of Ice");
+    assert!(herald.value.is_some());
+    let tooltip = engine.gem_tooltip(&GemRef::InNewGroup { new_group: gem_id.clone() }).expect("prospective tooltip");
+    assert!(tooltip.changes.is_some());
+    assert_eq!(engine.skills().expect("skills").groups.len(), group_count);
+
+    assert!(engine.edit_skills(&SkillEdit::NewGroupWithGem { gem_id: "missing gem".into() }).is_err());
+    assert_eq!(engine.skills().expect("skills").groups.len(), group_count);
+    edit(&mut engine, SkillEdit::NewGroupWithGem { gem_id });
+    let skills = engine.skills().expect("skills");
+    assert_eq!(skills.groups.len(), group_count + 1);
+    assert_eq!(skills.groups[group_count].gems.len(), 1);
+    edit(&mut engine, SkillEdit::Undo);
+    assert_eq!(engine.skills().expect("skills").groups.len(), group_count);
+    edit(&mut engine, SkillEdit::Redo);
+    assert_eq!(engine.skills().expect("skills").groups[group_count].gems.len(), 1);
 }
 
 #[test]

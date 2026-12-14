@@ -75,6 +75,17 @@ function af_recalc()
 	runCallback("OnFrame")
 end
 
+local function unavailableReason(skill, reason)
+	local effect = skill and skill.activeEffect
+	local gem = effect and effect.srcInstance and effect.srcInstance.gemData
+	local requirements = gem and gem.weaponRequirements
+	local incompatible = reason and reason:find("weapon", 1, true) and reason:find("usable", 1, true)
+	if requirements and requirements ~= "" and (not reason or incompatible) then
+		return gem.name .. " requires " .. requirements:gsub(",%s*", " or ") .. "."
+	end
+	return reason or "This skill can't be used with the current equipment."
+end
+
 function af_stats()
 	requireCalculated()
 	local output = build.calcsTab.mainOutput
@@ -97,7 +108,7 @@ function af_stats()
 		result.character.main_skill = mainSkill.activeEffect.grantedEffect.name
 	end
 	if skillFlags.disable then
-		result.character.main_skill_disabled = mainSkill.disableReason or "This skill can't be used"
+		result.character.main_skill_disabled = unavailableReason(mainSkill, mainSkill.disableReason)
 	end
 
 	-- The sidebar stats, using the same visibility rules as PoB's sidebar.
@@ -975,7 +986,7 @@ local function disabledSkills(group)
 			found[#found + 1] = {
 				source = effect.srcInstance,
 				granted = effect.grantedEffect,
-				disabled = activeSkill.disableReason or "This skill can't be used",
+				disabled = unavailableReason(activeSkill, activeSkill.disableReason),
 			}
 		end
 	end
@@ -1017,13 +1028,36 @@ local function grantedBy(group)
 	error("unknown source of socket group " .. tostring(group.displayLabel) .. ": " .. tostring(group.source))
 end
 
+local function weaponSetReason(group, set)
+	local env = build.calcsTab.mainEnv
+	local context = env.weaponSet == set and env or env.weaponSetEnvs and env.weaponSetEnvs[set]
+	local selected = group.mainActiveSkill or 1
+	local skill = group.displaySkillList and group.displaySkillList[selected]
+	local reason
+	if context then
+		for _, candidate in ipairs(context.weaponSetValidationSkillList or context.player.activeSkillList) do
+			if candidate.socketGroup == group then
+				selected = selected - 1
+				if selected == 0 then
+					skill = candidate
+					reason = candidate.disableReason
+					break
+				end
+			end
+		end
+	end
+	return unavailableReason(skill, reason)
+end
+
 local function weaponSets(group)
 	local skillsTab = build.skillsTab
 	local sets = { }
 	for set = 1, build.itemsTab:GetWeaponSetCount() do
+		local usable = skillsTab:IsSocketGroupWeaponSetValid(group, set)
 		table.insert(sets, {
 			enabled = group["set" .. set] ~= false,
-			usable = skillsTab:IsSocketGroupWeaponSetValid(group, set),
+			usable = usable,
+			disabled_reason = not usable and weaponSetReason(group, set) or nil,
 		})
 	end
 	local fixed
@@ -1036,6 +1070,19 @@ local function weaponSets(group)
 	end
 	return sets, fixed
 end
+
+local weaponSkills = {
+	Bow = "MeleeBowPlayer",
+	Crossbow = "MeleeCrossbowPlayer",
+	Dagger = "MeleeDaggerPlayer",
+	Mace = "Melee1HMacePlayer",
+	Quarterstaff = "MeleeQuarterstaffPlayer",
+	Shield = "ShieldBlockPlayer",
+	Spear = "MeleeSpearOffHandPlayer",
+	Sword = "Melee1HSwordPlayer",
+	Talisman = "BearMaulPlayer",
+	Unarmed = "MeleeUnarmedPlayer",
+}
 
 function af_skills()
 	requireCalculated()
@@ -1091,12 +1138,45 @@ function af_skills()
 		})
 	end
 	local main = build.mainSocketGroup
+	local output = build.calcsTab.mainOutput
+	local weaponIcons = { }
+	for family, id in pairs(weaponSkills) do
+		weaponIcons[family] = gemIcon(build.data.skills[id])
+	end
 	return {
 		groups = groups,
+		weapon_icons = weaponIcons,
+		spirit = {
+			total = output.Spirit,
+			-- PoB caps SpiritReserved at total Spirit even when a build overspends it.
+			reserved = output.Spirit - output.SpiritUnreserved,
+			remaining = output.SpiritUnreserved,
+		},
 		main_group = main and groups[main] and main - 1 or nil,
 		can_undo = skillsTab.undo[2] ~= nil,
 		can_redo = skillsTab.redo[1] ~= nil,
 	}
+end
+
+local function gemWeapons(gemData)
+	local weapons = { }
+	for weapon in (gemData.weaponRequirements or ""):gmatch("[^,]+") do
+		table.insert(weapons, weapon:match("^%s*(.-)%s*$"))
+	end
+	return weapons
+end
+
+local function gemReservesSpirit(gemData)
+	for _, effect in ipairs(gemData.grantedEffectList) do
+		if not effect.support then
+			for _, level in pairs(effect.levels or { }) do
+				if (level.spiritReservationFlat or 0) > 0 or (level.spiritReservationPercent or 0) > 0 then
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- The gems PoB's gem picker offers (GemSelectControl:PopulateGemList and FilterSupport, without
@@ -1118,7 +1198,12 @@ function af_gem_list()
 				icon = gemIcon(effect),
 				max_level = gemData.naturalMaxLevel or 1,
 				required_level = first and first.levelRequirement or 1,
+				gem_type = gemData.gemType,
 				tags = gemData.tagString or "",
+				tier = gemData.Tier and gemData.Tier > 0 and gemData.Tier or nil,
+				weapons = gemWeapons(gemData),
+				persistent = gemData.tags and gemData.tags.persistent == true or false,
+				reserves_spirit = gemReservesSpirit(gemData),
 			})
 		end
 	end
@@ -1169,14 +1254,51 @@ function af_set_gem_options(options)
 	return af_gem_options()
 end
 
+local function newSocketGroup()
+	return { label = "", enabled = true, gemList = { } }
+end
+
+local function gemAtDefaults(id)
+	local gemData = build.data.gems[id]
+	if not gemData then
+		error("no gem " .. tostring(id))
+	end
+	local skillsTab = build.skillsTab
+	local level = skillsTab:ProcessGemLevel(gemData)
+	return {
+		level = level, naturalMaxLevel = level, quality = skillsTab.defaultGemQuality or 0,
+		count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true, gemId = id,
+		nameSpec = gemData.name, skillId = gemData.grantedEffectId, gemData = gemData,
+		corrupted = skillsTab.defaultCorruptionState == true, corruptLevel = skillsTab.defaultCorruptionLevel,
+	}
+end
+
+local function calcWithGem(calcFunc, group, gem, useFullDPS, options)
+	local list = build.skillsTab.socketGroupList
+	local prospectiveGroup
+	if not group then
+		group = newSocketGroup()
+		prospectiveGroup = #list + 1
+		list[prospectiveGroup] = group
+	end
+	local slot = #group.gemList + 1
+	group.gemList[slot] = gem
+	local ok, output = pcall(calcFunc, nil, useFullDPS, options)
+	group.gemList[slot] = nil
+	if prospectiveGroup then
+		table.remove(list, prospectiveGroup)
+	end
+	return ok, output
+end
+
 -- GemSelectControl:UpdateSortCache and CalcOutputWithThisGem: for a gem picker on a group, which
 -- supports can support its skills, and the sort stat with each candidate added. Like PoB, only
 -- supports that fit and skill gems with a global effect (auras, heralds) are calculated.
 function af_rank_gems(groupPosition, supports)
 	requireCalculated()
 	local skillsTab = build.skillsTab
-	local group = skillsTab.socketGroupList[(groupPosition or -1) + 1]
-	if not group then
+	local group = groupPosition and skillsTab.socketGroupList[groupPosition + 1]
+	if groupPosition and not group then
 		error("no socket group " .. tostring(groupPosition))
 	end
 	local field = skillsTab.sortGemsByDPSField or "CombinedDPS"
@@ -1187,12 +1309,11 @@ function af_rank_gems(groupPosition, supports)
 	local calcFunc, base = build.calcsTab:GetMiscCalculator()
 	local options = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = field ~= "TotalEHP", fullDPSOnly = useFullDPS }
 	local ranked = { }
-	local slot = #group.gemList + 1
 	for id, gemData in pairs(build.data.gems) do
 		local effect = gemData.grantedEffect
 		if (effect.support == true) == (supports == true) and not effect.fromItem and not effect.fromTree then
 			local canSupport = false
-			if effect.support then
+			if effect.support and group then
 				for _, activeSkill in ipairs(group.displaySkillList or { }) do
 					if calcLib.canGrantedEffectSupportActiveSkill(effect, activeSkill) then
 						canSupport = true
@@ -1202,15 +1323,7 @@ function af_rank_gems(groupPosition, supports)
 			end
 			local entry = { id = id, can_support = canSupport }
 			if canSupport or (effect.hasGlobalEffect and not effect.support) then
-				local level = skillsTab:ProcessGemLevel(gemData)
-				group.gemList[slot] = {
-					level = level, quality = skillsTab.defaultGemQuality or 0, count = 1, enabled = true,
-					enableGlobal1 = true, enableGlobal2 = true, gemId = id, nameSpec = gemData.name,
-					skillId = gemData.grantedEffectId, gemData = gemData,
-					corrupted = skillsTab.defaultCorruptionState, corruptLevel = skillsTab.defaultCorruptionLevel,
-				}
-				local ok, output = pcall(calcFunc, nil, useFullDPS, options)
-				group.gemList[slot] = nil
+				local ok, output = calcWithGem(calcFunc, group, gemAtDefaults(id), useFullDPS, options)
 				if ok and output then
 					entry.value = value(output)
 				end
@@ -1248,25 +1361,9 @@ function af_gem_tooltip(target)
 	requireCalculated()
 	local skillsTab = build.skillsTab
 	local gemInstance
-	if target.id then
-		local gemData = build.data.gems[target.id]
-		if not gemData then
-			error("no gem " .. tostring(target.id))
-		end
-		gemInstance = {
-			level = skillsTab:ProcessGemLevel(gemData),
-			quality = skillsTab.defaultGemQuality or 0,
-			count = 1,
-			enabled = true,
-			enableGlobal1 = true,
-			enableGlobal2 = true,
-			gemId = gemData.id,
-			nameSpec = gemData.name,
-			skillId = gemData.grantedEffectId,
-			gemData = gemData,
-			corruptLevel = skillsTab.defaultCorruptionLevel,
-			corrupted = skillsTab.defaultCorruptionState == true,
-		}
+	local id = target.id or target.new_group
+	if id then
+		gemInstance = gemAtDefaults(id)
 	else
 		local group = skillsTab.socketGroupList[(target.group or -1) + 1]
 		gemInstance = group and group.gemList[(target.gem or -1) + 1]
@@ -1275,16 +1372,13 @@ function af_gem_tooltip(target)
 		end
 	end
 	local changes
-	if target.id and target.group then
-		local group = skillsTab.socketGroupList[target.group + 1]
-		if not group then
+	if target.new_group or (target.id and target.group) then
+		local group = target.group and skillsTab.socketGroupList[target.group + 1]
+		if target.group and not group then
 			error("no socket group " .. tostring(target.group))
 		end
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
-		local slot = #group.gemList + 1
-		group.gemList[slot] = copyTable(gemInstance, true)
-		local ok, output = pcall(calcFunc, nil, (skillsTab.sortGemsByDPSField or "CombinedDPS") == "FullDPS")
-		group.gemList[slot] = nil
+		local ok, output = calcWithGem(calcFunc, group, copyTable(gemInstance, true), skillsTab.sortGemsByDPSField == "FullDPS")
 		if not ok then
 			error(output)
 		end
@@ -1327,10 +1421,13 @@ function af_edit_skills(edit)
 		return { changed = true }
 	end
 
-	if kind == "new_group" then
-		local group = { label = "", enabled = true, gemList = { } }
-		table.insert(list, group)
+	if kind == "new_group" or kind == "new_group_with_gem" then
+		local group = newSocketGroup()
+		if kind == "new_group_with_gem" then
+			group.gemList[1] = gemAtDefaults(edit.gem_id)
+		end
 		skillsTab:ProcessSocketGroup(group)
+		table.insert(list, group)
 	else
 		local groupIndex = (edit.group or -1) + 1
 		local group = list[groupIndex]
@@ -1406,22 +1503,7 @@ function af_edit_skills(edit)
 				input.skill_number = input.skill_number - 1
 			end
 		elseif kind == "add_gem" then
-			if not build.data.gems[edit.gem_id] then
-				error("no gem " .. tostring(edit.gem_id))
-			end
-			local gem = {
-				nameSpec = "", level = 1, quality = skillsTab.defaultGemQuality or 0, enabled = true,
-				enableGlobal1 = true, enableGlobal2 = true, count = 1, new = true, corrupted = false,
-				corruptLevel = 0, gemId = edit.gem_id,
-			}
-			table.insert(group.gemList, gem)
-			skillsTab:ProcessSocketGroup(group)
-			gem.level = skillsTab:ProcessGemLevel(gem.gemData)
-			gem.naturalMaxLevel = gem.level
-			if skillsTab.defaultCorruptionLevel == 1 then
-				gem.corrupted = true
-				gem.corruptLevel = 1
-			end
+			table.insert(group.gemList, gemAtDefaults(edit.gem_id))
 			skillsTab:ProcessSocketGroup(group)
 		elseif kind == "gem" or kind == "remove_gem" then
 			local gemIndex = (edit.gem or -1) + 1

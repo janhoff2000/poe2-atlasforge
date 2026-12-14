@@ -240,8 +240,8 @@ impl Engine {
 
     /// What each support (or, with `supports` false, each skill gem) would do to the sort stat if
     /// it were added to `group`, as PoB's gem picker works it out.
-    pub fn rank_gems(&mut self, group: u32, supports: bool) -> Result<GemRanking> {
-        let value: Value = self.call("af_rank_gems", (group, supports))?;
+    pub fn rank_gems(&mut self, group: impl Into<Option<u32>>, supports: bool) -> Result<GemRanking> {
+        let value: Value = self.call("af_rank_gems", (group.into(), supports))?;
         Ok(self.lua.from_value(value)?)
     }
 

@@ -12,8 +12,8 @@ import {
   Shirt,
   SlidersHorizontal,
   Users,
-  Gem,
 } from "lucide-react";
+import { SkillOrb } from "./skills/SkillOrb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,7 +71,7 @@ type Screen = {
 const screenGroups: Screen[][] = [
   [
     { id: "tree", label: "Tree", icon: Network, about: "Spend passive points and see what each node changes." },
-    { id: "skills", label: "Skills", icon: Gem, about: "Choose your skill gems and supports, and the weapon sets you use them with." },
+    { id: "skills", label: "Skills", icon: SkillOrb, about: "Choose a skill gem, then add support gems to change how it works." },
     { id: "items", label: "Items", icon: Shirt, about: "" },
     { id: "calcs", label: "Calcs", icon: Calculator, about: "Every number broken down, so you can see where it comes from." },
   ],

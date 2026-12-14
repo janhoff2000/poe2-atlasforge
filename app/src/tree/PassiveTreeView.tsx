@@ -1,3 +1,4 @@
+import { ShortcutHint } from "@/components/ui/kbd";
 import { Redo2Icon, RotateCcwIcon, SearchIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -597,7 +598,7 @@ function HistoryButton({
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom">
-        {label} <span className="text-muted-foreground">{shortcut}</span>
+        <ShortcutHint keys={shortcut}>{label}</ShortcutHint>
       </TooltipContent>
     </Tooltip>
   );

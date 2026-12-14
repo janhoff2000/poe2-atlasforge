@@ -1,37 +1,35 @@
-import { Gem as GemGlyph, Info, Plus, Redo2, Tag, Trash2, TriangleAlert, Undo2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { HelpTooltip } from "@/components/ui/tooltip";
+import { dpsHelp, fullDpsHelp, gemQualityHelp } from "@/lib/stat-help";
+import { Gem as GemGlyph, Info, Plus, Redo2, Tag, Trash2, Undo2, X } from "lucide-react";
+import { SkillUnavailable } from "./SkillUnavailable";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { indexLineage, lineageWarning, type LineageIndex, type LineageLocation } from "./lineage";
+import { LineageBadge, lineageColor } from "./LineageBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Disclosure } from "@/components/ui/disclosure";
+import { LabeledCheckbox } from "./LabeledCheckbox";
 import { GemHover } from "./GemTooltip";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
+import { HStack, Spacer, VStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { ResizeHandle } from "@/components/ui/resize-handle";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkillVariants, skillVariants } from "./SkillVariants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   type CalcResult,
   type Corruption,
-  type DefaultGemLevel,
   editSkills,
   type Gem,
-  type GemInfo,
   gemList,
   type GemOptions,
   type GrantedBy,
   gemOptions as fetchGemOptions,
-  rankGems,
   setGemOptions,
-  SORT_FIELDS,
-  type SupportFilter,
   type GroupSkill,
   type SkillEdit,
   skills as fetchSkills,
@@ -40,7 +38,10 @@ import {
 import { NodeHover } from "@/tree/NodeTooltip";
 import { isTyping } from "@/lib/keyboard";
 import { useEngine } from "@/use-engine";
-import { type GemArt, gemArtUrl } from "./gem-art";
+import { GemIcon } from "./GemIcon";
+import { GemPicker, type PickerTarget } from "./GemPicker";
+import { SkillGemIllustration } from "./SkillOrb";
+import { SpiritBalance } from "./SpiritBalance";
 
 /**
  * PoB's Skills tab. Each entry is one of PoB's socket groups: a skill gem and the supports socketed
@@ -59,6 +60,7 @@ export function SkillsView({
   onResult: (result: CalcResult) => void;
 }) {
   const { value: skills, error: skillsError, set: setSkills } = useEngine(fetchSkills, [result]);
+  const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preferredWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
@@ -75,6 +77,8 @@ export function SkillsView({
     return () => observer.disconnect();
   }, []);
   const { value: options, error: optionsError, set: setOptions } = useEngine(fetchGemOptions, [result]);
+  const catalog = useEngine(gemList, []);
+  const lineage = useMemo(() => indexLineage(catalog.value ?? [], skills?.groups ?? []), [catalog.value, skills]);
   const busyRef = useRef(false);
   const editRef = useRef<(edit: SkillEdit) => void>(() => {});
 
@@ -113,7 +117,7 @@ export function SkillsView({
       setSkills(change.skills);
       setNotice(change.message);
       if (change.result) onResult(change.result);
-      if (edit.kind === "new_group") setSelected(change.skills.groups.length - 1);
+      if (edit.kind === "new_group_with_gem") setSelected(change.skills.groups.length - 1);
     } catch (err) {
       setNotice(String(err));
     } finally {
@@ -124,7 +128,7 @@ export function SkillsView({
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target)) return;
+      if ((picker && options) || !(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target)) return;
       const key = e.key.toLowerCase();
       const kind = key === "y" || (key === "z" && e.shiftKey) ? "redo" : key === "z" ? "undo" : null;
       if (!kind) return;
@@ -133,7 +137,7 @@ export function SkillsView({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [picker, options]);
 
   return (
     <HStack ref={workspace} fill align="stretch" className="min-h-0 overflow-x-auto">
@@ -149,10 +153,15 @@ export function SkillsView({
           <IconButton label="Redo" shortcut="Ctrl+Y" disabled={!skills?.can_redo} onClick={() => run({ kind: "redo" })}>
             <Redo2 />
           </IconButton>
-          <IconButton label="New skill" disabled={!skills} onClick={() => run({ kind: "new_group" })}>
+          <IconButton label="New skill" disabled={!skills} onClick={() => setPicker({ group: null, supports: false })}>
             <Plus />
           </IconButton>
         </HStack>
+        {skills && (
+          <HStack gap="none" paddingX="md" paddingY="sm" className="shrink-0 border-b">
+            <SpiritBalance spirit={skills.spirit} />
+          </HStack>
+        )}
         <ScrollArea className="min-h-0 flex-1">
           <VStack gap="md" padding="sm">
             <VStack as="ul" gap="none">
@@ -172,8 +181,27 @@ export function SkillsView({
             )}
           </VStack>
         </ScrollArea>
-        {options && <GemOptionsPanel options={options} onChange={changeOptions} />}
       </VStack>
+      {picker && skills && options && (
+        <GemPicker
+          {...picker}
+          catalog={catalog}
+          lineage={lineage}
+          weaponIcons={skills.weapon_icons}
+          firstSkill={skills.main_group === null}
+          spirit={skills.spirit}
+          options={options}
+          onOptionsChange={changeOptions}
+          characterLevel={result?.stats.character.level ?? null}
+          onClose={() => setPicker(null)}
+          onPick={(gem_id) => {
+            setPicker(null);
+            void run(picker.group === null
+              ? { kind: "new_group_with_gem", gem_id }
+              : { kind: "add_gem", group: picker.group, gem_id });
+          }}
+        />
+      )}
       <ResizeHandle
         label="Resize the skill list"
         value={listWidth}
@@ -183,7 +211,7 @@ export function SkillsView({
         onChange={setListWidth}
       />
 
-      <ScrollArea className="min-h-0 flex-1" style={{ minWidth: MIN_EDITOR_WIDTH }}>
+      <ScrollArea className="min-h-0 flex-1" style={{ minWidth: MIN_EDITOR_WIDTH, containerType: "size" }}>
         <VStack align="center">
           <VStack gap="lg" padding="md" className="w-full max-w-[1240px]">
             {(notice ?? skillsError ?? optionsError) && (
@@ -204,20 +232,22 @@ export function SkillsView({
             ) : group && shown !== null ? (
               <GroupEditor
                 key={shown}
+                lineage={lineage}
                 group={group}
                 index={shown}
-                picker={{ options, characterLevel: result?.stats.character.level ?? null }}
+                onBrowse={setPicker}
                 onEdit={run}
               />
             ) : (
-              <VStack gap="md" align="start">
-                <VStack gap="xs">
+              <VStack gap="lg" align="center" justify="center" className="min-h-[86cqh]">
+                <SkillGemIllustration />
+                <VStack gap="sm" align="center" className="max-w-72">
                   <Text variant="title3" as="h2">
-                    No skills yet
+                    Add your first skill
                   </Text>
-                  <Text tone="secondary">{about}</Text>
+                  <Text variant="subheadline" tone="secondary" align="center">{about}</Text>
                 </VStack>
-                <Button onClick={() => run({ kind: "new_group" })}>
+                <Button onClick={() => setPicker({ group: null, supports: false })}>
                   <Plus />
                   New skill
                 </Button>
@@ -278,9 +308,11 @@ function GroupSummary({ group }: { group: SocketGroup }) {
         </>
       )}
       {marks.map((mark) => (
-        <Text key={mark.text} as="span" variant="caption1" weight="medium" className={mark.className}>
-          {mark.text} ·{" "}
-        </Text>
+        <HelpTooltip key={mark.text} hint={dpsHelp(mark.text)}>
+          <Text as="span" variant="caption1" weight="medium" className={mark.className}>
+            {mark.text} ·{" "}
+          </Text>
+        </HelpTooltip>
       ))}
       {rest.join(" · ")}
     </>
@@ -288,14 +320,16 @@ function GroupSummary({ group }: { group: SocketGroup }) {
 }
 
 function GroupEditor({
+  lineage,
   group,
   index,
-  picker,
+  onBrowse,
   onEdit,
 }: {
   group: SocketGroup;
   index: number;
-  picker: PickerSettings;
+  onBrowse: (target: PickerTarget) => void;
+  lineage: LineageIndex;
   onEdit: (edit: SkillEdit) => void;
 }) {
   const [label, setLabel] = useState(group.label);
@@ -304,13 +338,15 @@ function GroupEditor({
   const skillGems = indexed.filter(({ gem }) => !gem.support);
   const supports = indexed.filter(({ gem }) => gem.support);
   const takesMoreSkills = skillGems.some(({ gem }) => gem.meta);
-  const rowProps = (i: number) => ({
+  const rowProps = (i: number): GemRowProps => ({
+    locations: lineage.get(group.gems[i].gem_id ?? ""),
+    gem: group.gems[i],
+    state: !group.enabled ? "group-off" : group.gems[i].enabled ? "enabled" : "disabled",
     group: index,
     index: i,
     onEdit,
     granted: group.skills.map((skill, position) => ({ skill, position })).filter(({ skill }) => skill.gem === i),
   });
-  const addGem = (gem: GemInfo) => onEdit({ kind: "add_gem", group: index, gem_id: gem.id });
 
   function commitLabel() {
     if (label !== group.label) onEdit({ kind: "group", group: index, label });
@@ -354,18 +390,16 @@ function GroupEditor({
               checked={group.enabled}
               onChange={(enabled) => onEdit({ kind: "group", group: index, enabled })}
             />
-            <InfoTip label="Enabled">The skill is part of the build: its buffs and auras count for your stats.</InfoTip>
+            <InfoTip label="Enabled">Turn the entire skill group on or off. Turning it back on restores your previous gem selections.</InfoTip>
           </HStack>
           <HStack gap="xs">
             <LabeledCheckbox
               label="Include in Full DPS"
+              hint={fullDpsHelp}
               checked={group.full_dps}
               onChange={(full_dps) => onEdit({ kind: "group", group: index, full_dps })}
             />
-            <InfoTip label="Include in Full DPS">
-              Adds this skill's damage to Full DPS, the total of every skill with this ticked. For builds that use
-              several damaging skills.
-            </InfoTip>
+            <InfoTip label="Include in Full DPS">{fullDpsHelp}</InfoTip>
           </HStack>
         </HStack>
       </HStack>
@@ -381,12 +415,15 @@ function GroupEditor({
                   Choose the skill, then the supports to socket into it.
                 </Text>
               </VStack>
-              <GemPicker label="Choose skill gem" variant="default" supports={false} group={index} {...picker} onPick={addGem} />
+              <Button variant="default" size="sm" onClick={() => onBrowse({ group: index, supports: false })}>
+                <Plus />
+                Choose skill gem
+              </Button>
             </HStack>
           ) : (
             <VStack as="ul" gap="md">
               {skillGems.map(({ gem, i }) => (
-                <SkillGemRow key={`${i}:${gem.gem_id ?? gem.name}`} gem={gem} {...rowProps(i)} />
+                <SkillGemRow key={`${i}:${gem.gem_id ?? gem.name}`} {...rowProps(i)} />
               ))}
             </VStack>
           )}
@@ -397,7 +434,10 @@ function GroupEditor({
           )}
           {takesMoreSkills && (
             <HStack>
-              <GemPicker label="Add a skill to trigger" variant="ghost" supports={false} group={index} {...picker} onPick={addGem} />
+              <Button variant="ghost" size="sm" onClick={() => onBrowse({ group: index, supports: false })}>
+                <Plus />
+                Add a skill to trigger
+              </Button>
             </HStack>
           )}
           {group.weapon_sets.length > 0 && (
@@ -411,13 +451,16 @@ function GroupEditor({
           <HStack justify="between" gap="sm" wrap>
             <Text as="h3" variant="subheadline" weight="semibold">Support gems</Text>
             {group.takes_supports && (
-              <GemPicker label="Add support gem" variant="outline" supports group={index} {...picker} onPick={addGem} />
+              <Button variant="outline" size="sm" onClick={() => onBrowse({ group: index, supports: true })}>
+                <Plus />
+                Add support gem
+              </Button>
             )}
           </HStack>
           {supports.length > 0 && (
             <VStack as="ul" gap="xs">
               {supports.map(({ gem, i }) => (
-                <SupportCard key={`${i}:${gem.gem_id ?? gem.name}`} gem={gem} {...rowProps(i)} />
+                <SupportCard key={`${i}:${gem.gem_id ?? gem.name}`} {...rowProps(i)} />
               ))}
             </VStack>
           )}
@@ -439,7 +482,9 @@ function GroupEditor({
 type Granted = { skill: GroupSkill; position: number };
 
 type GemRowProps = {
+  locations: LineageLocation[] | undefined;
   gem: Gem;
+  state: "enabled" | "disabled" | "group-off";
   group: number;
   index: number;
   onEdit: (edit: SkillEdit) => void;
@@ -471,10 +516,9 @@ function WeaponSets({ group, index, onEdit }: { group: SocketGroup; index: numbe
             label={ROMAN[i] ?? String(i + 1)}
             accessibleLabel={`Weapon set ${i + 1}`}
             labelFirst
-            checked={set.enabled}
-            disabled={fixed !== null || (!set.usable && !set.enabled)}
-            warning={set.enabled && !set.usable}
-            hint={set.usable ? (fixed ?? undefined) : `This skill can't be used with the weapons in set ${i + 1}.`}
+            checked={set.usable && set.enabled}
+            disabled={fixed !== null || !set.usable}
+            hint={fixed ?? set.disabled_reason ?? undefined}
             onChange={(enabled) => onEdit({ kind: "weapon_set", group: index, set: i, enabled })}
           />
         ))}
@@ -486,7 +530,7 @@ function WeaponSets({ group, index, onEdit }: { group: SocketGroup; index: numbe
 function SkillGemRow(props: GemRowProps) {
   const { gem, group, index, onEdit } = props;
   return (
-    <HStack as="li" gap="md" align="start" className={gem.enabled ? "" : "opacity-50"}>
+    <HStack as="li" gap="md" align="start" className={props.state === "enabled" ? "" : "opacity-50"}>
       <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
         <HStack className="shrink-0">
           <GemIcon gem={gem} size="lg" />
@@ -502,7 +546,7 @@ function SkillGemRow(props: GemRowProps) {
             </GemHover>
             <GemNotes gem={gem} />
           </VStack>
-          <GemActions gem={gem} group={group} index={index} onEdit={onEdit} />
+          <GemActions {...props} />
         </HStack>
         <GemSettings gem={gem} group={group} index={index} onEdit={onEdit} />
         <GrantedSkills {...props} />
@@ -514,6 +558,7 @@ function SkillGemRow(props: GemRowProps) {
 /** The name line is centred on the icon; anything to set goes below it, lined up with the name. */
 function SupportCard(props: GemRowProps) {
   const { gem, group, index, onEdit } = props;
+  const warning = lineageWarning(props.locations, group, index);
   const more = hasGemSettings(gem) || props.granted.length > 0;
   return (
     <VStack
@@ -521,7 +566,7 @@ function SupportCard(props: GemRowProps) {
       gap="sm"
       paddingX="sm"
       paddingY="sm"
-      className={`rounded-md border bg-background/50 ${gem.enabled ? "" : "opacity-50"}`}
+      className={`rounded-md border bg-background/50 ${props.state === "enabled" ? "" : "opacity-50"}`}
     >
       <HStack gap="sm">
         <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
@@ -531,13 +576,15 @@ function SupportCard(props: GemRowProps) {
         </GemHover>
         <VStack fill gap="none" align="start" className="min-w-0">
           <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
-            <Text weight="medium" style={gem.color ? { color: gem.color } : undefined}>
+            <Text weight="medium" style={{ color: props.locations ? lineageColor : gem.color ?? undefined }}>
               {gem.name}
             </Text>
           </GemHover>
+          {props.locations && <LineageBadge standalone />}
+          {warning && <Text variant="caption1" className="text-loss">{warning}. Only one copy per build.</Text>}
           <GemNotes gem={gem} />
         </VStack>
-        <GemActions gem={gem} group={group} index={index} onEdit={onEdit} />
+        <GemActions {...props} />
       </HStack>
       {more && (
         <HStack gap="sm" align="start">
@@ -554,10 +601,10 @@ function SupportCard(props: GemRowProps) {
 
 type GemEditProps = Pick<GemRowProps, "gem" | "group" | "index" | "onEdit">;
 
-function GemActions({ gem, group, index, onEdit }: GemEditProps) {
+function GemActions({ gem, group, index, onEdit, state }: GemRowProps) {
   return (
     <HStack gap="xs" className="shrink-0">
-      <EnabledToggle gem={gem} onChange={(enabled) => gemEdit(group, index, onEdit)({ enabled })} />
+      <EnabledToggle gem={gem} state={state} onChange={(enabled) => gemEdit(group, index, onEdit)({ enabled })} />
       <RemoveGem gem={gem} onRemove={() => onEdit({ kind: "remove_gem", group, gem: index })} />
     </HStack>
   );
@@ -592,7 +639,7 @@ function GemSettings({ gem, group, index, onEdit }: GemEditProps) {
         </Field>
       )}
       {showQuality && (
-        <Field label="Quality">
+        <Field label="Quality" info={gemQualityHelp}>
           <NumberStepper
             value={gem.quality}
             min={0}
@@ -657,18 +704,20 @@ function Field({ label, info, children }: { label: string; info?: string; childr
   );
 }
 
-function EnabledToggle({ gem, onChange }: { gem: Gem; onChange: (enabled: boolean) => void }) {
+function EnabledToggle({ gem, state, onChange }: Pick<GemRowProps, "gem" | "state"> & { onChange: (enabled: boolean) => void }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Checkbox
-          checked={gem.enabled}
-          disabled={gem.fixed}
+          checked={state === "enabled"}
+          disabled={gem.fixed || state === "group-off"}
           aria-label={`${gem.name} enabled`}
           onCheckedChange={(state) => onChange(state === true)}
         />
       </TooltipTrigger>
-      <TooltipContent side="bottom">{gem.enabled ? "Enabled" : "Disabled"}</TooltipContent>
+      <TooltipContent side="bottom">
+        {state === "group-off" ? "The skill group is turned off." : state === "enabled" ? "Enabled" : "Disabled"}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -681,37 +730,21 @@ function GrantedSkills({ gem, group, onEdit, granted }: GemRowProps) {
     <>
       {granted.map(({ skill, position }, i) => {
         const own = !gem.support && i === 0;
-        const choices = [
-          { kind: "stat_set" as const, options: skill.stat_sets, value: skill.stat_set },
-          { kind: "part" as const, options: skill.parts, value: skill.part },
-        ].filter((choice) => choice.options.length > 1);
-        if (own && choices.length === 0 && !skill.disabled) return null;
+        const showChoices = !own || skillVariants(skill).length > 0;
+        if (!showChoices && !skill.disabled) return null;
         return (
           <VStack key={position} gap="xs" align="start">
-            {(!own || choices.length > 0) && (
+            {showChoices && (
               <HStack gap="sm" wrap>
                 {!own && (
                   <Text variant="caption1" tone="secondary">
                     Grants {skill.name}
                   </Text>
                 )}
-                {choices.map((choice) => (
-                  <SegmentedControl
-                    key={choice.kind}
-                    label={`Part of ${skill.name}`}
-                    options={choice.options}
-                    value={choice.value}
-                    onChange={(value) => onEdit({ kind: choice.kind, group, skill: position, index: value })}
-                  />
-                ))}
+                <SkillVariants skill={skill} group={group} position={position} onEdit={onEdit} />
               </HStack>
             )}
-            {skill.disabled && (
-              <HStack gap="xs" align="start" className="text-loss">
-                <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                <Text variant="caption1">Skill disabled: {skill.disabled}</Text>
-              </HStack>
-            )}
+            {skill.disabled && <SkillUnavailable reason={skill.disabled} />}
           </VStack>
         );
       })}
@@ -805,346 +838,7 @@ function GroupIcon({ group }: { group: SocketGroup }) {
   return <GemIcon gem={skill ?? null} size="sm" />;
 }
 
-const ICON_SIZES = { sm: "size-7", lg: "size-[clamp(52px,4.5vw,88px)]" } as const;
-
-/** The gem's art (square for skills, round for supports, as the game draws them), or a gem in
- * its attribute colour for gems without art. */
-function GemIcon({ gem, size }: { gem: GemArt | null; size: keyof typeof ICON_SIZES }) {
-  const [failed, setFailed] = useState(false);
-  const url = gem && gemArtUrl(gem);
-  const sized = `${ICON_SIZES[size]} shrink-0`;
-  if (url && !failed) {
-    const shape = gem.support ? "object-contain" : "rounded-md border border-border/60 object-cover";
-    return <img src={url} alt="" draggable={false} className={`${sized} ${shape}`} onError={() => setFailed(true)} />;
-  }
-  return (
-    <ZStack className={`${sized} rounded-md border border-dashed border-border bg-background/60`}>
-      <GemGlyph className="size-1/2 text-muted-foreground" style={gem?.color ? { color: gem.color } : undefined} aria-hidden />
-    </ZStack>
-  );
-}
-
-/** What the gem pickers follow: PoB's Gem Options, and the character level for "Match Character Level". */
-type PickerSettings = { options: GemOptions | null; characterLevel: number | null };
-
-/**
- * PoB's gem picker: the gems the Gem Options let through, supports that fit the group's skills first,
- * then, with "Sort gems by DPS", the ones that raise the chosen stat most. The engine works the
- * numbers out after the picker opens, so the list reorders once they arrive.
- */
-function GemPicker({
-  label,
-  supports,
-  variant,
-  group,
-  options,
-  characterLevel,
-  onPick,
-}: {
-  label: string;
-  supports: boolean;
-  variant: "default" | "ghost" | "outline";
-  group: number;
-  onPick: (gem: GemInfo) => void;
-} & PickerSettings) {
-  const [open, setOpen] = useState(false);
-  const [gems, setGems] = useState<GemInfo[] | null>(null);
-  const { value: ranking, error: rankingError } = useEngine(open ? () => rankGems(group, supports) : null, [open, group, supports, options], {
-    clearOnReload: true,
-  });
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open || gems) return;
-    gemList()
-      .then(setGems)
-      .catch((err) => setError(String(err)));
-  }, [open, gems]);
-
-
-  const ranks = new Map((ranking?.gems ?? []).map((gem) => [gem.id, gem]));
-  const offered = (gems ?? [])
-    .filter((gem) => gem.support === supports && offeredByOptions(gem, options, characterLevel))
-    .sort((x, y) => {
-      if (options?.sort_by_dps && ranking) {
-        const vx = ranks.get(x.id)?.value ?? ranking.base;
-        const vy = ranks.get(y.id)?.value ?? ranking.base;
-        if (vx !== vy) return vy - vx;
-      }
-      return x.name.localeCompare(y.name);
-    });
-  const fits = (gem: GemInfo) => ranks.get(gem.id)?.can_support === true;
-  const sections =
-    supports && ranking
-      ? [
-          { heading: "Can support this skill", gems: offered.filter(fits) },
-          { heading: "Can't support this skill", gems: offered.filter((gem) => !fits(gem)) },
-        ]
-      : [{ heading: supports ? "Supports" : "Skill gems", gems: offered }];
-  const sortLabel = SORT_FIELDS.find((f) => f.field === ranking?.field)?.label;
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant={variant} size="sm">
-          <Plus />
-          {label}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align={supports ? "end" : "start"} flush collisionPadding={8}
-        className="max-h-[var(--radix-popover-content-available-height)] w-[min(24rem,calc(100vw-2rem))]">
-        <Command filter={matchGem}>
-          <CommandInput placeholder={supports ? "Search supports by name or tag" : "Search skill gems by name or tag"} />
-          {options?.sort_by_dps && (
-            <HStack paddingX="sm" paddingY="xs" className="border-b">
-              <Text variant="caption1" tone="tertiary">
-                {ranking
-                  ? `Sorted by the change in ${sortLabel ?? ranking.field}`
-                  : (rankingError ?? "Working out each gem's effect…")}
-              </Text>
-            </HStack>
-          )}
-          <CommandList className="max-h-[min(55vh,48rem,calc(var(--radix-popover-content-available-height)-5rem))]">
-            <CommandEmpty>{error ?? (gems ? "No gem matches." : "Loading gems…")}</CommandEmpty>
-            {sections.map(
-              (section) =>
-                section.gems.length > 0 && (
-                  <CommandGroup key={section.heading} heading={section.heading}>
-                    {section.gems.map((gem) => (
-                      <CommandItem
-                        key={gem.id}
-                        value={gem.id}
-                        keywords={[gem.name, gem.tags]}
-                        onSelect={() => {
-                          setOpen(false);
-                          onPick(gem);
-                        }}
-                      >
-                        {/* cmdk sets its own onPointerMove on the item, which would replace the tooltip's. */}
-                        <GemHover gem={{ id: gem.id, group }} art={gem}>
-                          <HStack fill gap="sm" className="min-w-0">
-                            <GemIcon gem={gem} size="sm" />
-                            <VStack fill gap="none" className="min-w-0">
-                              <Text lines={1} style={gem.color ? { color: gem.color } : undefined}>
-                                {gem.name}
-                              </Text>
-                              {gem.tags && (
-                                <Text variant="caption1" tone="tertiary" lines={1}>
-                                  {gem.tags}
-                                </Text>
-                              )}
-                            </VStack>
-                            {ranking && <GemChange value={ranks.get(gem.id)?.value ?? null} base={ranking.base} />}
-                          </HStack>
-                        </GemHover>
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                ),
-            )}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** GemSelectControl:PopulateGemList and FilterSupport. */
-function offeredByOptions(gem: GemInfo, options: GemOptions | null, characterLevel: number | null): boolean {
-  if (!options) return !gem.legacy;
-  if (gem.legacy && !options.show_legacy) return false;
-  if (gem.support && options.show_supports === "lineage" && !gem.lineage) return false;
-  if (gem.support && options.show_supports === "normal" && gem.lineage) return false;
-  if (options.default_level === "character_level" && characterLevel !== null && gem.required_level > characterLevel) return false;
-  return true;
-}
-
-/** The change a gem makes to the sort stat, as a share of what it is now. */
-function GemChange({ value, base }: { value: number | null; base: number }) {
-  if (value === null || value === base) return null;
-  const gain = value > base;
-  const text = base > 0 ? `${gain ? "+" : "−"}${Math.abs((value / base - 1) * 100).toFixed(1)}%` : `${gain ? "+" : "−"}${Math.abs(value - base).toFixed(0)}`;
-  return (
-    <Text variant="caption1" weight="medium" className={`shrink-0 tabular-nums ${gain ? "text-gain" : "text-loss"}`}>
-      {text}
-    </Text>
-  );
-}
-
-const DEFAULT_LEVELS: { value: DefaultGemLevel; label: string; about: string }[] = [
-  { value: "normal_maximum", label: "Normal maximum", about: "The highest level without corruption." },
-  { value: "corrupted_maximum", label: "Corrupted maximum", about: "The highest level, corrupted for +1." },
-  { value: "character_level", label: "Match character level", about: "The highest level your character can use; hides gems it can't." },
-];
-
-const SUPPORT_FILTERS: { value: SupportFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "lineage", label: "Lineage" },
-  { value: "normal", label: "Non-lineage" },
-];
-
-/** PoB's Gem Options box under its socket group list, folded away until wanted. */
-function GemOptionsPanel({ options, onChange }: { options: GemOptions; onChange: (options: GemOptions) => void }) {
-  const [open, setOpen] = useStoredFlag("atlasforge.skills.gemOptionsOpen", false);
-  const set = (change: Partial<GemOptions>) => onChange({ ...options, ...change });
-  return (
-    <Disclosure title="Gem options" open={open} onOpenChange={setOpen} className="shrink-0 border-t">
-      <VStack gap="md" paddingX="md" paddingY="sm">
-        <VStack gap="xs">
-          <LabeledCheckbox
-            label="Sort gems by DPS"
-            checked={options.sort_by_dps}
-            onChange={(sort_by_dps) => set({ sort_by_dps })}
-          />
-          <Select value={options.sort_field} disabled={!options.sort_by_dps} onValueChange={(sort_field) => set({ sort_field })}>
-            <SelectTrigger size="sm" aria-label="Sort by" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_FIELDS.map((f) => (
-                <SelectItem key={f.field} value={f.field}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </VStack>
-        <OptionField label="Default gem level">
-          <Select value={options.default_level} onValueChange={(value) => set({ default_level: value as DefaultGemLevel })}>
-            <SelectTrigger size="sm" aria-label="Default gem level" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DEFAULT_LEVELS.map((level) => (
-                <SelectItem key={level.value} value={level.value} title={level.about}>
-                  {level.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </OptionField>
-        <OptionField label="Default gem quality">
-          <NumberStepper
-            value={options.default_quality}
-            min={0}
-            max={23}
-            label="Default gem quality"
-            onCommit={(quality) => set({ default_quality: Math.min(quality, 23) })}
-          />
-        </OptionField>
-        <OptionField label="Show support gems">
-          <Select value={options.show_supports} onValueChange={(value) => set({ show_supports: value as SupportFilter })}>
-            <SelectTrigger size="sm" aria-label="Show support gems" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SUPPORT_FILTERS.map((filter) => (
-                <SelectItem key={filter.value} value={filter.value}>
-                  {filter.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </OptionField>
-        <LabeledCheckbox
-          label="Show legacy gems"
-          checked={options.show_legacy}
-          onChange={(show_legacy) => set({ show_legacy })}
-        />
-      </VStack>
-    </Disclosure>
-  );
-}
-
-function OptionField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <VStack gap="xs">
-      <Text variant="caption1" tone="tertiary">
-        {label}
-      </Text>
-      <HStack>{children}</HStack>
-    </VStack>
-  );
-}
-
-function useStoredFlag(key: string, fallback: boolean): [boolean, (value: boolean) => void] {
-  const [value, setValue] = useState(() => {
-    const stored = localStorage.getItem(key);
-    return stored === null ? fallback : stored === "true";
-  });
-  useEffect(() => localStorage.setItem(key, String(value)), [key, value]);
-  return [value, setValue];
-}
-
-/** Every word must appear in the gem's name or tags; the ids cmdk matches on are left out. */
-function matchGem(_value: string, search: string, keywords?: string[]): number {
-  const haystack = (keywords ?? []).join(" ").toLowerCase();
-  return search
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => haystack.includes(word))
-    ? 1
-    : 0;
-}
-
 const ROMAN = ["I", "II", "III"];
-
-/** A checkbox and its label. `hint` explains it on hover; `warning` colours the label. */
-function LabeledCheckbox({
-  label,
-  accessibleLabel,
-  labelFirst,
-  checked,
-  disabled,
-  warning,
-  hint,
-  onChange,
-}: {
-  label: string;
-  /** For screen readers, when `label` is too short to say what the box is for. */
-  accessibleLabel?: string;
-  labelFirst?: boolean;
-  checked: boolean;
-  disabled?: boolean;
-  warning?: boolean;
-  hint?: string;
-  onChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  const text = (
-    <Text
-      as="label"
-      htmlFor={id}
-      variant="subheadline"
-      className={`${disabled ? "opacity-50" : "cursor-pointer"} ${warning ? "text-loss" : ""}`}
-    >
-      {label}
-    </Text>
-  );
-  const box = (
-    <Checkbox
-      id={id}
-      checked={checked}
-      disabled={disabled}
-      aria-label={accessibleLabel}
-      onCheckedChange={(state) => onChange(state === true)}
-    />
-  );
-  const shownLabel = hint ? (
-    <Tooltip>
-      <TooltipTrigger asChild>{text}</TooltipTrigger>
-      <TooltipContent side="bottom">{hint}</TooltipContent>
-    </Tooltip>
-  ) : (
-    text
-  );
-  return (
-    <HStack gap="sm">
-      {labelFirst ? shownLabel : box}
-      {labelFirst ? box : shownLabel}
-    </HStack>
-  );
-}
 
 /** An ⓘ that explains the control next to it on hover or focus. */
 function InfoTip({ label, children }: { label: string; children: React.ReactNode }) {

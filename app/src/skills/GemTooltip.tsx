@@ -8,6 +8,7 @@ import { Changes } from "@/tree/NodeTooltip";
 import { POB_ART_URL } from "@/tree/renderer";
 import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
+import { lineageColor, lineageHelp } from "./LineageBadge";
 
 
 /** Shows PoB's tooltip for a gem while the pointer rests on `children`; none for a gem PoB has no tooltip for. */
@@ -76,6 +77,7 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
           </HStack>
         </ZStack>
         <VStack gap="none" paddingX="sm" paddingY="sm">
+          {tooltip.lineage && <Text variant="footnote" style={{ color: lineageColor }}>{lineageHelp}</Text>}
           {body.map((line, i) => (
             <PobTooltipLine key={i} line={line} separator="itemsseparatorgem" />
           ))}

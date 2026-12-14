@@ -10,12 +10,23 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Skills {
     pub groups: Vec<SocketGroup>,
+    pub weapon_icons: std::collections::BTreeMap<String, String>,
+    pub spirit: Spirit,
     /// The group the stats are calculated for; `None` when the build has no groups.
     pub main_group: Option<u32>,
     /// Whether [`SkillEdit::Undo`] has a change to undo.
     pub can_undo: bool,
     /// Whether [`SkillEdit::Redo`] has an undone change to redo.
     pub can_redo: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct Spirit {
+    pub total: f64,
+    pub reserved: f64,
+    pub remaining: f64,
 }
 
 /// A skill gem with its supports, or a skill granted by an item or the weapon.
@@ -145,7 +156,7 @@ pub struct GroupSkill {
 }
 
 /// One of PoB's Set checkboxes on a socket group.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WeaponSet {
@@ -153,6 +164,7 @@ pub struct WeaponSet {
     pub enabled: bool,
     /// The group's skill can be used with the weapons in this set.
     pub usable: bool,
+    pub disabled_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,8 +186,17 @@ pub struct GemInfo {
     pub max_level: u32,
     /// The character level the gem's first level needs.
     pub required_level: u32,
-    /// The gem's tags as the game lists them ("AoE, Melee, Slam").
+    /// The first tag shown by the game, such as Attack or Spell.
+    pub gem_type: Option<String>,
+    /// The gem's remaining tags as the game lists them ("AoE, Melee, Slam").
     pub tags: String,
+    /// The gem's cutting tier, when PoB provides a positive tier.
+    pub tier: Option<u32>,
+    /// The game's weapon requirement labels.
+    pub weapons: Vec<String>,
+    pub persistent: bool,
+    /// A positive base Spirit reservation on a granted skill at any level.
+    pub reserves_spirit: bool,
 }
 
 /// PoB's Gem Options: how the gem pickers list gems and what a newly added gem starts with. Saved
@@ -236,6 +257,9 @@ pub enum GemRef {
         id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         group: Option<u32>,
+    },
+    InNewGroup {
+        new_group: String,
     },
 }
 
@@ -332,6 +356,9 @@ pub struct RankedGem {
 pub enum SkillEdit {
     /// PoB's "New" button: an empty, enabled group at the end.
     NewGroup,
+    NewGroupWithGem {
+        gem_id: String,
+    },
     DeleteGroup {
         group: u32,
     },

@@ -182,7 +182,7 @@ async fn set_gem_options(engine: State<'_, EngineHandle>, options: GemOptions) -
 
 /// What each gem would do to the sort stat if it were added to a group.
 #[tauri::command]
-async fn rank_gems(engine: State<'_, EngineHandle>, group: u32, supports: bool) -> Result<GemRanking, String> {
+async fn rank_gems(engine: State<'_, EngineHandle>, group: Option<u32>, supports: bool) -> Result<GemRanking, String> {
     run(&engine, move |engine| engine.rank_gems(group, supports)).await
 }
 

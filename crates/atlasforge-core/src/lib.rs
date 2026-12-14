@@ -28,7 +28,7 @@ pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
 pub use skills::{
     ColorRun, Corruption, DefaultGemLevel, Gem, GrantedBy, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,
     SkillEdit, SkillEditResult, TooltipLine,
-    Skills, SocketGroup, SupportFilter, WeaponSet,
+    Skills, SocketGroup, Spirit, SupportFilter, WeaponSet,
 };
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};
 pub use tree::{
