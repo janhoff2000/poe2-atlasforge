@@ -9,6 +9,7 @@ use crate::Result;
 
 /// A build file in Path of Building's build folder, described the way PoB's build list shows it.
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SavedBuild {
     /// File name without `.xml`, which PoB uses as the build's name.
     pub name: String,

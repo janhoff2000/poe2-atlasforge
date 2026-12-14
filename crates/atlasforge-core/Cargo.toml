@@ -14,6 +14,11 @@ thiserror.workspace = true
 flate2 = "1"
 base64 = "0.22"
 dirs = "6"
+specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
+
+[features]
+# TypeScript descriptions of the types the app sends to its page (app/src/bindings.ts).
+specta = ["dep:specta"]
 
 [dev-dependencies]
 memory-stats = "1"

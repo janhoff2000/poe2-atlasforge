@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// Every socket group of the active skill set (`af_skills` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Skills {
     #[serde(default)]
     pub groups: Vec<SocketGroup>,
@@ -21,6 +22,7 @@ pub struct Skills {
 
 /// A skill gem with its supports, or a skill granted by an item or the weapon.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SocketGroup {
     /// The label the user gave it; empty when none.
     pub label: String,
@@ -53,6 +55,7 @@ pub struct SocketGroup {
 
 /// A gem in a socket group.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Gem {
     pub name: String,
     /// PoB's gem id; `None` for skills granted by items.
@@ -92,6 +95,7 @@ pub struct Gem {
 /// A gem PoB's gem picker offers.
 /// A gem's corruption, as PoB's Corrupt field offers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum Corruption {
     NotCorrupted,
@@ -102,6 +106,7 @@ pub enum Corruption {
 
 /// One of a group's active skills, with the choices PoB's sidebar offers for it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GroupSkill {
     /// As PoB names it in the main skill list.
     pub name: String,
@@ -123,6 +128,7 @@ pub struct GroupSkill {
 
 /// One of PoB's Set checkboxes on a socket group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct WeaponSet {
     /// The group is used while this weapon set is out.
     pub enabled: bool,
@@ -131,6 +137,7 @@ pub struct WeaponSet {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GemInfo {
     pub id: String,
     pub name: String,
@@ -155,6 +162,7 @@ pub struct GemInfo {
 /// PoB's Gem Options: how the gem pickers list gems and what a newly added gem starts with. Saved
 /// with the build.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GemOptions {
     /// List the gems that raise [`GemOptions::sort_field`] the most first.
     pub sort_by_dps: bool,
@@ -170,6 +178,7 @@ pub struct GemOptions {
 
 /// The level a newly added gem starts at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum DefaultGemLevel {
     /// The highest level without corruption.
@@ -183,6 +192,7 @@ pub enum DefaultGemLevel {
 
 /// Which supports the gem picker offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum SupportFilter {
     All,
@@ -194,6 +204,7 @@ pub enum SupportFilter {
 /// A gem to show PoB's tooltip for: one in a socket group (positions from 0), or any gem by id as
 /// the gem picker would add it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(untagged)]
 pub enum GemRef {
     InGroup {
@@ -210,6 +221,7 @@ pub enum GemRef {
 
 /// PoB's gem tooltip, line by line as GemTooltip writes it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GemTooltip {
     /// The skill's square icon, as [`Gem::icon`].
     pub icon: Option<String>,
@@ -225,6 +237,7 @@ pub struct GemTooltip {
 /// The skill's art behind the tooltip: a layer of one of PoB's background atlases, of which the
 /// art fills the top-left `width` by `height`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GemBackground {
     pub art: String,
     pub width: u32,
@@ -234,6 +247,7 @@ pub struct GemBackground {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TooltipLine {
     Text {
@@ -255,6 +269,7 @@ pub enum TooltipLine {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ColorRun {
     pub text: String,
     /// `#rrggbb`.
@@ -263,6 +278,7 @@ pub struct ColorRun {
 
 /// How each gem would change the sort stat if it were added to a group.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct GemRanking {
     /// As [`GemOptions::sort_field`].
     pub field: String,
@@ -273,6 +289,7 @@ pub struct GemRanking {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct RankedGem {
     pub id: String,
     /// A support that can support one of the group's skills. PoB lists these first.
@@ -284,6 +301,7 @@ pub struct RankedGem {
 
 /// A change on the Skills tab, as PoB's controls make it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SkillEdit {
     /// PoB's "New" button: an empty, enabled group at the end.
@@ -341,6 +359,7 @@ pub enum SkillEdit {
 
 /// What a [`SkillEdit`] did.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct SkillEditResult {
     pub changed: bool,
     /// Why PoB refused, such as deleting a group an item grants.

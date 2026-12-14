@@ -16,7 +16,8 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
     paths): one engine per process, absolute paths everywhere else.
   - `EngineHandle` runs the engine on its own thread; apps use that, never `Engine` directly.
 - `app/` — Tauri 2 desktop app. `src-tauri/` is Rust (commands call `EngineHandle`),
-  `src/` is React + TypeScript. `src/engine.ts` mirrors the Rust types in `stats.rs`.
+  `src/` is React + TypeScript. `src/bindings.ts` is generated from the Rust commands and types
+  (tauri-specta; the `bindings_are_current` test regenerates it), and `src/engine.ts` names them for the page.
 - Planned: `crates/atlasforge-mcp` (MCP server on top of core), build optimizer.
 
 ## UI (app/src)

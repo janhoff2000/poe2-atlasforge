@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-  type AttributeName,
+  type Attribute,
   type CalcResult,
   editTree,
   type NodeChoice,
@@ -30,7 +30,7 @@ import { type Camera, TreeRenderer } from "./renderer";
 const PREVIEW_DELAY_MS = 250;
 
 /** PoB's hotkeys for picking an attribute while clicking an attribute node. */
-const ATTRIBUTE_KEYS: Record<string, AttributeName> = {
+const ATTRIBUTE_KEYS: Record<string, Attribute> = {
   "1": "Intelligence",
   i: "Intelligence",
   "2": "Strength",
@@ -91,7 +91,7 @@ export function PassiveTreeView({
   const previewPendingRef = useRef(false);
   const pressRef = useRef<{ x: number; y: number; button: number } | null>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
-  const heldAttributeRef = useRef<AttributeName | null>(null);
+  const heldAttributeRef = useRef<Attribute | null>(null);
   const clickBusyRef = useRef(false);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);

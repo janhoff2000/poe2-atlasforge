@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atlasforge_core::{
-    list_saved_builds, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, SavedBuild,
+    list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, SavedBuild,
     SkillEdit, Skills, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use tauri::http::{header, Response};
 use tauri::State;
 
 /// What every calculating command returns to the UI.
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 struct CalcResult {
     stats: BuildStats,
     /// Allocated passive nodes, so the tree redraws with every change.
@@ -26,7 +26,7 @@ struct CalcResult {
 
 /// What clicking a passive node did: the recalculated build, or the choices the node asks for,
 /// or why PoB refused.
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 struct NodeClick {
     result: Option<CalcResult>,
     choices: Vec<NodeChoice>,
@@ -65,7 +65,7 @@ async fn load_build(engine: State<'_, EngineHandle>, code: String) -> Result<Cal
 }
 
 /// Path of Building's build folder and the builds in it.
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 struct SavedBuilds {
     /// `None` when Path of Building (PoE2) has never saved a build on this computer.
     dir: Option<PathBuf>,
@@ -120,14 +120,14 @@ async fn toggle_node(
     engine: State<'_, EngineHandle>,
     id: u32,
     choice: Option<u32>,
-    attribute: Option<String>,
+    attribute: Option<Attribute>,
 ) -> Result<NodeClick, String> {
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         engine.call(move |engine| {
             let started = Instant::now();
             let toggle = match attribute {
-                Some(attribute) => engine.toggle_node_with_attribute(id, &attribute)?,
+                Some(attribute) => engine.toggle_node_with_attribute(id, attribute)?,
                 None => engine.toggle_node(id, choice)?,
             };
             let result = if toggle.changed {
@@ -146,7 +146,7 @@ async fn toggle_node(
 
 /// What a change on the Skills tab did: the recalculated build and the groups as they are now,
 /// or why PoB refused.
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 struct SkillsChange {
     result: Option<CalcResult>,
     skills: Skills,
@@ -236,7 +236,7 @@ async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result
 }
 
 /// The tree tab's history buttons.
-#[derive(Deserialize)]
+#[derive(Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 enum TreeEdit {
     Reset,
@@ -327,6 +327,33 @@ fn art_response(body: Option<Vec<u8>>, content_type: &str) -> Response<Vec<u8>> 
     .expect("static response parts are valid")
 }
 
+/// Every command the page can call. `app/src/bindings.ts` is generated from this list and the types
+/// it uses; the `bindings_are_current` test regenerates it.
+fn commands() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::<tauri::Wry>::new()
+        .commands(tauri_specta::collect_commands![
+            new_build,
+            load_build,
+            saved_builds,
+            open_saved_build,
+            tree_layout,
+            node_preview,
+            toggle_node,
+            node_choices,
+            search_nodes,
+            edit_tree,
+            skills,
+            gem_list,
+            edit_skills,
+            gem_options,
+            set_gem_options,
+            rank_gems,
+            gem_tooltip,
+        ])
+        .dangerously_cast_bigints_to_number()
+        .semantic_types(specta_typescript::semantic::Configuration::empty().enable_lossless_floats())
+}
+
 fn main() {
     let config = EngineConfig::default();
     let pob_src = config.engine_dir.join("src");
@@ -340,7 +367,30 @@ fn main() {
             let path = request.uri().path().to_owned();
             std::thread::spawn(move || responder.respond(pob_art(&pob_src, &path)));
         })
-        .invoke_handler(tauri::generate_handler![new_build, load_build, saved_builds, open_saved_build, tree_layout, node_preview, toggle_node, node_choices, search_nodes, edit_tree, skills, gem_list, edit_skills, gem_options, set_gem_options, rank_gems, gem_tooltip])
+        .invoke_handler(commands().invoke_handler())
         .run(tauri::generate_context!())
         .expect("error while running PoE2 Atlasforge");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn bindings_are_current() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts");
+        let fresh = std::env::temp_dir().join(format!("atlasforge-bindings-{}.ts", std::process::id()));
+        super::commands()
+            .export(specta_typescript::Typescript::default(), &fresh)
+            .expect("export the TypeScript bindings");
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default().replace("\r\n", "\n");
+        let generated = read(&fresh);
+        if read(&path) != generated {
+            std::fs::write(&path, &generated).expect("write the bindings");
+            panic!(
+                "app/src/bindings.ts did not match the Rust commands and types, so it was regenerated. \
+                 Update the code that uses it, then run verify again."
+            );
+        }
+    }
 }

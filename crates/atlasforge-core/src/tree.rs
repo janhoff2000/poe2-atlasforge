@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// only on the tree version, so apps can fetch it once per version. Positions and sizes are
 /// tree units, y down; sizes are half extents, as PoB draws them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeLayout {
     /// PoB's tree version key, e.g. `1_0`. The art files live in `src/TreeData/<version>/`.
     pub version: String,
@@ -23,6 +24,7 @@ pub struct TreeLayout {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeNode {
     pub id: u32,
     pub x: f64,
@@ -59,6 +61,7 @@ pub struct TreeNode {
 
 /// The frame sprite for each node state: not allocated, on the path being previewed, allocated.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeFrames {
     pub unalloc: String,
     pub path: String,
@@ -66,6 +69,7 @@ pub struct NodeFrames {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Sprite {
     /// The sheet's file name.
     pub file: String,
@@ -80,6 +84,7 @@ pub struct Sprite {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeConnector {
     pub a: u32,
     pub b: u32,
@@ -88,11 +93,40 @@ pub struct TreeConnector {
     pub art: String,
     /// Texture coordinates of the quad's four corners (u, v pairs).
     pub uv: Vec<f64>,
-    /// The quad's four corners (x, y pairs) for each line state: `Normal`, `Intermediate`, `Active`.
-    pub quads: HashMap<String, Vec<f64>>,
+    /// The quad's four corners (x, y pairs) for each line state.
+    pub quads: HashMap<LineState, Vec<f64>>,
+}
+
+/// How PoB draws a link between two nodes, which picks its texture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum LineState {
+    Normal,
+    Intermediate,
+    Active,
+}
+
+/// An attribute node's choice, by the name PoB's hotkeys use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum Attribute {
+    Strength,
+    Dexterity,
+    Intelligence,
+}
+
+impl Attribute {
+    pub fn name(self) -> &'static str {
+        match self {
+            Attribute::Strength => "Strength",
+            Attribute::Dexterity => "Dexterity",
+            Attribute::Intelligence => "Intelligence",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ClassArt {
     pub id: u32,
     pub name: String,
@@ -105,6 +139,7 @@ pub struct ClassArt {
 /// The class portrait at the tree's centre, with the ring around it and the ring's highlight,
 /// which PoB turns to face the class's start node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ClassBackground {
     pub sprite: String,
     pub x: f64,
@@ -117,6 +152,7 @@ pub struct ClassBackground {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AscendancyArt {
     pub id: String,
     pub sprite: String,
@@ -130,6 +166,7 @@ pub struct AscendancyArt {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Decoration {
     pub x: f64,
     pub y: f64,
@@ -141,6 +178,7 @@ pub struct Decoration {
 
 /// The nodes the current build has allocated (`af_allocation` in lua/api.lua).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeAllocation {
     /// Tree version the build uses; matches [`TreeLayout::version`].
     pub version: String,
@@ -162,6 +200,7 @@ pub struct TreeAllocation {
 
 /// The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PassivePoints {
     pub passives: PointCount,
     /// PoE2's weapon-set passive points, one count per weapon set.
@@ -180,6 +219,7 @@ pub struct PassivePoints {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PointCount {
     pub used: i32,
     pub max: i32,
@@ -188,6 +228,7 @@ pub struct PointCount {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AllocatedNode {
     pub id: u32,
     /// PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only.
@@ -202,6 +243,7 @@ pub struct AllocatedNode {
 
 /// One option a node asks for before it is allocated (`af_node_choices` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeChoice {
     /// What to pass to [`crate::Engine::toggle_node`] to pick this option.
     pub index: u32,
@@ -216,6 +258,7 @@ pub struct NodeChoice {
 
 /// What clicking a node did (`af_toggle_node` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeToggle {
     /// The tree changed and the build was recalculated.
     pub changed: bool,
@@ -228,6 +271,7 @@ pub struct NodeToggle {
 
 /// What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodePreview {
     /// `add` for a node not allocated, `remove` for an allocated one, `granted` when an item grants it.
     pub action: String,
@@ -250,6 +294,7 @@ pub struct NodePreview {
 
 /// One display stat's change, formatted by PoB.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatChange {
     pub label: String,
     /// The change in the stat's own unit, e.g. `+15` or `-1,204.5`.

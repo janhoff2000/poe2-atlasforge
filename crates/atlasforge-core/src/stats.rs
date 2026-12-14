@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// A calculated build, as returned by the engine's `af_stats` (lua/api.lua).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BuildStats {
     pub character: CharacterInfo,
     /// The stats PoB shows in its sidebar, in the same order and with the same rules.
@@ -15,6 +16,7 @@ pub struct BuildStats {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CharacterInfo {
     pub level: Option<u32>,
     pub class_name: Option<String>,
@@ -26,6 +28,7 @@ pub struct CharacterInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DisplayStat {
     /// Stat name as PoB saves it in build files (`<PlayerStat stat="...">`).
     pub key: String,

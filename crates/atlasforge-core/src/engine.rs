@@ -4,7 +4,7 @@ use std::time::Instant;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
 use crate::codec;
-use crate::{BuildStats, Error, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, NodeToggle, Result, SkillEdit, SkillEditResult, Skills, TreeAllocation, TreeLayout};
+use crate::{Attribute, BuildStats, Error, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, NodeToggle, Result, SkillEdit, SkillEditResult, Skills, TreeAllocation, TreeLayout};
 
 const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
 const BOOT: &str = include_str!("../lua/boot.lua");
@@ -163,8 +163,8 @@ impl Engine {
 
     /// Like [`Engine::toggle_node`], picking an attribute node's attribute by name
     /// ("Strength", "Dexterity", "Intelligence"), as PoB's hotkeys do.
-    pub fn toggle_node_with_attribute(&mut self, id: u32, attribute: &str) -> Result<NodeToggle> {
-        let value: Value = self.call("af_toggle_node", (id, attribute))?;
+    pub fn toggle_node_with_attribute(&mut self, id: u32, attribute: Attribute) -> Result<NodeToggle> {
+        let value: Value = self.call("af_toggle_node", (id, attribute.name()))?;
         Ok(self.lua.from_value(value)?)
     }
 

@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use atlasforge_core::{default_engine_dir, Engine, EngineConfig};
+use atlasforge_core::{default_engine_dir, Attribute, Engine, EngineConfig, LineState};
 
 #[test]
 fn layout_is_complete_and_allocation_fits_it() {
@@ -38,15 +38,15 @@ fn layout_is_complete_and_allocation_fits_it() {
             connector.b
         );
         assert_eq!(connector.uv.len(), 8);
-        for state in ["Normal", "Active"] {
-            assert_eq!(connector.quads[state].len(), 8);
+        for state in [LineState::Normal, LineState::Active] {
+            assert_eq!(connector.quads[&state].len(), 8);
             assert!(
-                layout.images.contains_key(&format!("{}{state}", connector.art)),
-                "no {state} texture for {}",
+                layout.images.contains_key(&format!("{}{state:?}", connector.art)),
+                "no {state:?} texture for {}",
                 connector.art
             );
         }
-        let quad = &connector.quads["Normal"];
+        let quad = &connector.quads[&LineState::Normal];
         let width = (quad[0] - quad[2]).hypot(quad[1] - quad[3]);
         assert!(width > 2.0, "connector {}-{} is laid out from placeholder image sizes", connector.a, connector.b);
     }
@@ -149,7 +149,7 @@ fn clicking_nodes_allocates_and_removes_them_as_pob_does() {
     assert!(!asked.changed);
     let names: Vec<&str> = asked.choices.iter().map(|c| c.name.as_str()).collect();
     assert!(names.contains(&"Strength"), "{} offers {names:?}", attribute.name);
-    let picked = engine.toggle_node_with_attribute(attribute.id, "Strength").expect("allocate as Strength");
+    let picked = engine.toggle_node_with_attribute(attribute.id, Attribute::Strength).expect("allocate as Strength");
     assert!(picked.changed);
     let entry = engine
         .tree_allocation()

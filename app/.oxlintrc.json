@@ -3,7 +3,25 @@
   "rules": {
     "layout-kit/no-raw-elements": "error",
     "layout-kit/no-layout-classes": "error",
-    "layout-kit/require-disable-reason": "error"
+    "layout-kit/require-disable-reason": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@tauri-apps/api/core",
+            "importNames": ["invoke"],
+            "message": "Call Rust through @/engine. Its commands and types are generated from the Rust code (src/bindings.ts), so a mismatch fails to compile; add a #[tauri::command] to src-tauri/src/main.rs and its commands() list instead."
+          }
+        ],
+        "patterns": [
+          {
+            "group": ["**/bindings", "@/bindings"],
+            "message": "Import from @/engine, which names the generated types and commands as the page uses them."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
@@ -11,6 +29,12 @@
       "rules": {
         "layout-kit/no-raw-elements": "off",
         "layout-kit/no-layout-classes": "off"
+      }
+    },
+    {
+      "files": ["src/engine.ts", "src/bindings.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     }
   ],
