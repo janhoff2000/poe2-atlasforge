@@ -6,6 +6,79 @@ use std::collections::HashSet;
 use atlasforge_core::{default_engine_dir, Attribute, Engine, EngineConfig, LineState, TooltipLine};
 
 #[test]
+fn create_build_uses_the_selected_class_and_optional_ascendancy() {
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    let layout = engine.tree_layout().unwrap();
+    for class in &layout.classes {
+        let choices = class.ascendancies.iter().map(|art| Some(art.id.as_str())).chain([None]);
+        for choice in choices {
+            engine.create_build("First steps", class.id, choice).unwrap();
+            let character = engine.stats().unwrap().character;
+            assert_eq!(character.level, Some(1));
+            assert_eq!(character.class_name.as_ref(), Some(&class.name));
+            assert_eq!(character.ascendancy.as_deref(), choice);
+            let allocation = engine.tree_allocation().unwrap();
+            assert_eq!(allocation.class_id, class.id);
+            assert_eq!(allocation.ascendancy.as_deref(), choice);
+        }
+    }
+    let current = engine.tree_allocation().unwrap();
+    assert!(engine.create_build("Invalid", layout.classes[0].id, Some("Unknown")).is_err());
+    assert_eq!(engine.tree_allocation().unwrap().class_id, current.class_id);
+}
+
+#[test]
+fn ascendancies_are_bound_to_the_build_class() {
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    let layout = engine.tree_layout().unwrap();
+    let huntress = layout.classes.iter().find(|c| c.name == "Huntress").unwrap();
+    engine.create_build("Huntress", huntress.id, None).unwrap();
+    let node = |name: &str| {
+        layout.nodes.iter().find(|n| n.ascendancy.as_deref() == Some(name) && n.kind == "Normal").unwrap().id
+    };
+    let foreign = node("Master at Arms");
+    engine.node_preview(foreign).unwrap();
+    let refused = engine.toggle_node(foreign, None).unwrap();
+    assert!(!refused.changed);
+    assert!(refused.message.unwrap().contains("Huntress"));
+    assert!(engine.change_class(huntress.id, Some("Master at Arms")).is_err());
+    let unchanged = engine.tree_allocation().unwrap();
+    assert_eq!(unchanged.class_id, huntress.id);
+    assert_eq!(unchanged.ascendancy, None);
+    assert!(!unchanged.can_undo);
+
+    let amazon = node("Amazon");
+    assert!(engine.toggle_node(amazon, None).unwrap().changed);
+    assert_eq!(engine.stats().unwrap().character.ascendancy.as_deref(), Some("Amazon"));
+    assert!(!engine.toggle_node(foreign, None).unwrap().changed);
+    assert!(!engine.toggle_node(node("Ritualist"), None).unwrap().changed);
+    assert!(!engine.change_class(huntress.id, Some("Amazon")).unwrap());
+    assert!(engine.change_class(huntress.id, Some("Ritualist")).unwrap());
+    let switched = engine.tree_allocation().unwrap();
+    assert_eq!(switched.class_id, huntress.id);
+    assert_eq!(switched.ascendancy.as_deref(), Some("Ritualist"));
+    assert!(!switched.nodes.iter().any(|n| n.id == amazon));
+    assert!(engine.undo_tree().unwrap());
+    assert!(engine.tree_allocation().unwrap().nodes.iter().any(|n| n.id == amazon));
+    assert!(engine.change_class(huntress.id, None).unwrap());
+    assert_eq!(engine.tree_allocation().unwrap().ascendancy, None);
+    assert!(engine.undo_tree().unwrap());
+    let duelist = layout.classes.iter().find(|c| c.name == "Duelist").unwrap();
+    assert!(engine.change_class(duelist.id, Some("Master at Arms")).unwrap());
+    let changed = engine.tree_allocation().unwrap();
+    assert_eq!(changed.class_id, duelist.id);
+    assert_eq!(changed.ascendancy.as_deref(), Some("Master at Arms"));
+    assert!(!changed.nodes.iter().any(|n| n.id == amazon));
+    assert!(engine.undo_tree().unwrap());
+    let restored = engine.tree_allocation().unwrap();
+    assert_eq!(restored.class_id, huntress.id);
+    assert_eq!(restored.ascendancy.as_deref(), Some("Amazon"));
+    assert!(restored.nodes.iter().any(|n| n.id == amazon));
+}
+
+#[test]
 fn layout_is_complete_and_allocation_fits_it() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.new_build().expect("new build");

@@ -10,6 +10,14 @@ export interface Camera {
 /** The app serves PoB's artwork on its `pob` protocol, which WebView2 spells like this. */
 export const POB_ART_URL = "http://pob.localhost/";
 
+function treeArtUrl(version: string, file: string) {
+  return `${POB_ART_URL}TreeData/${version}/${file}`;
+}
+
+export function treeBitmap(version: string, file: string) {
+  return loadBitmap(treeArtUrl(version, file));
+}
+
 /** Draw order, as PoB's PassiveTreeView layers it. */
 const Layer = {
   Portrait: 0,
@@ -42,7 +50,7 @@ const SEARCH_TINT: Tint = [1, 0, 0, 1];
 const SEARCH_RING_HALF = 140;
 
 /** The class portrait sheets are 3000 px; half of that is plenty at tree zoom and saves GPU memory. */
-const HALF_RESOLUTION = /^background-/;
+const HALF_RESOLUTION = /\/background-/;
 
 const FLOATS_PER_VERTEX = 8;
 
@@ -385,7 +393,7 @@ export class TreeRenderer {
   }
 
   private load(file: string) {
-    this.fetchTexture(file, `${POB_ART_URL}TreeData/${this.layout.version}/${file}`);
+    this.fetchTexture(file, treeArtUrl(this.layout.version, file));
   }
 
   private loadAsset(file: string) {
@@ -395,7 +403,7 @@ export class TreeRenderer {
   private fetchTexture(file: string, url: string) {
     if (this.requested.has(file)) return;
     this.requested.add(file);
-    loadBitmap(url, HALF_RESOLUTION.test(file))
+    loadBitmap(url)
       .then((bitmap) => {
         if (this.disposed) return;
         this.textures.set(file, this.upload(bitmap, this.repeating.has(file)));
@@ -510,10 +518,10 @@ class Mesh {
 /** Decoded art, kept for the app's lifetime so the tree reappears at once when the screen is reopened. */
 const bitmaps = new Map<string, Promise<ImageBitmap>>();
 
-function loadBitmap(url: string, halfResolution: boolean): Promise<ImageBitmap> {
+function loadBitmap(url: string): Promise<ImageBitmap> {
   let bitmap = bitmaps.get(url);
   if (!bitmap) {
-    bitmap = decodeBitmap(url, halfResolution).catch((err: unknown) => {
+    bitmap = decodeBitmap(url).catch((err: unknown) => {
       bitmaps.delete(url);
       throw err;
     });
@@ -522,21 +530,23 @@ function loadBitmap(url: string, halfResolution: boolean): Promise<ImageBitmap> 
   return bitmap;
 }
 
-async function decodeBitmap(url: string, halfResolution: boolean): Promise<ImageBitmap> {
+async function decodeBitmap(url: string): Promise<ImageBitmap> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const blob = await response.blob();
   const options: ImageBitmapOptions = { premultiplyAlpha: "premultiply", colorSpaceConversion: "none" };
-  if (!halfResolution) return createImageBitmap(blob, options);
-  const full = await createImageBitmap(blob);
-  const { width, height } = full;
-  full.close();
-  return createImageBitmap(blob, {
-    ...options,
-    resizeWidth: Math.ceil(width / 2),
-    resizeHeight: Math.ceil(height / 2),
-    resizeQuality: "high",
-  });
+  if (!HALF_RESOLUTION.test(url)) return createImageBitmap(blob, options);
+  const full = await createImageBitmap(blob, options);
+  try {
+    return await createImageBitmap(full, {
+      ...options,
+      resizeWidth: Math.ceil(full.width / 2),
+      resizeHeight: Math.ceil(full.height / 2),
+      resizeQuality: "high",
+    });
+  } finally {
+    full.close();
+  }
 }
 
 function program(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram {

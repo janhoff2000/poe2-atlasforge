@@ -53,7 +53,7 @@ export type PassivePoints = bindings.PassivePoints_Serialize;
 export type PointCount = bindings.PointCount_Serialize;
 export type RankedGem = bindings.RankedGem_Serialize;
 export type SavedBuild = bindings.SavedBuild_Serialize;
-export type SavedBuilds = bindings.SavedBuilds_Serialize;
+export type BuildLibrary = bindings.BuildLibrary_Serialize;
 export type SkillEdit = bindings.SkillEdit_Deserialize;
 export type Skills = bindings.Skills_Serialize;
 export type SkillsChange = bindings.SkillsChange_Serialize;
@@ -73,13 +73,15 @@ export const {
   comparisonSearch,
   tradeSearch,
   newBuild,
+  createBuild,
   calculations,
   editCalcs,
   configuration,
   configurationPreview,
   editConfiguration,
-  savedBuilds,
+  buildLibraries,
   openSavedBuild,
+  recycleBuild,
   treeLayout,
   nodePreview,
   nodeChoices,
@@ -157,8 +159,19 @@ export async function inspectSupport(code: string) {
 export type CompareEdit = bindings.CompareEdit;
 export type CompareRow = bindings.CompareRow_Serialize;
 
-export function describeBuild(build: SavedBuild): string {
+export function describeBuild(build: Pick<CharacterInfo, "level" | "ascendancy" | "class_name">): string {
   return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
+}
+
+export function filterLibraries(libraries: BuildLibrary[], query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return libraries;
+  return libraries.map(library => ({
+    ...library,
+    builds: library.builds.filter(build =>
+      [library.source, build.folder, build.name, describeBuild(build)].join(" ").toLowerCase().includes(needle)
+    ),
+  })).filter(library => library.builds.length || library.error);
 }
 
 function buildUrl(code: string) {

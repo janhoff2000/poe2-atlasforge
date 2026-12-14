@@ -119,11 +119,11 @@ end
 
 build = __mainObject__.main.modes["BUILD"]
 
-function newBuild()
+function newBuild(name)
 	if GlobalCache and GlobalCache.cachedData then
 		wipeGlobalCache()
 	end
-	__mainObject__.main:SetMode("BUILD", false, "New build")
+	__mainObject__.main:SetMode("BUILD", false, name or "New build")
 	runCallback("OnFrame")
 	build = __mainObject__.main.modes["BUILD"]
 end

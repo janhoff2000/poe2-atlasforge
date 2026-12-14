@@ -8,12 +8,12 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Starts a fresh level-1 character. The first call also waits for the engine to boot. */
 	newBuild: (options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("new_build", undefined, options),
+	createBuild: (name: string, classId: number, ascendancy: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("create_build", { name, classId, ascendancy }, options),
 	/** Loads a PoB build code or build XML. */
 	loadBuild: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("load_build", { code }, options),
-	/** Lists the builds saved by the installed Path of Building, as its own build list does. */
-	savedBuilds: (options?: InvokeOptions) => __TAURI_INVOKE<SavedBuilds_Serialize>("saved_builds", undefined, options),
-	/** Opens a build file saved by Path of Building. */
+	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
+	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recycle_build", { path, modified }, options),
 	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
 	party: (edit: PartyEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Party, CalcResult_Serialize | null]>("party", { edit }, options),
 	partyExports: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("party_exports", { code }, options),
@@ -35,10 +35,10 @@ export const commands = {
 	/** The nodes PoB's tree search highlights for `query`. */
 	searchNodes: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("search_nodes", { query }, options),
 	/**
-	 * Resets the passive tree, or undoes or redoes a change to it, as PoB's tree tab does.
+	 * Applies a passive tree edit and returns the recalculated build.
 	 * `None` when there was nothing to do.
 	 */
-	editTree: (action: TreeEdit, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("edit_tree", { action }, options),
+	editTree: (action: TreeEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("edit_tree", { action }, options),
 	calculations: (options?: InvokeOptions) => __TAURI_INVOKE<Calculations_Serialize>("calculations", undefined, options),
 	editCalcs: (field: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_calcs", { field, value }, options),
 	configuration: (options?: InvokeOptions) => __TAURI_INVOKE<Configuration>("configuration", undefined, options),
@@ -160,6 +160,22 @@ export type AscendancyArt_Serialize = {
 
 /**  An attribute node's choice, by the name PoB's hotkeys use. */
 export type Attribute = "Strength" | "Dexterity" | "Intelligence";
+
+export type BuildLibrary = BuildLibrary_Serialize | BuildLibrary_Deserialize;
+
+export type BuildLibrary_Deserialize = {
+	source: string,
+	dir: string,
+	builds: SavedBuild_Deserialize[],
+	error?: string | null,
+};
+
+export type BuildLibrary_Serialize = {
+	source: string,
+	dir: string,
+	builds: SavedBuild_Serialize[],
+	error: string | null,
+};
 
 /**  A calculated build, as returned by the engine's `af_stats` (lua/api.lua). */
 export type BuildStats = BuildStats_Serialize | BuildStats_Deserialize;
@@ -1498,10 +1514,8 @@ export type RankedGem_Serialize = {
 	value: number | null,
 };
 
-/**  A build file in Path of Building's build folder, described the way PoB's build list shows it. */
 export type SavedBuild = SavedBuild_Serialize | SavedBuild_Deserialize;
 
-/**  A build file in Path of Building's build folder, described the way PoB's build list shows it. */
 export type SavedBuild_Deserialize = {
 	/**  File name without `.xml`, which PoB uses as the build's name. */
 	name: string,
@@ -1516,7 +1530,6 @@ export type SavedBuild_Deserialize = {
 	modified?: number | null,
 };
 
-/**  A build file in Path of Building's build folder, described the way PoB's build list shows it. */
 export type SavedBuild_Serialize = {
 	/**  File name without `.xml`, which PoB uses as the build's name. */
 	name: string,
@@ -1529,23 +1542,6 @@ export type SavedBuild_Serialize = {
 	ascendancy: string | null,
 	/**  Last change, in seconds since the Unix epoch. */
 	modified: number | null,
-};
-
-/**  Path of Building's build folder and the builds in it. */
-export type SavedBuilds = SavedBuilds_Serialize | SavedBuilds_Deserialize;
-
-/**  Path of Building's build folder and the builds in it. */
-export type SavedBuilds_Deserialize = {
-	/**  `None` when Path of Building (PoE2) has never saved a build on this computer. */
-	dir?: string | null,
-	builds: SavedBuild_Deserialize[],
-};
-
-/**  Path of Building's build folder and the builds in it. */
-export type SavedBuilds_Serialize = {
-	/**  `None` when Path of Building (PoE2) has never saved a build on this computer. */
-	dir: string | null,
-	builds: SavedBuild_Serialize[],
 };
 
 /**  A change on the Skills tab, as PoB's controls make it. */
@@ -1867,8 +1863,17 @@ export type TreeConnector_Serialize = {
 	quads: Partial<{ [key in LineState]: number[] }>,
 };
 
-/**  The tree tab's history buttons. */
-export type TreeEdit = "reset" | "undo" | "redo";
+export type TreeEdit = TreeEdit_Serialize | TreeEdit_Deserialize;
+
+export type TreeEdit_Deserialize = "reset" | "undo" | "redo" | { class: {
+	id: number,
+	ascendancy?: string | null,
+} };
+
+export type TreeEdit_Serialize = "reset" | "undo" | "redo" | { class: {
+	id: number,
+	ascendancy: string | null,
+} };
 
 /**
  *  The passive tree as PoB's PassiveTreeView draws it (`af_tree` in lua/api.lua). It depends

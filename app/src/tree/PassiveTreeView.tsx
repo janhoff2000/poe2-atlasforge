@@ -182,6 +182,7 @@ export function PassiveTreeView({
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
       if (!other && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         searchRef.current?.focus();

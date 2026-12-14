@@ -49,8 +49,31 @@ local function settleWeaponSets()
 	end
 end
 
-function af_new_build()
-	newBuild()
+local function ascendancyId(class, name)
+	if not name then return 0 end
+	for id, choice in ipairs(class.classes) do
+		if choice.id == name then return id end
+	end
+	return nil, name .. " is not available to the " .. class.name .. "."
+end
+
+local function selectClass(spec, classId, ascendId)
+	if spec.curClassId ~= classId then spec:SelectClass(classId) end
+	if spec.curAscendClassId ~= ascendId then spec:SelectAscendClass(ascendId) end
+end
+
+function af_new_build(name, classId, ascendancy)
+	local ascendId
+	if classId then
+		local class = assert(__mainObject__.main.tree[latestTreeVersion].classes[classId], "Unknown class")
+		ascendId = assert(ascendancyId(class, ascendancy))
+	end
+	newBuild(name)
+	if classId then
+		selectClass(build.spec, classId, ascendId)
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
 	requireCalculated()
 	settleWeaponSets()
 	-- Only loading a saved build starts the tree's and skills' undo history, so in PoB the
@@ -862,8 +885,6 @@ local function connectedToWeaponSetNodes(node)
 	return false
 end
 
--- Switches to the ascendancy a clicked ascendancy node belongs to, as PassiveTreeView does
--- before allocating it. Returns a message when PoB would first ask to reset the tree.
 local function switchAscendancy(spec, node)
 	local current = spec.curAscendClass
 	if spec.curAscendClassId ~= 0 and node.ascendancyName == (current.replace or spec.curAscendClassBaseName) then
@@ -872,25 +893,12 @@ local function switchAscendancy(spec, node)
 	if spec.curSecondaryAscendClass and node.ascendancyName == spec.curSecondaryAscendClass.id then
 		return
 	end
-	for ascendClassId, ascendClass in pairs(spec.curClass.classes) do
-		if ascendClass.id == node.ascendancyName then
-			spec:SelectAscendClass(ascendClassId)
-			return
-		end
+	local id, reason = ascendancyId(spec.curClass, node.ascendancyName)
+	if not id then return reason end
+	if spec.curAscendClassId ~= 0 then
+		return "Use the ascendancy picker to switch from " .. spec.curAscendClassName .. " to " .. node.ascendancyName .. "."
 	end
-	for classId, class in pairs(spec.tree.classes) do
-		for ascendClassId, ascendClass in pairs(class.classes) do
-			if ascendClass.id == node.ascendancyName then
-				if spec:CountAllocNodes() > 0 and not spec:IsClassConnected(classId) then
-					return "Changing class to " .. class.name .. " would reset your passive tree. Connect your tree to one of the "
-						.. class.name .. " starting nodes first."
-				end
-				spec:SelectClass(classId)
-				spec:SelectAscendClass(ascendClassId)
-				return
-			end
-		end
-	end
+	spec:SelectAscendClass(id)
 end
 
 local function recalculateSettled()
@@ -906,6 +914,18 @@ local function recalculateSettled()
 		build.buildFlag = true
 	end
 	settleWeaponSets()
+end
+
+function af_change_class(classId, name)
+	requireCalculated()
+	local spec = build.spec
+	local class = assert(spec.tree.classes[classId], "Unknown class")
+	local id = assert(ascendancyId(class, name))
+	if classId == spec.curClassId and id == spec.curAscendClassId then return false end
+	selectClass(spec, classId, id)
+	spec:AddUndoState()
+	recalculateSettled()
+	return true
 end
 
 -- A left click on a node in PoB's tree: removes an allocated node with the nodes depending on
@@ -942,6 +962,9 @@ function af_toggle_node(id, choice)
 	end
 
 	if node.alloc then
+		if node.type == "AscendClassStart" then
+			return { changed = false, choices = { }, message = "Use the ascendancy picker to change your ascendancy." }
+		end
 		if choice and (node.isAttribute or node.isMultipleChoiceVariant) then
 			if not applyChoice() then
 				return { changed = false, choices = { }, message = "That option isn't available for this node." }

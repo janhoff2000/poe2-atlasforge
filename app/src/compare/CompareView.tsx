@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
-import { compare, comparisonTree, describeBuild, savedBuilds, type CalcResult, type CompareEdit, type Comparison, type TreeLayout } from "@/engine";
+import { buildLibraries, compare, comparisonTree, describeBuild, filterLibraries, type CalcResult, type CompareEdit, type Comparison, type TreeLayout } from "@/engine";
 import { PassiveTreeView } from "@/tree/PassiveTreeView";
 import { useEngine } from "@/use-engine";
 import { ComparisonTable } from "./ComparisonTable";
@@ -18,11 +18,12 @@ import { Choice, Toggle, type Edit } from "./Controls";
 const tabs = ["Summary", "Tree", "Skills", "Items", "Calcs", "Config"];
 
 function ImportComparison({ edit, busy }: { edit: Edit; busy: boolean }) {
-  const saved = useEngine(savedBuilds, []);
+  const saved = useEngine(buildLibraries, []);
   const [query, setQuery] = useState("");
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
-  const matches = saved.value?.builds.filter(b => (b.folder + " " + b.name + " " + describeBuild(b)).toLowerCase().includes(query.toLowerCase()));
+  const libraries = filterLibraries(saved.value ?? [], query);
+  const matches = libraries.flatMap(library => library.builds.map(build => ({ ...build, source: library.source })));
   return <VStack as="section" gap="lg" padding="lg" className="min-h-0 overflow-y-auto">
     <VStack gap="xs">
       <Text as="h2" variant="title2">Compare builds</Text>
@@ -30,15 +31,16 @@ function ImportComparison({ edit, busy }: { edit: Edit; busy: boolean }) {
     </VStack>
     <Grid minItemWidth="md" align="start" gap="lg">
       <VStack gap="sm">
-        <Text as="h3" variant="headline">Saved in Path of Building</Text>
+        <Text as="h3" variant="headline">Saved builds</Text>
         <Input aria-label="Filter saved builds" placeholder="Search builds and folders" value={query} onChange={e => setQuery(e.target.value)} />
         {saved.error && <Text className="text-destructive">{saved.error}</Text>}
-        {matches?.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
-        {matches?.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.name}
+        {libraries.map(library => library.error && <Text key={library.source} className="text-destructive">{library.source} — {library.error}</Text>)}
+        {saved.value && matches.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
+        {matches.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.path}
           onClick={() => edit({ action: "saved", path: b.path, name: b.name })}>
           <VStack gap="xs" paddingY="xs" fill align="start" className="min-w-0">
             <Text as="span" variant="subheadline" lines={1} className="max-w-full">{b.name}</Text>
-            <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.folder].filter(Boolean).join(" · ")}</Text>
+            <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.source, b.folder].filter(Boolean).join(" · ")}</Text>
           </VStack><Plus />
         </Button>)}
       </VStack>

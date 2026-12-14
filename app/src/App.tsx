@@ -1,9 +1,10 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import {
   Calculator,
+  ChevronDown,
+  ChevronsUpDown,
   ClipboardPaste,
   FilePlus2,
-  Download,
   FolderOpen,
   GitCompareArrows,
   Network,
@@ -11,6 +12,7 @@ import {
   RotateCw,
   Shirt,
   SlidersHorizontal,
+  Trash2,
   Users,
 } from "lucide-react";
 import { SkillOrb } from "./skills/SkillOrb";
@@ -32,7 +34,7 @@ import {
 } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { HStack, Spacer, VStack } from "@/components/ui/layout";
+import { HStack, Spacer, Stack, VStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
 import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -45,21 +47,28 @@ import { SkillProvider } from "@/skills/SkillData";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CalcResult,
+  type ClassArt,
   type PassivePoints,
   type PointCount,
+  createBuild,
+  editTree,
   DisplayStat,
   formatStat,
   describeBuild,
   loadBuild,
   newBuild,
   openSavedBuild,
+  recycleBuild,
   SavedBuild,
-  SavedBuilds,
-  savedBuilds,
+  type BuildLibrary,
+  buildLibraries,
+  filterLibraries,
   TreeLayout,
   treeLayout,
 } from "@/engine";
 import { PassiveTreeView } from "@/tree/PassiveTreeView";
+import { ClassPortrait, usePreloadClassPortraits } from "@/ClassPortrait";
+import { CharacterDialog, type CharacterMode } from "@/CharacterDialog";
 
 type Status =
   | { kind: "busy"; message: string }
@@ -91,26 +100,27 @@ const screenGroups: Screen[][] = [
     { id: "party", label: "Party", icon: Users, about: "Add the auras and buffs your party members give you." },
   ],
 ];
-const importScreen: Screen = {
-  id: "import",
-  label: "Import build",
-  icon: Download,
-  about:
-    "Import a build you saved in Path of Building (PoE2), or paste a build code. To bring in a character from your account, import it in Path of Building first and save it there.",
+const openScreen: Screen = {
+  id: "open",
+  label: "Open build",
+  icon: FolderOpen,
+  about: "Open a saved build from Atlasforge or Path of Building, or paste a build code.",
 };
-const allScreens = [...screenGroups.flat(), importScreen];
+const allScreens = [...screenGroups.flat(), openScreen];
 
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
-  const [screenId, setScreenId] = useState(importScreen.id);
+  const [screenId, setScreenId] = useState(openScreen.id);
   const [buildId, setBuildId] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
-  const [buildName, setBuildName] = useState<string | null>(null);
-  const [saved, setSaved] = useState<SavedBuilds | null>(null);
+  const [characterMode, setCharacterMode] = useState<CharacterMode | null>(null);
+  const [buildName, setBuildName] = useState<string | null>("Unnamed build");
+  const [saved, setSaved] = useState<BuildLibrary[] | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [layout, setLayout] = useState<TreeLayout | null>(null);
+  usePreloadClassPortraits(layout);
 
   async function run(message: string, action: () => Promise<CalcResult>, then?: () => void) {
     setStatus({ kind: "busy", message });
@@ -132,6 +142,7 @@ export default function App() {
   // Ctrl+K opens the command palette from anywhere, as in Linear.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!paletteOpen && e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((open) => !open);
@@ -139,21 +150,20 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paletteOpen]);
 
   async function refreshSaved() {
     try {
-      setSaved(await savedBuilds());
+      setSaved(await buildLibraries());
       setSavedError(null);
     } catch (err) {
       setSavedError(String(err));
     }
   }
 
-  // PoB may have saved builds since we last looked, so read the folder again whenever it is shown.
   useEffect(() => {
-    if (screenId === importScreen.id) refreshSaved();
-  }, [screenId]);
+    if (screenId === openScreen.id || paletteOpen) refreshSaved();
+  }, [screenId, paletteOpen]);
 
   // The layout only changes with the tree version, and it is large, so fetch it once per version.
   const treeVersion = result?.allocation.version;
@@ -165,14 +175,30 @@ export default function App() {
     }
   }, [treeVersion]);
 
-  const screen = allScreens.find((s) => s.id === screenId) ?? importScreen;
-  const startNewBuild = () =>
-    run("Creating a new build…", newBuild, () => {
-      setBuildName("New build");
-      setScreenId("tree");
-    });
+  const screen = allScreens.find((s) => s.id === screenId) ?? openScreen;
+  const displayName = buildName ?? result?.stats.character.class_name ?? "Unnamed build";
+  const startNewBuild = () => setCharacterMode("create");
+  const canEdit = status.kind !== "busy" && layout != null && layout.version === treeVersion;
+  async function applyCharacter(name: string, choice: ClassArt, ascendancy: string | null) {
+    if (characterMode === "create") {
+      return run("Creating a new build…", () => createBuild(name || choice.name, choice.id, ascendancy), () => {
+        setCharacterMode(null);
+        setBuildName(name || null);
+        setScreenId("tree");
+      });
+    }
+    setStatus({ kind: "busy", message: "Updating character…" });
+    try {
+      const updated = await editTree({ class: { id: choice.id, ascendancy } });
+      if (updated) setResult(updated);
+      setCharacterMode(null);
+      setStatus({ kind: "ready" });
+    } catch (error) {
+      setStatus({ kind: "error", message: String(error) });
+    }
+  }
   const openBuild = (build: SavedBuild) =>
-    run(`Importing ${build.name}…`, () => openSavedBuild(build.path), () => {
+    run(`Opening ${build.name}…`, () => openSavedBuild(build.path), () => {
       setBuildName(build.name);
       setScreenId("tree");
     });
@@ -185,11 +211,20 @@ export default function App() {
 
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
-      <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild} />
+      <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild}>
+        {result && (
+          <button type="button" disabled={!canEdit} onClick={() => setCharacterMode("class")}
+            aria-haspopup="dialog" title="Change class or ascendancy"
+            className="rounded-md outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring">
+            <BuildProfile name={displayName} result={result} layout={layout} />
+          </button>
+        )}
+      </Sidebar>
 
       <VStack as="main" fill aria-label={screen.label} className="overflow-hidden rounded-lg border bg-card">
         <BuildHeader
-          buildName={buildName}
+          onAscendancy={canEdit ? () => setCharacterMode("ascendancy") : undefined}
+          buildName={displayName}
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
         />
@@ -198,8 +233,8 @@ export default function App() {
             <VStack fill className="min-h-0 min-w-0">
               <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
               {result && <PartyView key={buildId} active={screen.id === "party"} about={screen.about} onResult={setResult} />}
-              {screen.id === "calcs" || screen.id === "party" ? null : screen.id === importScreen.id ? (
-                <ImportView
+              {screen.id === "calcs" || screen.id === "party" ? null : screen.id === openScreen.id ? (
+                <OpenBuildView
                   saved={saved}
                   error={savedError}
                   status={status}
@@ -218,7 +253,7 @@ export default function App() {
               ) : screen.id === "configuration" ? (
                 <ConfigurationView result={result} onResult={setResult} />
               ) : screen.id === "compare" && result ? (
-                <CompareView result={result} layout={layout} name={buildName ?? "Current build"} onResult={setResult} />
+                <CompareView result={result} layout={layout} name={displayName} onResult={setResult} />
               ) : screen.id === "items" ? (
                 <ItemsView result={result} onResult={setResult} />
               ) : (
@@ -249,27 +284,27 @@ export default function App() {
                 </CommandItem>
               ))}
             </CommandGroup>
-            {saved && saved.builds.length > 0 && (
-              <CommandGroup heading="Import build">
-                {saved.builds.map((build) => (
+            {saved?.map(library => library.builds.length > 0 && (
+              <CommandGroup key={library.source} heading={library.source}>
+                {library.builds.map((build) => (
                   <CommandItem
                     key={build.path}
                     value={build.path}
-                    keywords={[build.name, build.folder, describeBuild(build)]}
+                    keywords={[library.source, build.name, build.folder, describeBuild(build)]}
                     onSelect={() => {
                       setPaletteOpen(false);
                       openBuild(build);
                     }}
                   >
                     <FolderOpen className="text-muted-foreground" />
-                    {build.name}
+                    {[build.folder, build.name].filter(Boolean).join(" / ")}
                     <Text variant="footnote" tone="tertiary" as="span" lines={1}>
                       {describeBuild(build)}
                     </Text>
                   </CommandItem>
                 ))}
               </CommandGroup>
-            )}
+            ))}
             <CommandGroup heading="Build">
               <CommandItem
                 onSelect={() => {
@@ -295,15 +330,28 @@ export default function App() {
       </CommandDialog>
 
       <CodeDialog open={codeOpen} onOpenChange={setCodeOpen} status={status} onLoad={loadCode} />
+      {characterMode && (
+        <CharacterDialog
+          mode={characterMode}
+          current={result?.allocation ?? null}
+          layout={layout}
+          busy={status.kind === "busy"}
+          error={status.kind === "error" ? status.message : null}
+          onClose={() => setCharacterMode(null)}
+          onApply={applyCharacter}
+        />
+      )}
     </HStack>
   );
 }
 
 function Sidebar({
+  children,
   current,
   onNavigate,
   onNewBuild,
 }: {
+  children: ReactNode;
   current: string;
   onNavigate: (id: string) => void;
   onNewBuild: () => void;
@@ -334,8 +382,8 @@ function Sidebar({
 
       <VStack as="ul" gap="xs">
         <li>
-          <NavItem icon={Download} active={current === importScreen.id} onClick={() => onNavigate(importScreen.id)}>
-            Import build
+          <NavItem icon={openScreen.icon} active={current === openScreen.id} onClick={() => onNavigate(openScreen.id)}>
+            {openScreen.label}
           </NavItem>
         </li>
         <li>
@@ -344,7 +392,25 @@ function Sidebar({
           </NavItem>
         </li>
       </VStack>
+      {children}
     </VStack>
+  );
+}
+
+function BuildProfile({ name, result, layout }: { name: string; result: CalcResult; layout: TreeLayout | null }) {
+  const { allocation, stats } = result;
+  const background = layout?.classes.find(c => c.id === allocation.class_id)?.background;
+  const sprite = layout?.version === allocation.version && background ? layout.sprites[background.sprite] : null;
+  const detail = describeBuild(stats.character);
+  return (
+    <HStack gap="sm" padding="sm" className="shrink-0 border-t">
+      <ClassPortrait version={allocation.version} sprite={sprite} size={36} className="ring-1 ring-border" />
+      <VStack fill gap="none" className="min-w-0">
+        <Text variant="headline" align="start" lines={1} title={name}>{name}</Text>
+        <Text variant="footnote" align="start" tone="secondary" lines={1} title={detail}>{detail}</Text>
+      </VStack>
+      <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    </HStack>
   );
 }
 
@@ -353,34 +419,38 @@ function Sidebar({
  * PoB's points counter too.
  */
 function BuildHeader({
+  onAscendancy,
   buildName,
   result,
   points,
 }: {
-  buildName: string | null;
+  onAscendancy?: () => void;
+  buildName: string;
   result: CalcResult | null;
   points: PassivePoints | null;
 }) {
   const character = result?.stats.character;
   return (
-    <HStack as="header" gap="sm" paddingX="lg" paddingY="sm" className="h-12 shrink-0 border-b">
-      <Text variant="headline" as="h1" lines={1} title={buildName ?? undefined}>
-        {buildName ?? "Unnamed build"}
-      </Text>
-      {character && (
-        <HStack gap="xs">
-          {character.level != null && <Badge variant="outline">Level {character.level}</Badge>}
-          {character.class_name && <Badge variant="outline">{character.class_name}</Badge>}
-          {character.ascendancy && <Badge variant="outline">{character.ascendancy}</Badge>}
-        </HStack>
-      )}
-      {points && (
-        <>
-          <Spacer />
-          <PointsCounter points={points} />
-        </>
-      )}
-    </HStack>
+    <Stack as="header" axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "start", lg: "center" }}
+      justify={{ base: "center", lg: "between" }} gap="sm" paddingX="lg" paddingY="sm" className="min-h-12 shrink-0 border-b">
+      <HStack gap="sm" className="min-w-0 max-w-full">
+        <Text variant="headline" as="h1" lines={1} title={buildName}>
+          {buildName}
+        </Text>
+        {character && (
+          <HStack gap="xs">
+            {character.level != null && <Badge variant="outline">Level {character.level}</Badge>}
+            {character.class_name && <Badge variant="outline">{character.class_name}</Badge>}
+            <Badge asChild variant="outline" className="hover:bg-muted">
+              <button type="button" aria-haspopup="dialog" disabled={!onAscendancy} onClick={onAscendancy}>
+                {character.ascendancy ?? "Choose ascendancy"} <ChevronDown />
+              </button>
+            </Badge>
+          </HStack>
+        )}
+      </HStack>
+      {points && <PointsCounter points={points} />}
+    </Stack>
   );
 }
 
@@ -453,7 +523,52 @@ function PointPool({ label, counts }: { label: string; counts: PointCount[] }) {
   );
 }
 
-function ImportView({
+type DeleteTarget = { source: string; build: SavedBuild };
+
+function DeleteBuildDialog({ target, onClose, onDeleted }: {
+  target: DeleteTarget;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const { build, source } = target;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setPending(true);
+    setError(null);
+    try {
+      await recycleBuild(build.path, build.modified);
+      onDeleted();
+    } catch (err) {
+      setError(String(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !pending) onClose(); }}>
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="wrap-anywhere">Delete “{build.name}”?</DialogTitle>
+          <DialogDescription>
+            This moves the file from {source} to the Windows Recycle Bin. You can restore it from there.
+          </DialogDescription>
+        </DialogHeader>
+        <Text variant="footnote" tone="secondary" className="wrap-anywhere">{build.path}</Text>
+        {error && <Text role="alert" className="text-destructive wrap-anywhere">{error}</Text>}
+        <HStack gap="sm" justify="end">
+          <Button autoFocus variant="outline" disabled={pending} onClick={onClose}>Cancel</Button>
+          <Button variant="destructive" disabled={pending} onClick={remove}>
+            <Trash2 /> {pending ? "Moving…" : "Move to Recycle Bin"}
+          </Button>
+        </HStack>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function OpenBuildView({
   saved,
   error,
   status,
@@ -461,7 +576,7 @@ function ImportView({
   onRefresh,
   onPasteCode,
 }: {
-  saved: SavedBuilds | null;
+  saved: BuildLibrary[] | null;
   error: string | null;
   status: Status;
   onOpen: (build: SavedBuild) => void;
@@ -469,19 +584,14 @@ function ImportView({
   onPasteCode: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const busy = status.kind === "busy";
-  const needle = query.trim().toLowerCase();
-  const builds = (saved?.builds ?? []).filter(
-    (b) => !needle || `${b.folder} ${b.name} ${describeBuild(b)}`.toLowerCase().includes(needle),
-  );
-  const folders = groupByFolder(builds);
+  const libraries = filterLibraries(saved ?? [], query);
 
   let empty: string | null = null;
   if (error) empty = error;
   else if (!saved) empty = "Looking for your builds…";
-  else if (!saved.dir) empty = "Path of Building (PoE2) hasn't saved a build on this computer yet.";
-  else if (saved.builds.length === 0) empty = "Path of Building's build folder is empty.";
-  else if (builds.length === 0) empty = `No build matches “${query.trim()}”.`;
+  else if (libraries.length === 0) empty = `No build matches “${query.trim()}”.`;
 
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -489,9 +599,9 @@ function ImportView({
         <VStack as="section" gap="lg" className="w-full max-w-3xl">
           <VStack gap="xs">
             <Text variant="title2" as="h2">
-              Import a build
+              {openScreen.label}
             </Text>
-            <Text tone="secondary">{importScreen.about}</Text>
+            <Text tone="secondary">{openScreen.about}</Text>
           </VStack>
 
           <HStack gap="sm">
@@ -504,10 +614,10 @@ function ImportView({
                 autoFocus
               />
             </VStack>
-            <Button variant="outline" size="icon" aria-label="Read the build folder again" title="Read the build folder again" onClick={onRefresh}>
+            <Button variant="outline" size="icon" aria-label="Refresh builds" title="Refresh builds" onClick={onRefresh}>
               <RotateCw />
             </Button>
-            <Button variant="outline" onClick={onPasteCode}>
+            <Button onClick={onPasteCode}>
               <ClipboardPaste />
               Paste build code
             </Button>
@@ -525,35 +635,56 @@ function ImportView({
             </Text>
           ) : (
             <VStack gap="lg">
-              {folders.map(([folder, group]) => (
-                <VStack gap="xs" key={folder}>
-                  {folder && (
-                    <Text variant="caption1" tone="secondary" as="h3">
-                      {folder}
-                    </Text>
+              {libraries.map(library => (
+                <VStack as="section" gap="sm" key={library.source}>
+                  <HStack gap="sm">
+                    <Text variant="headline" as="h3" className="shrink-0">{library.source}</Text>
+                    <Text variant="footnote" tone="tertiary" lines={1} title={library.dir}>{library.dir}</Text>
+                  </HStack>
+                  {library.error ? (
+                    <Text role="alert" className="text-destructive">{library.error}</Text>
+                  ) : library.builds.length === 0 && (
+                    <Text tone="secondary" variant="subheadline">No builds in this folder yet.</Text>
                   )}
-                  <VStack as="ul" gap="none">
-                    {group.map((build) => (
-                      <li key={build.path}>
-                        <ListRow
-                          title={build.name}
-                          detail={describeBuild(build)}
-                          trailing={build.modified != null ? timeAgo(build.modified) : undefined}
-                          disabled={busy}
-                          onClick={() => onOpen(build)}
-                        />
-                      </li>
-                    ))}
-                  </VStack>
+                  {groupByFolder(library.builds).map(([folder, group]) => (
+                    <VStack gap="xs" key={folder}>
+                      {folder && (
+                        <Text variant="caption1" tone="secondary" as="h4">
+                          {folder}
+                        </Text>
+                      )}
+                      <VStack as="ul" gap="none">
+                        {group.map((build) => (
+                          <HStack as="li" gap="xs" key={build.path}>
+                            <VStack fill gap="none">
+                              <ListRow
+                                title={build.name}
+                                detail={describeBuild(build)}
+                                trailing={build.modified != null ? timeAgo(build.modified) : undefined}
+                                disabled={busy}
+                                onClick={() => onOpen(build)}
+                              />
+                            </VStack>
+                            <Button variant="ghost" size="icon-sm" disabled={busy} aria-haspopup="dialog"
+                              className="text-muted-foreground hover:text-destructive"
+                              title="Delete build" aria-label={`Delete ${build.name} from ${library.source}`}
+                              onClick={() => setDeleting({ source: library.source, build })}>
+                              <Trash2 />
+                            </Button>
+                          </HStack>
+                        ))}
+                      </VStack>
+                    </VStack>
+                  ))}
                 </VStack>
               ))}
             </VStack>
           )}
-
-          {saved?.dir && (
-            <Text variant="footnote" tone="tertiary" lines={1} title={saved.dir}>
-              From {saved.dir}
-            </Text>
+          {deleting && (
+            <DeleteBuildDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={() => {
+              setDeleting(null);
+              onRefresh();
+            }} />
           )}
         </VStack>
       </VStack>
@@ -561,7 +692,6 @@ function ImportView({
   );
 }
 
-/** "Level 92 Knight", as PoB's build list says it: the ascendancy if there is one, else the class. */
 function groupByFolder(builds: SavedBuild[]): [string, SavedBuild[]][] {
   const folders = new Map<string, SavedBuild[]>();
   for (const build of builds) {

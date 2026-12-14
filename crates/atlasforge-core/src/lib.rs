@@ -32,7 +32,7 @@ pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
 pub use error::{Error, Result};
 pub use handle::EngineHandle;
 pub use items::{ItemComparison, ItemEdit, ItemEditResult, ItemEntry, ItemRef, ItemSet, ItemSlot, ItemSummary, ItemTooltip, Items};
-pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
+pub use saved_builds::{build_libraries, list_saved_builds, pob_build_dir, BuildLibrary, SavedBuild};
 pub use skills::{
     ColorRun, Corruption, DefaultGemLevel, Gem, GrantedBy, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,
     SkillEdit, SkillEditResult, TooltipLine,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atlasforge_core::{
-    list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview, SavedBuild,
+    Attribute, BuildLibrary, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview,
     Calculations, ConfigEdit, Configuration, SkillEdit, Skills, StatChange, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
@@ -81,37 +81,35 @@ async fn new_build(engine: State<'_, EngineHandle>) -> Result<CalcResult, String
     calculate(&engine, |engine| engine.new_build()).await
 }
 
+#[tauri::command]
+async fn create_build(engine: State<'_, EngineHandle>, name: String, class_id: u32, ascendancy: Option<String>) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.create_build(&name, class_id, ascendancy.as_deref())).await
+}
+
 /// Loads a PoB build code or build XML.
 #[tauri::command]
 async fn load_build(engine: State<'_, EngineHandle>, code: String) -> Result<CalcResult, String> {
     calculate(&engine, move |engine| engine.load_build_code(&code)).await
 }
 
-/// Path of Building's build folder and the builds in it.
-#[derive(Serialize, specta::Type)]
-struct SavedBuilds {
-    /// `None` when Path of Building (PoE2) has never saved a build on this computer.
-    dir: Option<PathBuf>,
-    builds: Vec<SavedBuild>,
-}
-
-/// Lists the builds saved by the installed Path of Building, as its own build list does.
 #[tauri::command]
-async fn saved_builds() -> Result<SavedBuilds, String> {
-    blocking(|| {
-        let Some(dir) = pob_build_dir() else {
-            return Ok(SavedBuilds { dir: None, builds: Vec::new() });
-        };
-        let builds = list_saved_builds(&dir)?;
-        Ok(SavedBuilds { dir: Some(dir), builds })
-    })
-    .await
+async fn build_libraries() -> Result<Vec<BuildLibrary>, String> {
+    blocking(atlasforge_core::build_libraries).await
 }
 
-/// Opens a build file saved by Path of Building.
 #[tauri::command]
 async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Result<CalcResult, String> {
     calculate(&engine, move |engine| engine.load_file(&path)).await
+}
+
+#[tauri::command]
+async fn recycle_build(path: PathBuf, modified: Option<u64>) -> Result<(), String> {
+    blocking(move || {
+        let libraries = atlasforge_core::build_libraries()?;
+        let file = libraries.iter().find_map(|library| library.listed_file(&path, modified))
+            .ok_or_else(|| atlasforge_core::Error::Io("The build changed or moved. Refresh the list and try again.".into()))?;
+        trash::delete(file).map_err(|error| atlasforge_core::Error::Io(error.to_string()))
+    }).await
 }
 
 #[tauri::command]
@@ -343,16 +341,16 @@ async fn edit_items(engine: State<'_, EngineHandle>, edit: ItemEdit) -> Result<I
     .await
 }
 
-/// The tree tab's history buttons.
 #[derive(Deserialize, specta::Type)]
 #[serde(deny_unknown_fields, rename_all = "lowercase")]
 enum TreeEdit {
     Reset,
     Undo,
     Redo,
+    Class { id: u32, ascendancy: Option<String> },
 }
 
-/// Resets the passive tree, or undoes or redoes a change to it, as PoB's tree tab does.
+/// Applies a passive tree edit and returns the recalculated build.
 /// `None` when there was nothing to do.
 #[tauri::command]
 async fn edit_tree(engine: State<'_, EngineHandle>, action: TreeEdit) -> Result<Option<CalcResult>, String> {
@@ -362,6 +360,7 @@ async fn edit_tree(engine: State<'_, EngineHandle>, action: TreeEdit) -> Result<
             TreeEdit::Reset => engine.reset_tree()?,
             TreeEdit::Undo => engine.undo_tree()?,
             TreeEdit::Redo => engine.redo_tree()?,
+            TreeEdit::Class { id, ascendancy } => engine.change_class(id, ascendancy.as_deref())?,
         };
         if changed { CalcResult::since(engine, started).map(Some) } else { Ok(None) }
     })
@@ -438,9 +437,11 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
             new_build,
+            create_build,
             load_build,
-            saved_builds,
+            build_libraries,
             open_saved_build,
+            recycle_build,
             compare,
             party,
             party_exports,

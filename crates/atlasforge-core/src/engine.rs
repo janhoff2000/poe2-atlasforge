@@ -137,6 +137,10 @@ impl Engine {
         self.call("af_new_build", ())
     }
 
+    pub fn create_build(&mut self, name: &str, class_id: u32, ascendancy: Option<&str>) -> Result<()> {
+        self.call("af_new_build", (name, class_id, ascendancy))
+    }
+
     /// Loads build XML (as saved by PoB) and calculates it.
     pub fn load_xml(&mut self, xml: &str, name: &str) -> Result<()> {
         self.call("af_load_xml", (xml, name))
@@ -193,6 +197,10 @@ impl Engine {
     pub fn toggle_node_with_attribute(&mut self, id: u32, attribute: Attribute) -> Result<NodeToggle> {
         let value: Value = self.call("af_toggle_node", (id, attribute.name()))?;
         Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn change_class(&mut self, class_id: u32, ascendancy: Option<&str>) -> Result<bool> {
+        self.call("af_change_class", (class_id, ascendancy))
     }
 
     /// PoB's "Reset Tree": removes every allocated node but the class start, then
