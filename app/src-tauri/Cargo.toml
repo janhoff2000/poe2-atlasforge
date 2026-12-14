@@ -22,3 +22,9 @@ tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "=0.0.16"
 trash = { version = "5.4.2", default-features = false, features = ["coinit_apartmentthreaded"] }
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
+sha2 = "0.11"
+semver = "1"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

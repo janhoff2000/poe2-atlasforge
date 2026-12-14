@@ -73,6 +73,9 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  checkUpdate,
+  downloadUpdate,
+  installUpdate,
   optimize,
   setCharacterLevel,
   cancelSearch,

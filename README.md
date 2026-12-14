@@ -20,6 +20,81 @@ Atlasforge does not re-implement Path of Exile 2's mechanics. It embeds Path of
 Building's engine unchanged, so every upstream fix and new league mechanic
 arrives with a submodule update. The desktop app and MCP server use the same Rust engine.
 
+## Building a Windows installer
+
+From the repository root with the PoB submodule initialized, Rust, Bun and the
+Windows Tauri build prerequisites installed, run in PowerShell
+
+```powershell
+Set-Location app
+bun install --frozen-lockfile
+bun tauri build
+```
+
+Share the `*-setup.exe` in `target/release/bundle/nsis` under the repository root.
+The installer includes the PoB engine, data and artwork. The first build may
+download the NSIS tools. Setup may need internet access to install WebView2.
+
+For a portable copy on Windows with WebView2 installed, run this from the
+repository root after a fresh Tauri build
+
+```powershell
+tar.exe -a -cf target/release/bundle/Atlasforge-portable.zip -C target/release atlasforge-app.exe LICENSE pob2
+```
+
+Extract the entire ZIP before starting `atlasforge-app.exe`. Keep the `pob2`
+directory beside the executable. Development builds still use the checkout
+or `ATLASFORGE_ENGINE_DIR`.
+
+## Updating Atlasforge on Windows
+
+Install version 0.1.1 or later with the full setup once. Version 0.1.0 and
+portable copies need a manual upgrade. The installed app checks GitHub Releases
+when it starts and every six hours until an update is available. You can also
+select **Check for updates** in the sidebar. **Download** stages the update
+while you work. **Later** collapses the notice. **Restart & update** waits for
+queued edits to finish, runs setup and relaunches the app.
+
+The app downloads a signed installer without PoB and a signed file index.
+It reuses matching local files and requests only the compressed ranges for
+changed or missing files from `engine.pack`. Each release uses a complete
+engine directory, so deleted files disappear and users can skip versions.
+The installed version stays active until setup finishes. The updater verifies
+the release version, both signatures, the installer hash and each engine file.
+If a proxy blocks range requests, use the full setup.
+
+### Publishing a release
+
+The release workflow targets the public repository configured in
+`app/src-tauri/tauri.conf.json`. Store the private key matching the embedded
+public key in the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. If encrypted,
+also set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a secure backup outside
+the repository. Losing the key breaks the update path for installed copies.
+Tauri update signatures are separate from Windows publisher certificates.
+
+1. Set the same new version in `Cargo.toml`, `app/package.json` and
+   `app/src-tauri/tauri.conf.json`. Run `bun scripts/verify.ts` and include
+   the refreshed `Cargo.lock` when committing. Use a new version even for
+   engine-only changes. Never replace a published version's files.
+2. Push a tag such as `v0.1.2` for that commit. The Windows workflow checks
+   the build, generates both installers, signs the update files, verifies
+   them and creates a draft GitHub release.
+3. Check the draft, test the full setup, then publish as the latest stable
+   release. Keep all assets attached. Direct new users to
+   `Atlasforge-<version>-setup.exe`. The smaller `update.exe` requires files
+   staged by the running app.
+
+To generate and validate the same files locally, run from the repository root.
+The signer uses `~/.tauri/atlasforge.key` or `TAURI_SIGNING_PRIVATE_KEY_PATH`.
+
+```powershell
+bun scripts/package-release.ts
+bun scripts/sign-release.ts
+$version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
+$env:ATLASFORGE_TEST_RELEASE = (Resolve-Path "target/releases/$version").Path
+cargo test --release -p atlasforge-app updates::tests::release_round_trip
+```
+
 ## Saving builds
 
 Creating a character or importing a code immediately saves an XML file in

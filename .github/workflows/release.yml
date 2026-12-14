@@ -1,0 +1,54 @@
+name: Windows release
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: bun install --frozen-lockfile
+        working-directory: app
+      - run: bun scripts/verify.ts
+      - run: bun scripts/package-release.ts
+      - run: bun scripts/sign-release.ts
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Verify the signed release
+        run: |
+          $env:ATLASFORGE_TEST_RELEASE = (Resolve-Path "target/releases/$($env:GITHUB_REF_NAME.Substring(1))").Path
+          cargo test --release -p atlasforge-app updates::tests::release_round_trip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: target/releases/*/*
+          if-no-files-found: error
+
+  draft:
+    needs: package
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+      - name: Create draft with full setup and signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem release -File -Recurse).FullName
+          gh release create $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --verify-tag --draft --generate-notes @assets

@@ -6,6 +6,9 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<Offer | null>("check_update", undefined, options),
+	downloadUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("download_update", undefined, options),
+	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
 	optimize: (token: string, request: SearchRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult_Serialize>("optimize", { token, request }, options),
 	setCharacterLevel: (level: number, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("set_character_level", { level }, options),
 	cancelSearch: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_search", { token }, options),
@@ -1456,6 +1459,13 @@ export type NodeTooltip = {
 	lines: TooltipLine[],
 	/**  The tooltips of the skills the node grants, which PoB draws beside it; empty for most nodes. */
 	skills: TooltipLine[],
+};
+
+export type Offer = {
+	version: string,
+	app_bytes: number,
+	engine_bytes: number,
+	ready: boolean,
 };
 
 export type Party = {

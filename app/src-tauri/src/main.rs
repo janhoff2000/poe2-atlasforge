@@ -3,6 +3,7 @@
 
 mod gem_icons;
 mod export;
+mod updates;
 
 use gem_icons::IconError;
 use atlasforge_core::DocumentSource;
@@ -491,6 +492,9 @@ fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
             optimize,
             set_character_level,
             cancel_search,
@@ -545,13 +549,22 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .semantic_types(specta_typescript::semantic::Configuration::empty().enable_lossless_floats())
 }
 
+fn desktop_engine_config() -> EngineConfig {
+    if cfg!(dev) {
+        return EngineConfig::default();
+    }
+    EngineConfig::new(updates::engine_dir(&updates::app_dir()))
+}
+
 fn main() {
-    let config = EngineConfig::default();
+    let config = desktop_engine_config();
     let pob_src = config.engine_dir.join("src");
     // The engine boots on its own thread while the window opens.
     let engine = EngineHandle::spawn(config).expect("could not start the engine thread");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .manage(engine)
         .manage(SearchState::default())
         .register_asynchronous_uri_scheme_protocol("pob", move |_ctx, request, responder| {

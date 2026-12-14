@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { UpdateNotice } from "./UpdateNotice";
 import {
   Calculator,
   ChevronDown,
@@ -229,6 +230,7 @@ export default function App() {
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
       <Sidebar current={screen.id} available={availableScreens} onNavigate={navigate} onNewBuild={startNewBuild}>
+        <UpdateNotice busy={status.kind === "busy"} />
         {result ? (
           <button type="button" disabled={!canEdit} onClick={() => setCharacterMode("class")}
             aria-haspopup="dialog" title="Change class or ascendancy"
