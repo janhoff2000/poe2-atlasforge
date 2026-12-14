@@ -53,7 +53,14 @@ fn matches_path_of_building() {
 
     // Smoke test: an empty character calculates and has life.
     engine.new_build().unwrap();
-    let life = engine.stats().unwrap().output.get("Life").copied().unwrap_or(0.0);
+    let stats = engine.stats().unwrap();
+    let life = stats.output.get("Life").copied().unwrap_or(0.0);
+    let sidebar_life = stats.display.iter().find(|stat| stat.key == "Life").unwrap();
+    assert!(sidebar_life.details.iter().flat_map(|detail| &detail.lines).any(|line| {
+        line.iter().any(|run| run.color == "#ffffff" && run.text.contains(char::is_numeric))
+            && line.iter().any(|run| run.color == "#b3b3b3")
+    }));
+    assert!(stats.display.iter().any(|stat| stat.details.is_empty()));
     assert!(life > 0.0, "a new level-1 build should have life, got {life}");
 
     let empty = engine.calculations().unwrap();

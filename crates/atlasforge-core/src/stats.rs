@@ -30,6 +30,7 @@ pub struct CharacterInfo {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DisplayStat {
+    pub details: Vec<crate::CalcDetail>,
     /// Stat name as PoB saves it in build files (`<PlayerStat stat="...">`).
     pub key: String,
     pub label: String,

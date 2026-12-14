@@ -25,7 +25,6 @@ import { ConfigurationView } from "./ConfigurationView";
 import { PartyView } from "./PartyView";
 import { ExportView } from "./ExportView";
 import { CompareView } from "./compare/CompareView";
-import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +43,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
+import { StatList } from "@/calcs/StatList";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemsView } from "@/items/ItemsView";
 import { SkillsView } from "@/skills/SkillsView";
@@ -57,8 +57,6 @@ import {
   type PointCount,
   createBuild,
   editTree,
-  DisplayStat,
-  formatStat,
   describeBuild,
   loadBuild,
   newBuild,
@@ -285,7 +283,7 @@ export default function App() {
                 <NotBuiltYet screen={screen} />
               )}
             </VStack>
-            <StatColumn result={result} status={status} onResult={setResult} />
+            <StatColumn key={buildId} result={result} status={status} onResult={setResult} />
           </HStack>
         </SkillProvider>
       </VStack>
@@ -838,7 +836,6 @@ function NotBuiltYet({ screen, note = "This screen isn't built yet." }: { screen
   );
 }
 
-/** Always visible, like PoB's sidebar: every stat PoB shows, in PoB's groups and colours. */
 function StatColumn({
   result,
   status,
@@ -848,39 +845,17 @@ function StatColumn({
   status: Status;
   onResult: (result: CalcResult) => void;
 }) {
-  const groups = groupStats(result?.stats.display ?? []);
-
   return (
     <VStack as="aside" aria-label="Character stats" className="w-72 shrink-0 border-l">
-      <VStack paddingX="lg" paddingY="md" className="border-b">
+      <VStack paddingX="md" paddingY="md" className="border-b">
         <StatsSkillPicker result={result} onResult={onResult} />
       </VStack>
 
       <ScrollArea className="min-h-0 flex-1">
-        <VStack gap="lg" paddingX="lg" paddingY="md">
-          {groups.map((group) => (
-            <VStack as="ul" gap="none" key={group[0].key}>
-              {group.map((stat) => (
-                <HStack as="li" key={stat.key} justify="between" gap="md" align="baseline" className="h-6">
-                  <Text variant="subheadline" as="span" lines={1} style={{ color: labelColor(stat.color) }}>
-                    {stat.label}
-                  </Text>
-                  <Text
-                    variant="subheadline"
-                    as="span"
-                    weight="medium"
-                    className={stat.value < 0 ? "text-loss tabular-nums" : "tabular-nums"}
-                  >
-                    {formatStat(stat)}
-                  </Text>
-                </HStack>
-              ))}
-            </VStack>
-          ))}
-        </VStack>
+        {result && <StatList stats={result.stats} />}
       </ScrollArea>
 
-      <HStack paddingX="lg" paddingY="sm" className="border-t">
+      <HStack paddingX="md" paddingY="sm" className="border-t">
         <Text variant="footnote" tone="tertiary" lines={1} title={status.kind === "error" ? status.message : undefined}>
           {status.kind === "busy" && status.message}
           {status.kind === "ready" && result && `Calculated in ${result.elapsed_ms.toFixed(0)} ms`}
@@ -889,12 +864,4 @@ function StatColumn({
       </HStack>
     </VStack>
   );
-}
-
-function groupStats(stats: DisplayStat[]): DisplayStat[][] {
-  const groups = new Map<number, DisplayStat[]>();
-  for (const stat of stats) {
-    groups.set(stat.group, [...(groups.get(stat.group) ?? []), stat]);
-  }
-  return [...groups.values()];
 }

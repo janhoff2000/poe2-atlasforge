@@ -235,7 +235,7 @@ export type CalcDetail = CalcDetail_Serialize | CalcDetail_Deserialize;
 
 export type CalcDetail_Deserialize = {
 	title: string,
-	lines: string[],
+	lines: ColorRun[][],
 	columns: string[],
 	rows: CalcSource_Deserialize[][],
 	footer: string,
@@ -244,7 +244,7 @@ export type CalcDetail_Deserialize = {
 
 export type CalcDetail_Serialize = {
 	title: string,
-	lines: string[],
+	lines: ColorRun[][],
 	columns: string[],
 	rows: CalcSource_Serialize[][],
 	footer: string,
@@ -561,6 +561,7 @@ export type DefaultGemLevel =
 export type DisplayStat = DisplayStat_Serialize | DisplayStat_Deserialize;
 
 export type DisplayStat_Deserialize = {
+	details: CalcDetail_Deserialize[],
 	/**  Stat name as PoB saves it in build files (`<PlayerStat stat="...">`). */
 	key: string,
 	label: string,
@@ -576,6 +577,7 @@ export type DisplayStat_Deserialize = {
 };
 
 export type DisplayStat_Serialize = {
+	details: CalcDetail_Serialize[],
 	/**  Stat name as PoB saves it in build files (`<PlayerStat stat="...">`). */
 	key: string,
 	label: string,

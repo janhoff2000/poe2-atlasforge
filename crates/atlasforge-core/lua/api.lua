@@ -255,10 +255,44 @@ local function calcSource(source, key)
 	return { text = stripColors(text), color = hexColor(text), item = item, hint = hint }
 end
 
-local function calcDetails(tab, cell)
+-- PoB's escape colours: ^0-^9 are SimpleGraphic's fixed palette, ^xRRGGBB any colour.
+local digitColors = {
+	["0"] = "#000000", ["1"] = "#ff0000", ["2"] = "#00ff00", ["3"] = "#0000ff", ["4"] = "#ffff00",
+	["5"] = "#ff00ff", ["6"] = "#00ffff", ["7"] = "#ffffff", ["8"] = "#b3b3b3", ["9"] = "#666666",
+}
+
+-- One line of tooltip text as runs of colour. `color` is the colour the line starts in, as
+-- Tooltip:AddLine carries it over from the wrapped line before; returns the colour it ends in.
+local function colorRuns(text, color)
+	local runs = { }
+	local pos = 1
+	while pos <= #text do
+		local hex = text:match("^%^x(%x%x%x%x%x%x)", pos)
+		local digit = not hex and text:match("^%^(%d)", pos)
+		if hex then
+			color = "#" .. hex:lower()
+			pos = pos + 8
+		elseif digit then
+			color = digitColors[digit]
+			pos = pos + 2
+		else
+			local stop = text:find("%^[x%d]", pos + 1) or (#text + 1)
+			local piece = text:sub(pos, stop - 1)
+			if #runs > 0 and runs[#runs].color == color then
+				runs[#runs].text = runs[#runs].text .. piece
+			else
+				table.insert(runs, { text = piece, color = color })
+			end
+			pos = stop
+		end
+	end
+	return runs, color
+end
+
+local function calcDetails(tab, cell, actor)
 	local result = {}
 	local breakdown = tab.controls.breakdown
-	breakdown:SetBreakdownData(cell)
+	breakdown:SetBreakdownData(cell, false, actor)
 	if breakdown.shown then
 		for _, section in ipairs(breakdown.sectionList) do
 			local detail = {
@@ -267,7 +301,7 @@ local function calcDetails(tab, cell)
 				footer = stripColors(section.footer or ""), radius = section.radius,
 			}
 			for _, line in ipairs(section.lines or {}) do
-				table.insert(detail.lines, stripColors(formatNumSep(line)))
+				table.insert(detail.lines, (colorRuns(formatNumSep(line), digitColors["7"])))
 			end
 			local keys = {}
 			for _, column in ipairs(section.colList or {}) do
@@ -417,6 +451,18 @@ local function unavailableReason(skill, reason)
 	return reason or "This skill can't be used with the current equipment."
 end
 
+local function sidebarDetails(stat)
+	local key = build:GetStatBreakdownKey(stat, "player")
+	if not key then return {} end
+	local ignored
+	if stat.ignoredSections then
+		ignored = {}
+		for _, label in ipairs(stat.ignoredSections) do ignored[label] = true end
+	end
+	local cell = build:GetSidebarBreakdown(key, stat.modNames, ignored, "player")
+	return calcDetails(build, cell, "player")
+end
+
 function af_stats()
 	requireCalculated()
 	local output = build.calcsTab.mainOutput
@@ -468,6 +514,7 @@ function af_stats()
 					seen[key] = true
 					table.insert(result.display, {
 						key = key,
+						details = sidebarDetails(stat),
 						label = stripColors(stat.label or stat.stat),
 						value = value,
 						fmt = stat.fmt,
@@ -821,40 +868,6 @@ local function allStatChanges(baseOutput, compareOutput, nodeCount)
 		end
 	end
 	return changes
-end
-
--- PoB's escape colours: ^0-^9 are SimpleGraphic's fixed palette, ^xRRGGBB any colour.
-local digitColors = {
-	["0"] = "#000000", ["1"] = "#ff0000", ["2"] = "#00ff00", ["3"] = "#0000ff", ["4"] = "#ffff00",
-	["5"] = "#ff00ff", ["6"] = "#00ffff", ["7"] = "#ffffff", ["8"] = "#b3b3b3", ["9"] = "#666666",
-}
-
--- One line of tooltip text as runs of colour. `color` is the colour the line starts in, as
--- Tooltip:AddLine carries it over from the wrapped line before; returns the colour it ends in.
-local function colorRuns(text, color)
-	local runs = { }
-	local pos = 1
-	while pos <= #text do
-		local hex = text:match("^%^x(%x%x%x%x%x%x)", pos)
-		local digit = not hex and text:match("^%^(%d)", pos)
-		if hex then
-			color = "#" .. hex:lower()
-			pos = pos + 8
-		elseif digit then
-			color = digitColors[digit]
-			pos = pos + 2
-		else
-			local stop = text:find("%^[x%d]", pos + 1) or (#text + 1)
-			local piece = text:sub(pos, stop - 1)
-			if #runs > 0 and runs[#runs].color == color then
-				runs[#runs].text = runs[#runs].text .. piece
-			else
-				table.insert(runs, { text = piece, color = color })
-			end
-			pos = stop
-		end
-	end
-	return runs, color
 end
 
 -- Stands in for PoB's Tooltip, keeping what PoB adds instead of drawing it. PoB's tips name its

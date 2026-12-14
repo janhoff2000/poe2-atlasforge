@@ -11,13 +11,22 @@ import { labelColor } from "@/lib/label-color";
 import type { CalcCell, CalcSection } from "@/engine";
 import { cn } from "@/lib/utils";
 
-function Breakdown({ cell, other }: { cell: CalcCell; other?: boolean }) {
+export function Breakdown({ details, other }: { details: CalcCell["details"]; other?: boolean }) {
   return (
     <VStack gap="md" className="min-w-0 select-text">
-      {cell.details.map((detail, i) => (
+      {details.map((detail, i) => (
         <VStack key={i} gap="xs" className="min-w-0">
           {detail.title && <Text variant="subheadline" weight="medium">{detail.title}</Text>}
-          {detail.lines.map((line, j) => <Text key={j} variant="footnote" className="whitespace-pre-wrap tabular-nums">{line}</Text>)}
+          {detail.lines.map((line, j) => (
+            <Text key={j} variant="footnote" className="whitespace-pre-wrap tabular-nums">
+              {line.map(({ color, text }, k) => (
+                <Text key={k} as="span" variant="footnote" weight={color === "#ffffff" ? "medium" : "regular"}
+                  style={{ color }}>
+                  {text}
+                </Text>
+              ))}
+            </Text>
+          ))}
           {detail.radius !== null && (
             <svg viewBox="-150 -75 300 150" role="img" aria-label={`Radius ${detail.radius}`} className="h-40 w-full rounded-md bg-background">
               <g transform="scale(1 .55)">
@@ -65,7 +74,7 @@ export function Value({ cell, label, other }: { cell: CalcCell; label: string; o
         </TooltipTrigger>
         <TooltipContent bare collisionPadding={12} className="pointer-events-none max-h-[45vh] max-w-[min(42rem,80vw)] overflow-hidden rounded-lg border bg-popover shadow-xl">
           <VStack gap="none" padding="md">
-            <Breakdown cell={cell} other={other} />
+            <Breakdown details={cell.details} other={other} />
           </VStack>
         </TooltipContent>
       </Tooltip>
@@ -74,7 +83,7 @@ export function Value({ cell, label, other }: { cell: CalcCell; label: string; o
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>{cell.value}</DialogDescription>
         </DialogHeader>
-        <Breakdown cell={cell} other={other} />
+        <Breakdown details={cell.details} other={other} />
       </DialogContent>
     </Dialog>
   );

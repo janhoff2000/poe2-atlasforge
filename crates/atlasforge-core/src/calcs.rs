@@ -68,19 +68,19 @@ pub struct CalcCell {
     pub details: Vec<CalcDetail>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CalcDetail {
     pub title: String,
-    pub lines: Vec<String>,
+    pub lines: Vec<Vec<crate::ColorRun>>,
     pub columns: Vec<String>,
     pub rows: Vec<Vec<CalcSource>>,
     pub footer: String,
     pub radius: Option<f64>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CalcSource {
