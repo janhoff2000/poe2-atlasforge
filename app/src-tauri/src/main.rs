@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod gem_icons;
+mod export;
 
 use gem_icons::IconError;
 
@@ -439,6 +440,12 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             new_build,
             create_build,
             load_build,
+            export::export_options,
+            export::export_code,
+            export::share_code,
+            export::planner_path,
+            export::export_planner,
+            export::open_planner_folder,
             build_libraries,
             open_saved_build,
             recycle_build,

@@ -5,6 +5,7 @@ import {
   ChevronsUpDown,
   ClipboardPaste,
   FilePlus2,
+  FileOutput,
   FolderOpen,
   GitCompareArrows,
   Network,
@@ -19,6 +20,7 @@ import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
 import { ConfigurationView } from "./ConfigurationView";
 import { PartyView } from "./PartyView";
+import { ExportView } from "./ExportView";
 import { CompareView } from "./compare/CompareView";
 import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
@@ -106,7 +108,14 @@ const openScreen: Screen = {
   icon: FolderOpen,
   about: "Open a saved build from Atlasforge or Path of Building, or paste a build code.",
 };
-const allScreens = [...screenGroups.flat(), openScreen];
+const exportScreen: Screen = {
+  id: "export",
+  label: "Export build",
+  icon: FileOutput,
+  about: "Share a Path of Building code or save a file for the in-game planner.",
+};
+const buildScreens = [openScreen, exportScreen];
+const allScreens = [...screenGroups.flat(), ...buildScreens];
 
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
@@ -242,6 +251,9 @@ export default function App() {
                   onRefresh={refreshSaved}
                   onPasteCode={() => setCodeOpen(true)}
                 />
+              ) : screen.id === exportScreen.id ? (
+                result && status.kind !== "busy" ? <ExportView key={buildId} name={displayName} result={result} /> :
+                  <Text role="status">{status.kind === "ready" ? "Open a build first." : status.message}</Text>
               ) : screen.id === "tree" ? (
                 layout ? (
                   <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} onResult={setResult} />
@@ -381,11 +393,13 @@ function Sidebar({
       <Spacer />
 
       <VStack as="ul" gap="xs">
-        <li>
-          <NavItem icon={openScreen.icon} active={current === openScreen.id} onClick={() => onNavigate(openScreen.id)}>
-            {openScreen.label}
-          </NavItem>
-        </li>
+        {buildScreens.map((s) => (
+          <li key={s.id}>
+            <NavItem icon={s.icon} active={current === s.id} onClick={() => onNavigate(s.id)}>
+              {s.label}
+            </NavItem>
+          </li>
+        ))}
         <li>
           <NavItem icon={FilePlus2} onClick={onNewBuild}>
             New build

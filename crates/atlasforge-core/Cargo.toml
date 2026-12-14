@@ -21,5 +21,6 @@ specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
 specta = ["dep:specta"]
 
 [dev-dependencies]
+serde_json.workspace = true
 memory-stats = "1"
 roxmltree = "0.20"

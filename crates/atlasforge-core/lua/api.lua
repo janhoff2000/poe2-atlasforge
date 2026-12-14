@@ -95,6 +95,89 @@ function af_build_url(link)
 	error("Unsupported build link. Paste a PoB build code instead.")
 end
 
+local function exportSites()
+	return build.importTab.controls.exportFrom.list
+end
+
+function af_export_options()
+	requireCalculated()
+	local tab = build.importTab
+	tab:RefreshBuildPlannerSets()
+	local sites = {}
+	for _, site in ipairs(exportSites()) do table.insert(sites, site.label) end
+	local controls = tab.controls
+	return {
+		sites = sites, support = controls.enablePartyExportBuffs.state,
+		generated = controls.buildPlannerUseGeneratedItemText.state,
+		trees = controls.buildPlannerSpec.list, tree = build.treeTab.activeSpec,
+		skills = controls.buildPlannerSkillSet.list, skill = build.skillsTab.activeSkillSetId,
+		items = controls.buildPlannerItemSet.list, item = build.itemsTab.activeItemSetId,
+	}
+end
+
+function af_share_site(label)
+	for _, site in ipairs(exportSites()) do
+		if site.label == label then
+			return { url = site.postUrl, fields = site.postFields, prefix = site.codeOut }
+		end
+	end
+	error("Unknown sharing site")
+end
+
+function af_export_xml(support)
+	requireCalculated()
+	local control = build.importTab.controls.enablePartyExportBuffs
+	local previous = control.state
+	local function setSupport(state)
+		control.state = state
+		control.changeFunc(state)
+		af_recalc()
+	end
+	if previous == support then return assert(build:SaveDB("code")) end
+	local ok, xml = pcall(function()
+		setSupport(support)
+		return assert(build:SaveDB("code"))
+	end)
+	setSupport(previous)
+	assert(ok, xml)
+	return xml
+end
+
+local planner = require("Modules.BuildExportPoE2")
+
+function af_planner_path(name, tree)
+	local spec = assert(build.treeTab.specList[tree], "Unknown passive tree")
+	return planner.BuildPath(name, spec.treeVersion)
+end
+
+function af_planner_files(request)
+	requireCalculated()
+	local files, paths = {}, {}
+	local metadata = {
+		name = request.name, author = request.author, description = request.description,
+		useGeneratedItemText = request.generated,
+	}
+	local function add(path, selection)
+		assert(not paths[path:lower()], "Two loadouts would write to " .. path)
+		paths[path:lower()] = true
+		table.insert(files, { path = path, contents = assert(planner.Export(build, metadata, selection)) })
+	end
+	if request.all then
+		for _, loadout in ipairs(planner.GetLoadouts(build)) do
+			local spec = planner.ResolveSelection(build, loadout)
+			metadata.name = request.name .. " - " .. loadout.name
+			add(planner.LoadoutPath(request.path, loadout.fileName, spec and spec.treeVersion), loadout)
+		end
+		assert(#files > 0, "No loadouts to export")
+	else
+		local selection = { specIndex = request.tree, skillSetId = request.skill, itemSetId = request.item }
+		local tree, skill, item = planner.ResolveSelection(build, selection)
+		assert(tree and skill and item, "Choose an available tree, skill set and item set")
+		add(request.path, selection)
+	end
+	return files
+end
+
 function af_load_xml(xmlText, name)
 	loadBuildFromXML(xmlText, name or "Imported build")
 	requireCalculated()

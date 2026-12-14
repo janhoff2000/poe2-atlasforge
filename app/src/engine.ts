@@ -5,6 +5,8 @@ import * as bindings from "./bindings";
 import { commands } from "./bindings";
 
 export type AllocatedNode = bindings.AllocatedNode_Serialize;
+export type ExportOptions = bindings.ExportOptions;
+export type PlannerExport = bindings.PlannerExport;
 export type Attribute = bindings.Attribute;
 export type BuildStats = bindings.BuildStats_Serialize;
 export type CalcResult = bindings.CalcResult_Serialize;
@@ -69,6 +71,12 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  exportOptions,
+  exportCode,
+  shareCode,
+  plannerPath,
+  exportPlanner,
+  openPlannerFolder,
   comparisonTree,
   comparisonSearch,
   tradeSearch,

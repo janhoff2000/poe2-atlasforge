@@ -11,6 +11,12 @@ export const commands = {
 	createBuild: (name: string, classId: number, ascendancy: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("create_build", { name, classId, ascendancy }, options),
 	/** Loads a PoB build code or build XML. */
 	loadBuild: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("load_build", { code }, options),
+	exportOptions: (options?: InvokeOptions) => __TAURI_INVOKE<ExportOptions>("export_options", undefined, options),
+	exportCode: (support: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_code", { support }, options),
+	shareCode: (site: string, code: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("share_code", { site, code }, options),
+	plannerPath: (name: string, tree: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("planner_path", { name, tree }, options),
+	exportPlanner: (plan: PlannerExport, replace: string[], options?: InvokeOptions) => __TAURI_INVOKE<ExportResult>("export_planner", { plan, replace }, options),
+	openPlannerFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_planner_folder", { path }, options),
 	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
 	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recycle_build", { path, modified }, options),
@@ -576,6 +582,28 @@ export type DisplayStat_Serialize = {
 	group: number,
 	/**  PoB's game colour for the label, e.g. `#E05030` for life. `None` means default text colour. */
 	color: string | null,
+};
+
+export type ExportOptions = {
+	sites: string[],
+	support: boolean,
+	generated: boolean,
+	trees: ExportSet[],
+	skills: ExportSet[],
+	items: ExportSet[],
+	tree: number,
+	skill: number,
+	item: number,
+};
+
+export type ExportResult = {
+	conflicts: string[],
+	written: string[],
+};
+
+export type ExportSet = {
+	key: number,
+	label: string,
 };
 
 export type Gem = Gem_Serialize | Gem_Deserialize;
@@ -1472,6 +1500,18 @@ export type PassivePoints_Serialize = {
 	extra_points: number,
 	/**  PoB's build warnings, such as "You have too many passive points allocated". */
 	warnings: string[],
+};
+
+export type PlannerExport = {
+	name: string,
+	author: string,
+	description: string,
+	generated: boolean,
+	tree: number,
+	skill: number,
+	item: number,
+	path: string,
+	all: boolean,
 };
 
 export type PointCount = PointCount_Serialize | PointCount_Deserialize;

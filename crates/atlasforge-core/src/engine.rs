@@ -260,6 +260,30 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn export_options(&self) -> Result<crate::ExportOptions> {
+        let value: Value = self.call("af_export_options", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn export_code(&mut self, support: bool) -> Result<String> {
+        let xml: String = self.call("af_export_xml", support)?;
+        codec::encode_build_code(&xml)
+    }
+
+    pub fn share_site(&self, site: &str) -> Result<crate::ShareSite> {
+        let value: Value = self.call("af_share_site", site)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn planner_path(&self, name: &str, tree: u32) -> Result<String> {
+        self.call("af_planner_path", (name, tree))
+    }
+
+    pub fn planner_files(&self, request: &crate::PlannerExport) -> Result<Vec<crate::PlannerFile>> {
+        let value: Value = self.call("af_planner_files", self.lua.to_value(request)?)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn party_exports(&mut self, code: &str) -> Result<Vec<String>> {
         let xml = codec::decode_build_code(code)?;
         let value: Value = self.call("af_party_exports", xml)?;

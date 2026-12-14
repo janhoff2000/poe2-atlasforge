@@ -19,6 +19,8 @@ mod crafting;
 pub use crafting::*;
 pub use items::CatalogItem;
 mod engine;
+mod export;
+pub use export::*;
 mod error;
 mod handle;
 mod items;

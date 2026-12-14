@@ -98,6 +98,19 @@ fn matches_path_of_building() {
             }
         }
         assert_eq!(engine.stats().unwrap().output, stats.output, "preview changed {name}");
+        let options = engine.export_options().unwrap();
+        let plan = atlasforge_core::PlannerExport {
+            name: name.clone(), author: "Test".into(), description: String::new(),
+            generated: options.generated, tree: options.tree, skill: options.skill, item: options.item,
+            path: engine.planner_path(name, options.tree).unwrap(), all: false,
+        };
+        let files = engine.planner_files(&plan).unwrap();
+        assert_eq!(files.len(), 1);
+        let data: serde_json::Value = serde_json::from_str(&files[0].contents).unwrap();
+        assert_eq!(data["name"], *name);
+        let code = engine.export_code(false).unwrap();
+        engine.load_build_code(&code).unwrap();
+        assert_eq!(engine.stats().unwrap().output, stats.output, "export changed {name}");
         let actual: HashMap<&str, f64> = stats
             .output
             .iter()
