@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   package:
+    if: vars.ATLASFORGE_CI_SIGNING == 'enabled'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

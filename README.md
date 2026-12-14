@@ -65,8 +65,10 @@ If a proxy blocks range requests, use the full setup.
 
 ### Publishing a release
 
-The release workflow targets the public repository configured in
-`app/src-tauri/tauri.conf.json`. Store the private key matching the embedded
+Releases are signed locally by default. The optional GitHub workflow targets
+the public repository configured in `app/src-tauri/tauri.conf.json`.
+To opt into cloud signing, set the Actions variable `ATLASFORGE_CI_SIGNING`
+to `enabled` and store the private key matching the embedded
 public key in the Actions secret `TAURI_SIGNING_PRIVATE_KEY`. If encrypted,
 also set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a secure backup outside
 the repository. Losing the key breaks the update path for installed copies.
@@ -76,7 +78,9 @@ Tauri update signatures are separate from Windows publisher certificates.
    `app/src-tauri/tauri.conf.json`. Run `bun scripts/verify.ts` and include
    the refreshed `Cargo.lock` when committing. Use a new version even for
    engine-only changes. Never replace a published version's files.
-2. Push a tag such as `v0.1.2` for that commit. The Windows workflow checks
+2. With local signing, run the commands below and attach the files in
+   `target/releases/<version>` to a draft release tagged `v<version>` at the
+   matching commit. With cloud signing, push that tag. The Windows workflow checks
    the build, generates both installers, signs the update files, verifies
    them and creates a draft GitHub release.
 3. Check the draft, test the full setup, then publish as the latest stable

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
 import { ArrowDownToLine, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,7 +34,7 @@ export function UpdateNotice({ busy }: { busy: boolean }) {
     try {
       const next = await checkUpdate();
       setOffer(next);
-      setMessage(manual && !next ? "You’re up to date" : "");
+      setMessage(manual && !next ? "Atlasforge " + await getVersion() + " is up to date" : "");
     } catch (error) {
       if (manual) setMessage(String(error));
       else console.warn("Update check failed", error);
