@@ -1554,6 +1554,14 @@ end
 
 -- Items tab -------------------------------------------------------------------------------------
 
+local function itemRunes(item)
+	local runes = {}
+	for index = 1, item.itemSocketCount do
+		runes[index] = item.runes[index] or "None"
+	end
+	return runes
+end
+
 local function itemSummary(item)
 	return {
 		id = item.id,
@@ -1578,6 +1586,29 @@ local function slotActive(slot)
 		return slot.active == true
 	end
 	return nil
+end
+
+local function craftBase(name)
+	return assert(data.itemBases[name] or data.getItemBase(name), "unknown item base " .. name)
+end
+
+local function baseFitsSlot(name, slotName)
+	local base = craftBase(name)
+	return build.itemsTab:IsItemValidForSlot({
+		base = base, baseName = base.name, type = base.type, rarity = "RARE",
+	}, slotName)
+end
+
+local function offhandBlocker(slot)
+	if baseWeaponSlotName(slot.slotName) ~= "Weapon 2" then return nil end
+	local tab = build.itemsTab
+	local mainHand = tab.activeItemSet[weaponSetSlotName("Weapon 1", slot.weaponSet)]
+	local weapon = tab.items[mainHand.selItemId]
+	if not weapon then return nil end
+	for name in pairs(data.itemBasesByName) do
+		if baseFitsSlot(name, slot.slotName) then return nil end
+	end
+	return itemSummary(weapon)
 end
 
 -- The slots PoB's Items tab lists, in its order: the active weapon set's weapons, armour,
@@ -1606,9 +1637,11 @@ function af_items()
 				name = slot.slotName,
 				label = slot.label,
 				place = baseWeaponSlotName(slot.slotName),
+				blocked_by = not item and #choices == 0 and offhandBlocker(slot) or nil,
 				node = slot.nodeId,
 				parent = slot.parentSlot and slot.parentSlot.slotName,
 				item = item and itemSummary(item),
+				runes = item and itemRunes(item) or {},
 				active = slotActive(slot),
 				choices = choices,
 			})
@@ -1647,10 +1680,6 @@ local function headingLines(text)
 	return lines
 end
 
-local function craftBase(name)
-	return assert(data.itemBases[name] or data.getItemBase(name), "unknown item base " .. name)
-end
-
 function af_item_bases(slotName)
 	if slotName then
 		requireCalculated()
@@ -1658,10 +1687,7 @@ function af_item_bases(slotName)
 	end
 	local names = {}
 	for name in pairsSortByKey(data.itemBasesByName) do
-		local base = slotName and craftBase(name)
-		if not base or build.itemsTab:IsItemValidForSlot({
-			base = base, baseName = base.name, type = base.type, rarity = "RARE",
-		}, slotName) then
+		if not slotName or baseFitsSlot(name, slotName) then
 			table.insert(names, name)
 		end
 	end
@@ -1680,6 +1706,24 @@ local function catalogCopy(name, rare)
 	local item = new("Item"):Item(source.raw, source.rarity)
 	item:NormaliseQuality()
 	return item
+end
+
+local function itemScorer(slotName, sort)
+	local stat
+	for _, option in ipairs(data.powerStatList) do
+		if option.stat == sort and not option.ignoreForItems then
+			stat = option
+			break
+		end
+	end
+	assert(stat, "Unknown item sort")
+	local calc = build.calcsTab:GetMiscCalculator()
+	return function(item)
+		local args = item.base.flask and { toggleFlask = item } or item.base.charm and { toggleCharm = item }
+			or { repSlotName = slotName, repItem = item }
+		local value = data.powerStatList.GetFromOutput(calc(args, sort == "FullDPS", nil, not stat.requiresEHP), stat)
+		return isFinite(value) and value or -math.huge
+	end
 end
 
 function af_item_catalog(slotName, rare, sort)
@@ -1704,22 +1748,10 @@ function af_item_catalog(slotName, rare, sort)
 		end
 	end
 	if sort ~= "Name" then
-		local stat
-		for _, option in ipairs(data.powerStatList) do
-			if option.stat == sort and not option.ignoreForItems then
-				stat = option
-				break
-			end
-		end
-		assert(stat, "Unknown item sort")
-		local calc = build.calcsTab:GetMiscCalculator()
+		local score = itemScorer(slotName, sort)
 		local scores = {}
 		for _, entry in ipairs(entries) do
-			local item = catalogCopy(entry.item.name, rare)
-			local args = item.base.flask and { toggleFlask = item } or item.base.charm and { toggleCharm = item }
-				or { repSlotName = slotName, repItem = item }
-			local value = data.powerStatList.GetFromOutput(calc(args, sort == "FullDPS"), stat)
-			scores[entry] = isFinite(value) and value or -math.huge
+			scores[entry] = score(catalogCopy(entry.item.name, rare))
 		end
 		table.sort(entries, function(a, b)
 			if scores[a] == scores[b] then return a.item.name < b.item.name end
@@ -2205,11 +2237,39 @@ local function resolveItemDraft(draft)
 	return item, existing, slot
 end
 
+function af_rank_runes(draft, index, sort)
+	requireCalculated()
+	local item, existing, slot = resolveItemDraft(draft)
+	assert(index >= 1 and index <= item.itemSocketCount, "Invalid socket")
+	local tab = build.itemsTab
+	local score = itemScorer(slot and slot.slotName or tab:GetComparisonSlotNameForItem(existing or item), sort)
+	local names, scores, copies = {}, {}, {}
+	for i, name in ipairs(item.runes) do
+		if i ~= index then copies[name] = (copies[name] or 0) + 1 end
+	end
+	local raw = item:BuildRaw()
+	for _, rune in ipairs(tab:GetValidRunesForItem(item)) do
+		if rune.name ~= "None" and (not rune.limit or (copies[rune.name] or 0) < rune.limit) then
+			local candidate = new("Item"):Item(raw)
+			candidate.runes[index] = rune.name
+			candidate:UpdateRunes()
+			candidate:BuildAndParseRaw()
+			scores[rune.name] = score(candidate)
+			table.insert(names, rune.name)
+		end
+	end
+	table.sort(names, function(a, b)
+		if scores[a] == scores[b] then return a < b end
+		return scores[a] > scores[b]
+	end)
+	return names
+end
+
 function af_item_draft(draft)
 	requireCalculated()
 	local item, existing, slot = resolveItemDraft(draft)
 	local itemsTab = build.itemsTab
-	local affixes, rolls, runes, runeChoices = { }, { }, { }, { }
+	local affixes, rolls, runeChoices = { }, { }, { }
 	if item.crafted then
 		for _, kind in ipairs(draftAffixKinds) do
 			for index, affix in ipairs(item[draftAffixLists[kind]]) do
@@ -2226,13 +2286,10 @@ function af_item_draft(draft)
 	for index, mod in ipairs(item.rangeLineList) do
 		table.insert(rolls, { kind = "line", index = index, line = mod.line, roll = previewRoll(mod.range) })
 	end
-	for index = 1, item.itemSocketCount do
-		runes[index] = item.runes[index] or "None"
-	end
 	local maxSockets = draftMaxSockets(item)
 	if maxSockets > 0 then
 		for _, rune in ipairs(itemsTab:GetValidRunesForItem(item)) do
-			table.insert(runeChoices, { name = rune.name, lines = rune.lines, level = rune.req, limit = rune.limit })
+			table.insert(runeChoices, { name = rune.name, category = rune.type or "None", lines = rune.lines, level = rune.req, limit = rune.limit })
 		end
 	end
 	if existing and not draft.copy and not slot then
@@ -2249,7 +2306,7 @@ function af_item_draft(draft)
 		rolls = rolls,
 		sockets = item.itemSocketCount,
 		max_sockets = maxSockets,
-		runes = runes,
+		runes = itemRunes(item),
 		rune_choices = runeChoices,
 	}
 end

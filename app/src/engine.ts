@@ -82,6 +82,7 @@ export const {
   itemCatalog,
   catalogTooltip,
   itemDraft,
+  rankRunes,
   itemBases,
   editItems,
 } = commands;

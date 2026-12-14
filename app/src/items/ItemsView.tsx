@@ -35,6 +35,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Text } from "@/components/ui/text";
 import { ItemArt } from "./ItemArt";
+import { RuneSocket } from "./RuneIcon";
+import { EMPTY_RUNE } from "./rune-catalog";
 import {
   type CalcResult,
   editItems,
@@ -325,22 +327,44 @@ function OtherSlots({ items, selected, onSelect }: { items: Items; selected: str
   );
 }
 
+function SocketOverlay({ runes }: { runes: string[] }) {
+  const columns = runes.length === 4 ? 2 : Math.min(3, runes.length);
+  const rows = Math.ceil(runes.length / columns);
+  const size = `min(26px, 34cqw, (100cqw - ${(columns - 1) * 4}px) / ${columns}, (100cqh - ${(rows - 1) * 4}px) / ${rows})`;
+  return (
+    <ZStack.Layer align="fill" className="pointer-events-none" style={{ containerType: "size" }}>
+      <VStack gap="xs" align="center" justify="center" className="size-full">
+        {Array.from({ length: rows }, (_, row) => (
+          <HStack key={row} gap="xs">
+            {runes.slice(row * columns, (row + 1) * columns).map((name, i) => (
+              <RuneSocket key={i} name={name} size={size} />
+            ))}
+          </HStack>
+        ))}
+      </VStack>
+    </ZStack.Layer>
+  );
+}
+
 /** A slot as an inventory cell: the item's picture on its rarity's colour, or the slot's outline when empty. */
 function SlotCell({ slot, selected, onSelect }: { slot: ItemSlot; selected: boolean; onSelect: (slot: string) => void }) {
   const shape = shapeOf(slot);
   const item = slot.item;
   const drag = useContext(GearDrag);
   const source = drag?.source;
-  const accepts = source && (!("id" in source) || slot.choices.includes(source.id));
+  const displayItem = item ?? slot.blocked_by;
+  const accepts = !slot.blocked_by && source && (!("id" in source) || slot.choices.includes(source.id));
   const color = item?.color ?? null;
   const switchedOff = slot.active === false && item !== null;
-  const label = item ? `${slot.label}: ${item.name}${switchedOff ? " (off)" : ""}` : `${slot.label}: empty`;
+  const label = slot.blocked_by ? `${slot.label}: unavailable with ${slot.blocked_by.name}`
+    : item ? `${slot.label}: ${item.name}${switchedOff ? " (off)" : ""}` : `${slot.label}: empty`;
 
   return (
     <ItemHover item={item ? { id: item.id, slot: slot.name } : null}>
       <button
         type="button"
         aria-label={label}
+        aria-description={slot.runes.length ? slot.runes.map((name, i) => `Socket ${i + 1}: ${name === EMPTY_RUNE ? "Empty" : name}`).join(", ") : undefined}
         aria-pressed={selected}
         onDragOver={event => { if (accepts) event.preventDefault(); }}
         onDrop={event => {
@@ -364,10 +388,11 @@ function SlotCell({ slot, selected, onSelect }: { slot: ItemSlot; selected: bool
             : "var(--color-muted)",
         }}
       >
-        <ZStack padding="xs" className="size-full" style={{ gridTemplate: "100% / 100%" }}>
-          {item ? <ItemArt item={item} icon={shape.icon} /> : (
+        <ZStack padding="xs" className={slot.blocked_by ? "size-full opacity-40" : "size-full"} style={{ gridTemplate: "100% / 100%" }}>
+          {displayItem ? <ItemArt item={displayItem} icon={shape.icon} /> : (
             <shape.icon aria-hidden className="text-muted-foreground/50" size={`clamp(20px, ${CELL} * 0.4, 36px)`} />
           )}
+          {slot.runes.length > 0 && <SocketOverlay runes={slot.runes} />}
         </ZStack>
       </button>
     </ItemHover>
@@ -383,7 +408,7 @@ function EmptyCell({ place }: { place: string }) {
 function SlotPanel({ items, slot, onEdit, onOpen }: {
   items: Items; slot: ItemSlot; onEdit: (edit: ItemEdit) => Promise<boolean>; onOpen: (draft: ItemSource) => void;
 }) {
-  const [source, setSource] = useState(slot.item ? 0 : 1);
+  const [source, setSource] = useState(0);
   const item = slot.item;
   const target = item ? JSON.stringify({ id: item.id, slot: slot.name }) : null;
   const { value: tooltip, error } = useEngine(target ? () => itemTooltip(JSON.parse(target)) : null, [target, items]);
@@ -419,11 +444,21 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
           </IconButton>
         )}
       </HStack>
-      <HStack padding="sm">
-        <SegmentedControl stretch label="Item source" options={["Details", "Build", "Uniques", "Rares"]} value={source} onChange={setSource} />
-      </HStack>
+      {!slot.blocked_by && (
+        <HStack padding="sm">
+          <SegmentedControl stretch label="Item source" options={["Details", "Build", "Uniques", "Rares"]} value={source} onChange={setSource} />
+        </HStack>
+      )}
       <VStack fill gap="sm" padding="sm" className="min-h-0 overflow-y-auto" key={source}>
-        {source !== 0 ? (
+        {slot.blocked_by ? (
+          <VStack fill gap="sm" align="center" justify="center">
+            <Shield aria-hidden className="size-5 text-muted-foreground" />
+            <Text variant="subheadline" weight="medium">Off-hand unavailable</Text>
+            <Text variant="footnote" tone="secondary" align="center">
+              {slot.blocked_by.name} in Weapon 1 prevents you from equipping an off-hand item.
+            </Text>
+          </VStack>
+        ) : source !== 0 ? (
           <Picker items={items} slot={slot} source={source} onOpen={onOpen} onEdit={async edit => {
             if (await onEdit(edit)) setSource(0);
           }} />
@@ -436,6 +471,17 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
         )
           : tooltip ? <VStack gap="md" className="max-w-[480px]">
               <ItemTooltipView tooltip={{ ...tooltip, comparisons: [] }} />
+              {slot.runes.length > 0 && (
+                <VStack as="ul" gap="xs" aria-label="Rune sockets">
+                  {slot.runes.map((name, i) => (
+                    <HStack as="li" key={i} gap="sm">
+                      <RuneSocket name={name} />
+                      <Text variant="caption1" tone="secondary">Socket {i + 1}</Text>
+                      <Text variant="subheadline">{name === EMPTY_RUNE ? "Empty" : name}</Text>
+                    </HStack>
+                  ))}
+                </VStack>
+              )}
               {tooltip.comparisons.map((comparison, i) => <Comparison key={i} comparison={comparison} />)}
             </VStack>
           : error ? <Text className="text-loss">{error}</Text>

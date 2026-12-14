@@ -52,6 +52,7 @@ export const commands = {
 	itemTooltip: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("item_tooltip", { item }, options),
 	itemCatalog: (slot: string, rare: boolean, sort: string, options?: InvokeOptions) => __TAURI_INVOKE<CatalogItem_Serialize[]>("item_catalog", { slot, rare, sort }, options),
 	itemDraft: (draft: ItemDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemPreview_Serialize>("item_draft", { draft }, options),
+	rankRunes: (draft: ItemDraft_Deserialize, index: number, sort: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("rank_runes", { draft, index, sort }, options),
 	itemBases: (slot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("item_bases", { slot }, options),
 	catalogTooltip: (slot: string, name: string, rare: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("catalog_tooltip", { slot, name, rare }, options),
 	/** Makes a change on the Items tab as PoB does, and recalculates. */
@@ -883,6 +884,7 @@ export type ItemRuneChoice = ItemRuneChoice_Serialize | ItemRuneChoice_Deseriali
 
 export type ItemRuneChoice_Deserialize = {
 	name: string,
+	category: string,
 	lines: string[],
 	level: number,
 	limit?: number | null,
@@ -890,6 +892,7 @@ export type ItemRuneChoice_Deserialize = {
 
 export type ItemRuneChoice_Serialize = {
 	name: string,
+	category: string,
 	lines: string[],
 	level: number,
 	limit: number | null,
@@ -909,11 +912,13 @@ export type ItemSlot_Deserialize = {
 	label: string,
 	/**  The slot without its weapon set: "Weapon 1" for "Weapon 1 Swap". */
 	place: string,
+	blocked_by?: ItemSummary_Deserialize | null,
 	/**  The passive node of a jewel socket on the tree. */
 	node?: number | null,
 	/**  The slot of the item a jewel socket is on. */
 	parent?: string | null,
 	item?: ItemSummary_Deserialize | null,
+	runes: string[],
 	/**  Whether the flask or charm in it is switched on; `None` for slots without that switch. */
 	active?: boolean | null,
 	/**  The ids of the build's items that can go in this slot, as its dropdown in PoB lists them. */
@@ -927,11 +932,13 @@ export type ItemSlot_Serialize = {
 	label: string,
 	/**  The slot without its weapon set: "Weapon 1" for "Weapon 1 Swap". */
 	place: string,
+	blocked_by: ItemSummary_Serialize | null,
 	/**  The passive node of a jewel socket on the tree. */
 	node: number | null,
 	/**  The slot of the item a jewel socket is on. */
 	parent: string | null,
 	item: ItemSummary_Serialize | null,
+	runes: string[],
 	/**  Whether the flask or charm in it is switched on; `None` for slots without that switch. */
 	active: boolean | null,
 	/**  The ids of the build's items that can go in this slot, as its dropdown in PoB lists them. */

@@ -19,8 +19,9 @@ async function definitions(folder: string) {
   return (await Promise.all(files.map(file => Bun.file(join(dir, file)).text()))).join("\n");
 }
 
-const [bases, uniques, baseLua] = await Promise.all([
+const [bases, uniques, baseLua, runeLua] = await Promise.all([
   catalog("base_items.json"), catalog("uniques.json"), definitions("Bases"),
+  Bun.file(join(data, "ModRunes.lua")).text(),
 ]);
 const paths = new Map<string, string>();
 function register(map: Map<string, string>, name: string, entry?: Entry) {
@@ -34,13 +35,22 @@ function register(map: Map<string, string>, name: string, entry?: Entry) {
 
 const base = new Map<string, string>();
 const unique = new Map<string, string>();
+const rune = new Map<string, string>();
+function runeKey(name: string) {
+  return name.normalize("NFD").replace(/\p{M}/gu, "");
+}
+const runeNames = new Map(Array.from(runeLua.matchAll(/^\t\["([^"]+)"\] = \{/gm), ([, name]) => [runeKey(name), name]));
+for (const item of Object.values(bases)) {
+  const name = item.name && runeNames.get(runeKey(item.name));
+  if (name) register(rune, name, item);
+}
 for (const [, id, name] of baseLua.matchAll(/^itemBases\["([^"]+)"\] = \{\s*name = "([^"]+)"/gm)) {
   register(base, name, bases[id]);
 }
 for (const item of Object.values(uniques)) {
   if (!item.is_alternate_art && item.name) register(unique, item.name, item);
 }
-if (!base.size || !unique.size) throw new Error("Could not match PoB items to RePoE");
+if (!base.size || !unique.size || !rune.size) throw new Error("Could not match PoB items to RePoE");
 
 await mkdir(output, { recursive: true });
 const queue = [...paths];
@@ -68,6 +78,7 @@ await Promise.all(Array.from({ length: 8 }, async () => {
 function index(entries: Map<string, string>) {
   return Object.fromEntries([...entries].filter(([, file]) => !missing.has(file)).sort(([a], [b]) => a.localeCompare(b, "en")));
 }
-const manifest = { base: index(base), unique: index(unique) };
+const manifest = { base: index(base), unique: index(unique), rune: index(rune) };
+console.log(`${Object.keys(manifest.rune).length} of ${runeNames.size} socketables`);
 await Bun.write(join(app, "src/items/item-art.json"), JSON.stringify(manifest, null, 2) + "\n");
 console.log(`${Object.keys(manifest.base).length} bases, ${Object.keys(manifest.unique).length} uniques, ${paths.size - missing.size} images`);

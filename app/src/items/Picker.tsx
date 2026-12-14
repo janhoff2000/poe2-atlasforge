@@ -12,7 +12,7 @@ import { Text } from "@/components/ui/text";
 import { itemCatalog, type ItemSource, type ItemEdit, type Items, type ItemSlot } from "@/engine";
 import { useEngine } from "@/use-engine";
 import { GearDrag } from "./drag";
-import { ItemArt } from "./ItemArt";
+import { ItemThumbnail } from "./ItemArt";
 import { ItemHover } from "./ItemTooltip";
 
 const sorts = { Name: "Name", TotalDPS: "Hit DPS", CombinedDPS: "Combined DPS", FullDPS: "Full DPS", Life: "Life", Mana: "Mana", Armour: "Armour", Evasion: "Evasion", EnergyShield: "Energy shield" };
@@ -103,7 +103,7 @@ export function Picker({ items, slot, source, onEdit, onOpen }: {
                   drag?.start(raw === null ? { id: item.id } : { name: item.name, rare });
                 }}
                 onDragEnd={() => drag?.start(null)}
-                leading={<ItemArt item={item} className="size-8" />}
+                leading={<ItemThumbnail item={item} />}
                 title={<Text as="span" variant="footnote" style={{color:item.color ?? undefined}}>{item.title ?? item.name}</Text>}
                 subtitle={equipped ? "Equipped" : where ? "In " + where : item.base}
                 onClick={() => onEdit(raw === null ? {kind:"equip", slot:slot.name, item:equipped ? undefined : item.id}

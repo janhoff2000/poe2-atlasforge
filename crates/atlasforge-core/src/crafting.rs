@@ -100,6 +100,7 @@ pub struct ItemRoll {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ItemRuneChoice {
     pub name: String,
+    pub category: String,
     pub lines: Vec<String>,
     pub level: u32,
     pub limit: Option<u32>,

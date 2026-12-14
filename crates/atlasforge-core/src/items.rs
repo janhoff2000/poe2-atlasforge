@@ -43,11 +43,13 @@ pub struct ItemSlot {
     pub label: String,
     /// The slot without its weapon set: "Weapon 1" for "Weapon 1 Swap".
     pub place: String,
+    pub blocked_by: Option<ItemSummary>,
     /// The passive node of a jewel socket on the tree.
     pub node: Option<u32>,
     /// The slot of the item a jewel socket is on.
     pub parent: Option<String>,
     pub item: Option<ItemSummary>,
+    pub runes: Vec<String>,
     /// Whether the flask or charm in it is switched on; `None` for slots without that switch.
     pub active: Option<bool>,
     /// The ids of the build's items that can go in this slot, as its dropdown in PoB lists them.

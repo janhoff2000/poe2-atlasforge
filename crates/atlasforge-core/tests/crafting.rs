@@ -52,6 +52,25 @@ fn drafts_preview_and_commit_pob_item_edits() {
     assert_eq!(high.runes, ["Iron Rune"]);
     assert_eq!(high.sockets, 1);
     assert!(high.text.contains("Rune: Iron Rune"));
+    assert_eq!(rune.category, "Rune");
+    assert!(high.rune_choices.iter().any(|choice| choice.category == "SoulCore"));
+    let ranked = engine.rank_runes(&draft, 1, "Dex").expect("rank bow socket");
+    let position = |name| ranked.iter().position(|entry| entry == name).expect("ranked rune");
+    assert!(position("Adept Rune") < position("Lesser Adept Rune"));
+    assert!(position("Lesser Adept Rune") < position("Iron Rune"));
+    assert!(engine.rank_runes(&draft, 2, "Life").is_err());
+    assert!(engine.rank_runes(&draft, 1, "Unknown").is_err());
+    let limited = high.rune_choices.iter().find(|rune| rune.limit == Some(1)).expect("limited augment");
+    let two_sockets = ItemDraft {
+        sockets: Some(2),
+        runes: Some(vec![limited.name.clone(), "None".into()]),
+        ..draft.clone()
+    };
+    for sort in ["FullDPS", "CombinedDPS", "TotalEHP", "Life", "EnergyShield", "Mana", "Spirit", "Armour", "Evasion"] {
+        let choices = engine.rank_runes(&two_sockets, 2, sort).expect("rank second socket");
+        assert!(choices.contains(&rune.name));
+        assert!(!choices.contains(&limited.name));
+    }
     let invalid = ItemDraft {
         runes: Some(vec!["Unknown Rune".into()]),
         ..draft.clone()
@@ -76,6 +95,8 @@ fn drafts_preview_and_commit_pob_item_edits() {
         .find(|slot| slot.name == "Weapon 1")
         .expect("weapon slot");
     assert_eq!(weapon.item.as_ref().map(|item| item.id), Some(id));
+    assert_eq!(weapon.runes, ["Iron Rune"]);
+    assert!(before.slots.iter().all(|slot| slot.runes.is_empty()));
     let original = ItemDraft {
         item: Some(id),
         ..ItemDraft::default()
@@ -155,4 +176,13 @@ fn drafts_preview_and_commit_pob_item_edits() {
     let max = engine.item_draft(&raw).expect("adjusted ring roll");
     assert_ne!(ring.tooltip.lines, max.tooltip.lines);
     assert_eq!(max.rolls[0].roll, 1.0);
+
+    save(&mut engine, ItemDraft {
+        sockets: Some(3),
+        runes: Some(vec!["None".into(), "Iron Rune".into()]),
+        ..original
+    });
+    let updated = engine.items().expect("equipment with mixed sockets");
+    let weapon = updated.slots.iter().find(|slot| slot.name == "Weapon 1").expect("weapon slot");
+    assert_eq!(weapon.runes, ["None", "Iron Rune", "None"]);
 }

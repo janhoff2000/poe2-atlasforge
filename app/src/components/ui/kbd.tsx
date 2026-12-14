@@ -28,13 +28,7 @@ function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
 function ShortcutHint({ keys, children }: { keys: string | readonly string[]; children: string }) {
   return (
     <HStack gap="sm">
-      {typeof keys === "string" ? (
-        <Kbd>{keys}</Kbd>
-      ) : (
-        <KbdGroup>
-          {keys.map((key) => <Kbd key={key}>{key}</Kbd>)}
-        </KbdGroup>
-      )}
+      <Kbd>{typeof keys === "string" ? keys : keys.join("+")}</Kbd>
       <Text variant="footnote" tone="secondary">{children}</Text>
     </HStack>
   )

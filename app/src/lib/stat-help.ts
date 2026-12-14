@@ -3,7 +3,7 @@ export const fullDpsHelp =
 
 export function dpsHelp(label: string) {
   if (label === "Full DPS") return fullDpsHelp;
-  if (label === "Combined DPS") {
+  if (label === "Combined DPS" || label === "Skill DPS") {
     return "Damage per second from the selected skill, including hits and damage over time, such as poison or burning.";
   }
 }

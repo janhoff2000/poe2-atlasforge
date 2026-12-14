@@ -67,7 +67,7 @@ function HelpTooltip({ hint, children, side = "left" }: {
       }}>
         {children}
       </TooltipTrigger>
-      <TooltipContent side={side} collisionPadding={8} className="max-w-64 leading-relaxed">
+      <TooltipContent side={side} collisionPadding={8} className="max-w-64 leading-relaxed whitespace-pre-line">
         {hint}
       </TooltipContent>
     </Tooltip>

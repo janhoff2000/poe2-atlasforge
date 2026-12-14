@@ -4,13 +4,14 @@ import { cn } from "@/lib/utils"
 
 /**
  * A whole number with − and + buttons that can also be typed. Typed values are sent when the field
- * loses focus or Enter is pressed; the arrow keys step. `max` only stops the + button, so a value
+ * loses focus or Enter is pressed; the arrow keys step. Unless strictMax is set, `max` only stops stepping up, so a value
  * past it can still be typed (a gem levelled past its natural maximum, for example).
  */
 function NumberStepper({
   value,
   min,
   max,
+  strictMax = false,
   suffix,
   label,
   disabled,
@@ -20,6 +21,7 @@ function NumberStepper({
   value: number
   min: number
   max?: number
+  strictMax?: boolean
   /** Quiet text after the number, such as "/ 20". */
   suffix?: string
   label: string
@@ -37,7 +39,7 @@ function NumberStepper({
   }
   function commit() {
     const parsed = Number.parseInt(draft, 10)
-    if (Number.isNaN(parsed) || parsed < min) setDraft(String(value))
+    if (Number.isNaN(parsed) || parsed < min || (strictMax && max !== undefined && parsed > max)) setDraft(String(value))
     else if (parsed !== value) onCommit(parsed)
   }
 

@@ -57,6 +57,22 @@ fn equipping_items_works_as_in_pob() {
 
     let items = engine.items().expect("items");
     assert!(items.items.is_empty());
+    assert!(slot(&items, "Weapon 2").blocked_by.is_none());
+    for (base, blocked) in [("Montante", true), ("Crude Bow", false)] {
+        let id = edit(&mut engine, ItemEdit::Craft {
+            draft: atlasforge_core::ItemDraft {
+                base: Some(base.into()),
+                slot: Some("Weapon 1".into()),
+                ..Default::default()
+            },
+        }).expect("main-hand item");
+        let equipped = engine.items().expect("equipment");
+        let offhand = slot(&equipped, "Weapon 2");
+        assert!(offhand.item.is_none());
+        assert_eq!(offhand.blocked_by.as_ref().map(|item| item.id), blocked.then_some(id));
+        edit(&mut engine, ItemEdit::Undo);
+        assert!(slot(&engine.items().unwrap(), "Weapon 2").blocked_by.is_none());
+    }
     assert_eq!((items.weapon_set, items.weapon_sets), (1, 2));
     assert_eq!(items.item_sets.len(), 1);
     let names: Vec<&str> = items.slots.iter().map(|s| s.name.as_str()).collect();

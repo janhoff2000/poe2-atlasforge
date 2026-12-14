@@ -14,11 +14,12 @@ import {
 } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { HStack, VStack, ZStack } from "@/components/ui/layout";
+import { ShortcutHint } from "@/components/ui/kbd";
+import { HStack, VStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
 import type { ItemEdit, Items } from "@/engine";
-import { ItemArt } from "./ItemArt";
+import { ItemThumbnail } from "./ItemArt";
 import { ItemHover } from "./ItemTooltip";
 
 export function Inventory({
@@ -153,11 +154,7 @@ export function Inventory({
                       }}
                       onDragEnd={() => drag?.start(null)}
                       className="min-w-0 flex-1"
-                      leading={
-                        <ZStack padding="xs" className="size-8 rounded-sm bg-muted">
-                          <ItemArt item={item} />
-                        </ZStack>
-                      }
+                      leading={<ItemThumbnail item={item} />}
                       title={<Text as="span" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
                       subtitle={slot ? slotLabels.get(slot) ?? slot : undefined}
                       aria-expanded={isExpanded}
@@ -221,9 +218,11 @@ export function Inventory({
           })}
         </VStack>
       )}
-      <Text variant="footnote" tone="secondary">
-        Ctrl+click to quick equip. Add Shift for the secondary slot. Double-click to edit.
-      </Text>
+      <VStack gap="xs">
+        <ShortcutHint keys={["Ctrl", "Click"]}>Quick equip</ShortcutHint>
+        <ShortcutHint keys={["Ctrl", "Shift", "Click"]}>Equip in the secondary slot</ShortcutHint>
+        <ShortcutHint keys="Double-click">Edit item</ShortcutHint>
+      </VStack>
     </VStack>
   );
 }

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
+import { NumberStepper } from "@/components/ui/number-stepper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
@@ -11,9 +12,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { itemBases, itemDraft, type ItemDraft, type ItemPreview, type ItemSource } from "@/engine";
 import { useEngine } from "@/use-engine";
 import { ItemTooltipView } from "./ItemTooltip";
+import { RunePicker } from "./RunePicker";
 
 const RARITIES = ["NORMAL", "MAGIC", "RARE"];
-const EMPTY_RUNE = "None";
 
 function sameSlot(a: { kind: string; index: number }, b: { kind: string; index: number }) {
   return a.kind === b.kind && a.index === b.index;
@@ -198,9 +199,7 @@ export function ItemEditor({
 
   function changeRune(index: number, name: string) {
     if (!current) return;
-    const runes = Array.from({ length: current.sockets }, (_, i) =>
-      i === index ? name : current.runes[i] || EMPTY_RUNE,
-    );
+    const runes = current.runes.map((rune, i) => i === index ? name : rune);
     update({ ...draft, runes });
   }
 
@@ -329,46 +328,20 @@ export function ItemEditor({
             <VStack gap="sm" as="section" aria-label="Sockets">
               <HStack gap="sm" justify="between">
                 <Text variant="headline">Sockets</Text>
-                <Select value={String(current.sockets)} disabled={disabled} onValueChange={(value) => changeSocketCount(Number(value))}>
-                  <SelectTrigger aria-label="Socket count"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Array.from({ length: Math.max(current.max_sockets, current.sockets) + 1 }, (_, count) => (
-                      <SelectItem key={count} value={String(count)}>{count}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <NumberStepper
+                  label="Socket count"
+                  value={current.sockets}
+                  min={0}
+                  max={Math.max(current.max_sockets, current.sockets)}
+                  strictMax
+                  disabled={disabled}
+                  onCommit={changeSocketCount}
+                />
               </HStack>
-              {Array.from({ length: current.sockets }, (_, i) => {
-                const rune = current.runes[i] || EMPTY_RUNE;
-                const label = `Socket ${i + 1}`;
-                return (
-                  <HStack key={i} gap="sm" justify="between">
-                    <Text variant="caption1" tone="secondary">{label}</Text>
-                    <Select value={rune} disabled={disabled} onOpenChange={open => setOpenList(open ? label : null)} onValueChange={(name) => changeRune(i, name)}>
-                      <SelectTrigger aria-label={label} className="max-w-[75%]"><SelectValue>{rune === EMPTY_RUNE ? "Empty" : rune}</SelectValue></SelectTrigger>
-                      <SelectContent className="max-w-[min(420px,90vw)]">
-                        <SelectItem value={EMPTY_RUNE}>Empty</SelectItem>
-                        {rune !== EMPTY_RUNE && !current.rune_choices.some((choice) => choice.name === rune) && (
-                          <SelectItem value={rune}>{rune}</SelectItem>
-                        )}
-                        {openList === label && current.rune_choices.filter((choice) => choice.name !== EMPTY_RUNE).map((choice) => {
-                          const copies = current.runes.filter((name, index) => index !== i && name === choice.name).length;
-                          return (
-                            <SelectItem
-                              key={choice.name}
-                              value={choice.name}
-                              disabled={choice.limit != null && copies >= choice.limit}
-                              title={choice.lines.join("\n")}
-                            >
-                              {choice.name}
-                            </SelectItem>
-                          );
-                        })}
-                      </SelectContent>
-                    </Select>
-                  </HStack>
-                );
-              })}
+              {current.runes.map((_, i) => (
+                <RunePicker key={i} index={i} draft={draft} preview={current}
+                  disabled={disabled} onChange={(next) => changeRune(i, next)} />
+              ))}
             </VStack>
           )}
         </VStack>

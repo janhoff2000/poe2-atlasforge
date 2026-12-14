@@ -69,6 +69,12 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn rank_runes(&mut self, draft: &crate::ItemDraft, index: u32, sort: &str) -> Result<Vec<String>> {
+        let draft = self.lua.to_value(draft)?;
+        let value: Value = self.call("af_rank_runes", (draft, index, sort))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn item_catalog(&mut self, slot: &str, rare: bool, sort: &str) -> Result<Vec<crate::CatalogItem>> {
         let value: Value = self.call("af_item_catalog", (slot, rare, sort))?;
         Ok(self.lua.from_value(value)?)

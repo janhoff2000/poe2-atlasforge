@@ -229,6 +229,11 @@ async fn item_draft(engine: State<'_, EngineHandle>, draft: atlasforge_core::Ite
 }
 
 #[tauri::command]
+async fn rank_runes(engine: State<'_, EngineHandle>, draft: atlasforge_core::ItemDraft, index: u32, sort: String) -> Result<Vec<String>, String> {
+    run(&engine, move |engine| engine.rank_runes(&draft, index, &sort)).await
+}
+
+#[tauri::command]
 async fn item_catalog(engine: State<'_, EngineHandle>, slot: String, rare: bool, sort: String) -> Result<Vec<atlasforge_core::CatalogItem>, String> {
     run(&engine, move |engine| engine.item_catalog(&slot, rare, &sort)).await
 }
@@ -377,6 +382,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             item_tooltip,
             item_catalog,
             item_draft,
+            rank_runes,
             item_bases,
             catalog_tooltip,
             edit_items,
