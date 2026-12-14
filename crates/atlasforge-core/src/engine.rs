@@ -252,6 +252,20 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn party_exports(&mut self, code: &str) -> Result<Vec<String>> {
+        let xml = codec::decode_build_code(code)?;
+        let value: Value = self.call("af_party_exports", xml)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn party(&mut self, mut edit: crate::PartyEdit) -> Result<crate::Party> {
+        if let crate::PartyEdit::Import { code } = &mut edit {
+            *code = codec::decode_build_code(code)?;
+        }
+        let value: Value = self.call("af_party", self.lua.to_value(&edit)?)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn configuration(&mut self) -> Result<crate::Configuration> {
         let value: Value = self.call("af_configuration", ())?;
         Ok(self.lua.from_value(value)?)

@@ -146,6 +146,14 @@ export const SORT_FIELDS: { field: string; label: string }[] = [
 ];
 
 export type Comparison = bindings.Comparison_Serialize;
+export type Party = bindings.Party;
+export type PartyEdit = bindings.PartyEdit;
+export const party = commands.party;
+export async function inspectSupport(code: string) {
+  if (!code.startsWith("https://")) return commands.partyExports(code);
+  await buildUrl(code);
+  return null;
+}
 export type CompareEdit = bindings.CompareEdit;
 export type CompareRow = bindings.CompareRow_Serialize;
 
@@ -153,10 +161,14 @@ export function describeBuild(build: SavedBuild): string {
   return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
 }
 
-async function resolveCode(input: string) {
+function buildUrl(code: string) {
+  return commands.buildUrl(code.split(/[?#]/)[0]);
+}
+
+export async function resolveCode(input: string) {
   const code = input.trim();
   if (!code.startsWith("https://")) return code;
-  const url = await commands.buildUrl(code.split(/[?#]/)[0]);
+  const url = await buildUrl(code);
   const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(15000) })
     .catch((err: unknown) => { throw new Error("Could not download the build. Paste the PoB code directly. " + String(err)); });
   if (!response.ok) throw new Error("The build site returned " + response.status + ". Paste the PoB code directly.");

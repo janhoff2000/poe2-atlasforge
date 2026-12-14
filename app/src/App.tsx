@@ -16,6 +16,7 @@ import {
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
 import { ConfigurationView } from "./ConfigurationView";
+import { PartyView } from "./PartyView";
 import { CompareView } from "./compare/CompareView";
 import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
@@ -103,6 +104,7 @@ export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
   const [screenId, setScreenId] = useState(importScreen.id);
+  const [buildId, setBuildId] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [buildName, setBuildName] = useState<string | null>(null);
@@ -114,6 +116,7 @@ export default function App() {
     setStatus({ kind: "busy", message });
     try {
       setResult(await action());
+      setBuildId(id => id + 1);
       setStatus({ kind: "ready" });
       then?.();
     } catch (err) {
@@ -194,7 +197,8 @@ export default function App() {
           <HStack fill align="stretch" className="min-h-0">
             <VStack fill className="min-h-0 min-w-0">
               <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
-              {screen.id === "calcs" ? null : screen.id === importScreen.id ? (
+              {result && <PartyView key={buildId} active={screen.id === "party"} about={screen.about} onResult={setResult} />}
+              {screen.id === "calcs" || screen.id === "party" ? null : screen.id === importScreen.id ? (
                 <ImportView
                   saved={saved}
                   error={savedError}

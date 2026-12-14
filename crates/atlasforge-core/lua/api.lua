@@ -3058,3 +3058,104 @@ function af_trade_search(slotName, league, status, filters)
 	controls.search.onClick()
 	return result
 end
+
+local partyFields = {
+	["Party Member Stats"] = { "editPartyMemberStats" },
+	Aura = { "editAuras", "simpleAuras" },
+	Curse = { "editCurses", "simpleCurses" },
+	["Warcry Skills"] = { "editWarcries", "simpleWarcries" },
+	["Link Skills"] = { "editLinks", "simpleLinks" },
+	EnemyConditions = { "enemyCond" },
+	EnemyMods = { "enemyMods", "simpleEnemyMods" },
+}
+
+function af_party_exports(xml)
+	local doc = common.xml.ParseXML(xml)
+	assert(doc and doc[1] and doc[1].elem == "PathOfBuilding2", "Expected a Path of Building 2 build.")
+	local exports = {}
+	for _, tab in ipairs(doc[1]) do
+		if type(tab) == "table" and tab.elem == "Party" then
+			for _, node in ipairs(tab) do
+				if type(node) == "table" and node.elem == "ExportedBuffs" and (node[1] or ""):match("%S") then
+					local id = node.attrib.name
+					if id == "PartyMemberStats" then id = "Party Member Stats" end
+					if partyFields[id] then table.insert(exports, id) end
+				end
+			end
+			break
+		end
+	end
+	return exports
+end
+
+local function applyParty(tab, edit, destination)
+	local staged = new("PartyTab"):PartyTab(build)
+	local controls = staged.controls
+	controls.importCodeDestination:SelByValue(destination)
+	controls.appendNotReplace.state = tab.controls.appendNotReplace.state
+	for _, field in pairs(partyFields) do
+		controls[field[1]]:SetText(tab.controls[field[1]].buf)
+	end
+	if edit.action == "import" then
+		local found = false
+		for _, id in ipairs(af_party_exports(edit.code)) do
+			if destination == "All" or id == destination then found = true end
+		end
+		assert(found, "No support data for this destination. Enable Export support in PoB and export again.")
+		staged.importCodeXML = edit.code
+		staged.importCodeValid = true
+		controls.importCodeGo.onClick()
+	elseif edit.action == "clear" then
+		controls.clear.onClick()
+	elseif edit.action == "rebuild" then
+		for _, change in ipairs(edit.changes) do
+			local field = assert(partyFields[change.id], "Unknown party group")
+			controls[field[1]]:SetText(change.text)
+		end
+	end
+	controls.rebuild.onClick()
+	local disabled = edit.action == "disable" or (edit.action == "clear" and tab.afDisabled)
+	if disabled then controls.removeEffects.onClick() end
+	local actor, mods = tab.actor, tab.enemyModList
+	tab.actor, tab.enemyModList = staged.actor, staged.enemyModList
+	local ok, err = pcall(recalculateSettled)
+	if not ok then
+		tab.actor, tab.enemyModList = actor, mods
+		recalculateSettled()
+		error(err)
+	end
+	tab.afDisabled = disabled
+	for _, field in pairs(partyFields) do
+		tab.controls[field[1]]:SetText(controls[field[1]].buf)
+		if field[2] then tab.controls[field[2]].label = controls[field[2]].label end
+	end
+end
+
+function af_party(edit)
+	requireCalculated()
+	local tab = build.partyTab
+	local c = tab.controls
+	local select = c.importCodeDestination
+	if edit.action == "options" then
+		assert(edit.destination == "All" or partyFields[edit.destination], "Unknown destination")
+		select:SelByValue(edit.destination)
+		c.appendNotReplace.state = edit.append
+		c.ShowAdvanceTools.state = edit.advanced
+	elseif edit.action ~= "read" then
+		applyParty(tab, edit, select.list[select.selIndex])
+	end
+	local groups = {}
+	for _, id in ipairs(select.list) do
+		local field = partyFields[id]
+		if field then
+			local text = c[field[1]].buf
+			local summary = field[2] and stripColors(c[field[2]].label) or text
+			summary = summary:gsub("%-%-%-+", ""):gsub("^%s+", ""):gsub("%s+$", "")
+			table.insert(groups, { id = id, text = text, summary = summary })
+		end
+	end
+	return {
+		groups = groups, destination = select.list[select.selIndex], append = c.appendNotReplace.state,
+		advanced = c.ShowAdvanceTools.state, disabled = not not tab.afDisabled,
+	}
+end

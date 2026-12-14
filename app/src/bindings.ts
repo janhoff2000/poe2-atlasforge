@@ -15,6 +15,8 @@ export const commands = {
 	/** Opens a build file saved by Path of Building. */
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
 	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
+	party: (edit: PartyEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Party, CalcResult_Serialize | null]>("party", { edit }, options),
+	partyExports: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("party_exports", { code }, options),
 	buildUrl: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("build_url", { link }, options),
 	comparisonTree: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("comparison_tree", undefined, options),
 	comparisonSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("comparison_search", { query }, options),
@@ -1398,6 +1400,27 @@ export type NodeTooltip = {
 	lines: TooltipLine[],
 	/**  The tooltips of the skills the node grants, which PoB draws beside it; empty for most nodes. */
 	skills: TooltipLine[],
+};
+
+export type Party = {
+	destination: string,
+	append: boolean,
+	advanced: boolean,
+	disabled: boolean,
+	groups: PartyGroup[],
+};
+
+export type PartyChange = {
+	id: string,
+	text: string,
+};
+
+export type PartyEdit = { action: "read" } | { action: "options"; destination: string; append: boolean; advanced: boolean } | { action: "import"; code: string } | { action: "clear" } | { action: "disable" } | { action: "rebuild"; changes: PartyChange[] };
+
+export type PartyGroup = {
+	id: string,
+	text: string,
+	summary: string,
 };
 
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */

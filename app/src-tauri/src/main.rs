@@ -192,6 +192,22 @@ struct SkillsChange {
 }
 
 #[tauri::command]
+async fn party_exports(engine: State<'_, EngineHandle>, code: String) -> Result<Vec<String>, String> {
+    run(&engine, move |engine| engine.party_exports(&code)).await
+}
+
+#[tauri::command]
+async fn party(engine: State<'_, EngineHandle>, edit: atlasforge_core::PartyEdit) -> Result<(atlasforge_core::Party, Option<CalcResult>), String> {
+    use atlasforge_core::PartyEdit;
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let changed = !matches!(edit, PartyEdit::Read | PartyEdit::Options { .. });
+        let data = engine.party(edit)?;
+        Ok((data, changed.then(|| CalcResult::since(engine, started)).transpose()?))
+    }).await
+}
+
+#[tauri::command]
 async fn configuration(engine: State<'_, EngineHandle>) -> Result<Configuration, String> {
     run(&engine, Engine::configuration).await
 }
@@ -426,6 +442,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             saved_builds,
             open_saved_build,
             compare,
+            party,
+            party_exports,
             build_url,
             comparison_tree,
             comparison_search,
