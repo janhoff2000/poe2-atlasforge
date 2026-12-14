@@ -3,6 +3,8 @@
 
 mod gem_icons;
 
+use gem_icons::IconError;
+
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -245,11 +247,14 @@ async fn node_choices(engine: State<'_, EngineHandle>, id: u32) -> Result<Vec<No
 fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
     let relative = path.trim_start_matches('/');
     if let Some(icon) = relative.strip_prefix("gem-icon/") {
-        let png = icon
-            .strip_suffix(".png")
-            .and_then(|icon| icon.rsplit_once('/'))
-            .and_then(|(atlas, layer)| gem_icons::png(pob_src, atlas, layer.parse().ok()?));
-        return art_response(png, "image/png");
+        let png = match icon.strip_suffix(".png").and_then(|icon| icon.rsplit_once('/')) {
+            Some((atlas, layer)) => match layer.parse() {
+                Ok(layer) => gem_icons::png(pob_src, atlas, layer),
+                Err(_) => Err(IconError::NotFound),
+            },
+            None => Err(IconError::NotFound),
+        };
+        return art_response(path, png, "image/png");
     }
     let public = relative.starts_with("TreeData/") || relative.starts_with("Assets/");
     let safe = public && relative.split('/').all(|part| {
@@ -261,18 +266,29 @@ fn pob_art(pob_src: &Path, path: &str) -> Response<Vec<u8>> {
         Some("png") => "image/png",
         _ => "",
     };
-    let body = if safe && !content_type.is_empty() { std::fs::read(&file).ok() } else { None };
-    art_response(body, content_type)
+    let body = if safe && !content_type.is_empty() {
+        std::fs::read(&file).map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound => IconError::NotFound,
+            _ => err.into(),
+        })
+    } else {
+        Err(IconError::NotFound)
+    };
+    art_response(path, body, content_type)
 }
 
-fn art_response(body: Option<Vec<u8>>, content_type: &str) -> Response<Vec<u8>> {
+fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str) -> Response<Vec<u8>> {
     let response = Response::builder().header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
     match body {
-        Some(bytes) => response
+        Ok(bytes) => response
             .header(header::CONTENT_TYPE, content_type)
             .header(header::CACHE_CONTROL, "max-age=31536000, immutable")
             .body(bytes),
-        None => response.status(404).body(Vec::new()),
+        Err(IconError::NotFound) => response.status(404).body(Vec::new()),
+        Err(IconError::Broken(reason)) => {
+            eprintln!("Could not serve PoB art {path}: {reason}");
+            response.status(500).body(reason.into_bytes())
+        }
     }
     .expect("static response parts are valid")
 }

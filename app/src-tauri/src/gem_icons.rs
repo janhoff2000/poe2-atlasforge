@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 const DXGI_R8G8B8A8_UNORM: u32 = 28;
 const DXGI_BC1_UNORM: u32 = 71;
@@ -14,6 +14,29 @@ const DXGI_BC7_UNORM_SRGB: u32 = 99;
 const DDS_HEADER_BYTES: usize = 148;
 
 type Png = Arc<Vec<u8>>;
+
+#[derive(Debug, PartialEq)]
+pub enum IconError {
+    /// PoB ships no such picture: an unknown atlas, or a layer past its end.
+    NotFound,
+    /// PoB's atlas is there but could not be read or decoded.
+    Broken(String),
+}
+
+impl<E: std::fmt::Display> From<E> for IconError {
+    fn from(err: E) -> Self {
+        IconError::Broken(err.to_string())
+    }
+}
+
+fn broken(what: &str) -> IconError {
+    IconError::Broken(what.to_owned())
+}
+
+/// A cache stays usable after a panic elsewhere: it only ever holds finished pictures.
+fn lock<T>(cache: &Mutex<T>) -> MutexGuard<'_, T> {
+    cache.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Atlas {
     width: usize,
@@ -26,37 +49,45 @@ struct Atlas {
 
 /// The picture at `layer` (counted from 1, as PoB's `SkillAssets.lua` counts) of `atlas`, a
 /// `gem-icons_*.dds.zst` or `gem-backgrounds_*.dds.zst` file in PoB's `Data/Skills`, as PNG.
-pub fn png(pob_src: &Path, atlas: &str, layer: usize) -> Option<Vec<u8>> {
+pub fn png(pob_src: &Path, atlas: &str, layer: usize) -> Result<Vec<u8>, IconError> {
     static PNGS: OnceLock<Mutex<HashMap<(String, usize), Png>>> = OnceLock::new();
     let key = (atlas.to_owned(), layer);
     let pngs = PNGS.get_or_init(Default::default);
-    if let Some(png) = pngs.lock().ok()?.get(&key) {
-        return Some(png.as_ref().clone());
+    if let Some(png) = lock(pngs).get(&key) {
+        return Ok(png.as_ref().clone());
     }
+    let index = layer.checked_sub(1).ok_or(IconError::NotFound)?;
     let (rgba, width, height) = if atlas.starts_with("gem-backgrounds_") && known(atlas) {
-        background_layer(pob_src, atlas, layer.checked_sub(1)?)?
+        background_layer(pob_src, atlas, index)?
     } else {
         let atlas = load(pob_src, atlas)?;
-        (atlas.layer_rgba(layer.checked_sub(1)?)?, atlas.width, atlas.height)
+        (atlas.layer_rgba(index)?, atlas.width, atlas.height)
     };
     let png = encode_png(&rgba, width, height)?;
-    pngs.lock().ok()?.insert(key, Arc::new(png.clone()));
-    Some(png)
+    lock(pngs).insert(key, Arc::new(png.clone()));
+    Ok(png)
 }
 
-fn load(pob_src: &Path, name: &str) -> Option<Arc<Atlas>> {
+fn load(pob_src: &Path, name: &str) -> Result<Arc<Atlas>, IconError> {
     static ATLASES: OnceLock<Mutex<HashMap<String, Arc<Atlas>>>> = OnceLock::new();
     let atlases = ATLASES.get_or_init(Default::default);
-    if let Some(atlas) = atlases.lock().ok()?.get(name) {
-        return Some(atlas.clone());
+    if let Some(atlas) = lock(atlases).get(name) {
+        return Ok(atlas.clone());
     }
     if !name.starts_with("gem-icons_") || !known(name) {
-        return None;
+        return Err(IconError::NotFound);
     }
-    let compressed = std::fs::read(pob_src.join("Data").join("Skills").join(name)).ok()?;
-    let atlas = Arc::new(parse_dds(&zstd::decode_all(compressed.as_slice()).ok()?)?);
-    atlases.lock().ok()?.insert(name.to_owned(), atlas.clone());
-    Some(atlas)
+    let compressed = read_atlas(pob_src, name)?;
+    let atlas = Arc::new(parse_dds(&zstd::decode_all(compressed.as_slice())?)?);
+    lock(atlases).insert(name.to_owned(), atlas.clone());
+    Ok(atlas)
+}
+
+fn read_atlas(pob_src: &Path, name: &str) -> Result<Vec<u8>, IconError> {
+    std::fs::read(pob_src.join("Data").join("Skills").join(name)).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => IconError::NotFound,
+        _ => err.into(),
+    })
 }
 
 fn known(name: &str) -> bool {
@@ -65,26 +96,31 @@ fn known(name: &str) -> bool {
 
 /// One layer of a background atlas. Unpacked, those atlases are about a hundred megabytes each, so
 /// this streams past the layers before it instead of keeping the atlas.
-fn background_layer(pob_src: &Path, name: &str, layer: usize) -> Option<(Vec<u8>, usize, usize)> {
-    let file = std::fs::File::open(pob_src.join("Data").join("Skills").join(name)).ok()?;
-    let mut stream = zstd::stream::read::Decoder::new(file).ok()?;
+fn background_layer(pob_src: &Path, name: &str, layer: usize) -> Result<(Vec<u8>, usize, usize), IconError> {
+    let file = std::fs::File::open(pob_src.join("Data").join("Skills").join(name)).map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => IconError::NotFound,
+        _ => err.into(),
+    })?;
+    let mut stream = zstd::stream::read::Decoder::new(file)?;
     let mut header = vec![0u8; DDS_HEADER_BYTES];
-    stream.read_exact(&mut header).ok()?;
+    stream.read_exact(&mut header)?;
     let atlas = parse_dds(&header)?;
     if layer >= atlas.layers {
-        return None;
+        return Err(IconError::NotFound);
     }
-    std::io::copy(&mut (&mut stream).take((layer * atlas.layer_stride()) as u64), &mut std::io::sink()).ok()?;
+    std::io::copy(&mut (&mut stream).take((layer * atlas.layer_stride()) as u64), &mut std::io::sink())?;
     let mut data = vec![0u8; atlas.mip_bytes(atlas.width, atlas.height)];
-    stream.read_exact(&mut data).ok()?;
-    Some((atlas.decode(&data)?, atlas.width, atlas.height))
+    stream.read_exact(&mut data)?;
+    Ok((atlas.decode(&data)?, atlas.width, atlas.height))
 }
 
 /// Reads a DDS file with a DX10 header, the only kind PoB's skill atlases use.
-fn parse_dds(bytes: &[u8]) -> Option<Atlas> {
-    let u32_at = |offset: usize| bytes.get(offset..offset + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    if bytes.get(0..4)? != b"DDS " || bytes.get(84..88)? != b"DX10" {
-        return None;
+fn parse_dds(bytes: &[u8]) -> Result<Atlas, IconError> {
+    let u32_at = |offset: usize| {
+        bytes.get(offset..offset + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(|| broken("DDS header is cut short"))
+    };
+    if bytes.get(0..4) != Some(b"DDS ") || bytes.get(84..88) != Some(b"DX10") {
+        return Err(broken("not a DDS file with a DX10 header"));
     }
     let atlas = Atlas {
         height: u32_at(12)? as usize,
@@ -92,9 +128,12 @@ fn parse_dds(bytes: &[u8]) -> Option<Atlas> {
         mips: (u32_at(28)? as usize).max(1),
         format: u32_at(128)?,
         layers: (u32_at(140)? as usize).max(1),
-        pixels: bytes.get(DDS_HEADER_BYTES..)?.to_vec(),
+        pixels: bytes.get(DDS_HEADER_BYTES..).unwrap_or_default().to_vec(),
     };
-    matches!(atlas.format, DXGI_BC1_UNORM | DXGI_BC7_UNORM | DXGI_BC7_UNORM_SRGB | DXGI_R8G8B8A8_UNORM).then_some(atlas)
+    if !matches!(atlas.format, DXGI_BC1_UNORM | DXGI_BC7_UNORM | DXGI_BC7_UNORM_SRGB | DXGI_R8G8B8A8_UNORM) {
+        return Err(IconError::Broken(format!("unsupported DXGI format {}", atlas.format)));
+    }
+    Ok(atlas)
 }
 
 impl Atlas {
@@ -114,12 +153,12 @@ impl Atlas {
     }
 
     /// A layer's top mip level as RGBA.
-    fn decode(&self, data: &[u8]) -> Option<Vec<u8>> {
-        Some(match self.format {
+    fn decode(&self, data: &[u8]) -> Result<Vec<u8>, IconError> {
+        Ok(match self.format {
             DXGI_BC1_UNORM => decode_bc1(data, self.width, self.height),
             DXGI_BC7_UNORM | DXGI_BC7_UNORM_SRGB => {
                 let mut pixels = vec![0u32; self.width * self.height];
-                texture2ddecoder::decode_bc7(data, self.width, self.height, &mut pixels).ok()?;
+                texture2ddecoder::decode_bc7(data, self.width, self.height, &mut pixels)?;
                 pixels
                     .iter()
                     .flat_map(|pixel| {
@@ -132,12 +171,13 @@ impl Atlas {
         })
     }
 
-    fn layer_rgba(&self, layer: usize) -> Option<Vec<u8>> {
+    fn layer_rgba(&self, layer: usize) -> Result<Vec<u8>, IconError> {
         if layer >= self.layers {
-            return None;
+            return Err(IconError::NotFound);
         }
         let start = layer * self.layer_stride();
-        self.decode(self.pixels.get(start..start + self.mip_bytes(self.width, self.height))?)
+        let data = self.pixels.get(start..start + self.mip_bytes(self.width, self.height)).ok_or_else(|| broken("atlas is shorter than its header says"))?;
+        self.decode(data)
     }
 }
 
@@ -183,15 +223,15 @@ fn rgb565(color: u16) -> [u8; 3] {
     [expand(color >> 11, 5), expand(color >> 5 & 0x3f, 6), expand(color & 0x1f, 5)]
 }
 
-fn encode_png(rgba: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
+fn encode_png(rgba: &[u8], width: usize, height: usize) -> Result<Vec<u8>, IconError> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(rgba).ok()?;
-    writer.finish().ok()?;
-    Some(out)
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(rgba)?;
+    writer.finish()?;
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -210,12 +250,13 @@ mod tests {
         assert_eq!(rgba.len(), 64 * 64 * 4);
         let colours: std::collections::HashSet<&[u8]> = rgba.chunks(4).collect();
         assert!(colours.len() > 50, "an icon, not a flat colour: {} colours", colours.len());
-        assert!(atlas.layer_rgba(atlas.layers).is_none());
+        assert_eq!(atlas.layer_rgba(atlas.layers).err(), Some(IconError::NotFound));
 
         let icon = png(&pob_src(), "gem-icons_64_64_BC1.dds.zst", 216).expect("png");
         assert_eq!(&icon[1..4], b"PNG");
-        assert!(png(&pob_src(), "../act_str.lua", 1).is_none(), "only icon atlases are served");
-        assert!(png(&pob_src(), "gem-icons_64_64_BC1.dds.zst", 0).is_none(), "layers count from 1");
+        assert_eq!(png(&pob_src(), "../act_str.lua", 1).err(), Some(IconError::NotFound), "only icon atlases are served");
+        assert_eq!(png(&pob_src(), "gem-icons_64_64_BC1.dds.zst", 0).err(), Some(IconError::NotFound), "layers count from 1");
+        assert_eq!(png(&pob_src(), "gem-icons_1_1_BC1.dds.zst", 1).err(), Some(IconError::NotFound), "a missing atlas is not found");
     }
 
     #[test]
