@@ -26,17 +26,16 @@ import {
   gemList,
   type GemOptions,
   gemOptions as fetchGemOptions,
-  type GemRanking,
   rankGems,
   setGemOptions,
   SORT_FIELDS,
   type SupportFilter,
   type GroupSkill,
   type SkillEdit,
-  type Skills,
   skills as fetchSkills,
   type SocketGroup,
 } from "@/engine";
+import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
 
 /**
@@ -55,33 +54,13 @@ export function SkillsView({
   about: string;
   onResult: (result: CalcResult) => void;
 }) {
-  const [skills, setSkills] = useState<Skills | null>(null);
+  const { value: skills, error: skillsError, set: setSkills } = useEngine(fetchSkills, [result]);
   const [selected, setSelected] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [listWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
-  const [options, setOptions] = useState<GemOptions | null>(null);
+  const { value: options, error: optionsError, set: setOptions } = useEngine(fetchGemOptions, [result]);
   const busyRef = useRef(false);
   const editRef = useRef<(edit: SkillEdit) => void>(() => {});
-
-  useEffect(() => {
-    let current = true;
-    fetchSkills()
-      .then((loaded) => current && setSkills(loaded))
-      .catch((err) => current && setNotice(String(err)));
-    return () => {
-      current = false;
-    };
-  }, [result]);
-
-  useEffect(() => {
-    let current = true;
-    fetchGemOptions()
-      .then((loaded) => current && setOptions(loaded))
-      .catch(() => current && setOptions(null));
-    return () => {
-      current = false;
-    };
-  }, [result]);
 
   function changeOptions(next: GemOptions) {
     setOptions(next);
@@ -171,15 +150,17 @@ export function SkillsView({
 
       <ScrollArea className="min-h-0 min-w-0 flex-1">
         <VStack gap="lg" padding="lg" className="max-w-3xl">
-          {notice && (
+          {(notice ?? skillsError ?? optionsError) && (
             <HStack gap="sm" paddingX="md" paddingY="sm" className="rounded-md border border-loss/40 bg-loss/10">
               <Text variant="subheadline" className="text-loss">
-                {notice}
+                {notice ?? skillsError ?? optionsError}
               </Text>
               <Spacer />
-              <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setNotice(null)}>
-                <X />
-              </Button>
+              {notice && (
+                <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                  <X />
+                </Button>
+              )}
             </HStack>
           )}
           {!skills ? (
@@ -456,7 +437,7 @@ function SkillGemRow(props: GemRowProps) {
   const { gem, group, index, onEdit } = props;
   return (
     <HStack as="li" gap="md" align="start" className={gem.enabled ? "" : "opacity-50"}>
-      <GemHover gem={{ group, gem: index }} art={gem}>
+      <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
         <HStack className="shrink-0">
           <GemIcon gem={gem} size="lg" />
         </HStack>
@@ -464,7 +445,7 @@ function SkillGemRow(props: GemRowProps) {
       <VStack fill gap="md" className="min-w-0">
         <HStack gap="sm" align="start">
           <VStack fill gap="none" align="start" className="min-w-0">
-            <GemHover gem={{ group, gem: index }} art={gem}>
+            <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
               <Text variant="title3" as="h3" style={gem.color ? { color: gem.color } : undefined}>
                 {gem.name}
               </Text>
@@ -493,13 +474,13 @@ function SupportCard(props: GemRowProps) {
       className={`rounded-md border bg-background/50 ${gem.enabled ? "" : "opacity-50"}`}
     >
       <HStack gap="sm">
-        <GemHover gem={{ group, gem: index }} art={gem}>
+        <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
           <HStack className="shrink-0">
             <GemIcon gem={gem} size="sm" />
           </HStack>
         </GemHover>
         <VStack fill gap="none" align="start" className="min-w-0">
-          <GemHover gem={{ group, gem: index }} art={gem}>
+          <GemHover gem={gem.has_tooltip ? { group, gem: index } : null} art={gem}>
             <Text weight="medium" style={gem.color ? { color: gem.color } : undefined}>
               {gem.name}
             </Text>
@@ -768,7 +749,9 @@ function GemPicker({
 } & PickerSettings) {
   const [open, setOpen] = useState(false);
   const [gems, setGems] = useState<GemInfo[] | null>(null);
-  const [ranking, setRanking] = useState<GemRanking | null>(null);
+  const { value: ranking, error: rankingError } = useEngine(open ? () => rankGems(group, supports) : null, [open, group, supports, options], {
+    clearOnReload: true,
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -778,17 +761,6 @@ function GemPicker({
       .catch((err) => setError(String(err)));
   }, [open, gems]);
 
-  useEffect(() => {
-    if (!open) return;
-    let current = true;
-    setRanking(null);
-    rankGems(group, supports)
-      .then((ranked) => current && setRanking(ranked))
-      .catch(() => current && setRanking(null));
-    return () => {
-      current = false;
-    };
-  }, [open, group, supports, options]);
 
   const ranks = new Map((ranking?.gems ?? []).map((gem) => [gem.id, gem]));
   const offered = (gems ?? [])
@@ -825,7 +797,9 @@ function GemPicker({
           {options?.sort_by_dps && (
             <HStack paddingX="sm" paddingY="xs" className="border-b">
               <Text variant="caption1" tone="tertiary">
-                {ranking ? `Sorted by the change in ${sortLabel ?? ranking.field}` : "Working out each gem's effect…"}
+                {ranking
+                  ? `Sorted by the change in ${sortLabel ?? ranking.field}`
+                  : (rankingError ?? "Working out each gem's effect…")}
               </Text>
             </HStack>
           )}

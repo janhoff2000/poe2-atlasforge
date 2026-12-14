@@ -955,6 +955,7 @@ function af_skills()
 			table.insert(gems, {
 				name = (gem.nameSpec or "") ~= "" and gem.nameSpec or (effect and effect.name) or "?",
 				gem_id = gem.gemId,
+				has_tooltip = gem.gemData ~= nil,
 				game_id = gem.gemData and gem.gemData.gameId,
 				level = gem.level or 1,
 				max_level = gem.gemData and gem.gemData.naturalMaxLevel or nil,

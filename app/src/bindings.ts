@@ -462,6 +462,11 @@ export type Gem_Deserialize = {
 	name: string,
 	/**  PoB's gem id; `None` for skills granted by items. */
 	gem_id?: string | null,
+	/**
+	 *  Whether PoB has gem data for it, which its tooltip needs. Some skills granted by items have none,
+	 *  and PoB shows them without a tooltip.
+	 */
+	has_tooltip: boolean,
 	level: number,
 	/**  The highest level the gem reaches without corruption. */
 	max_level?: number | null,
@@ -505,6 +510,11 @@ export type Gem_Serialize = {
 	name: string,
 	/**  PoB's gem id; `None` for skills granted by items. */
 	gem_id: string | null,
+	/**
+	 *  Whether PoB has gem data for it, which its tooltip needs. Some skills granted by items have none,
+	 *  and PoB shows them without a tooltip.
+	 */
+	has_tooltip: boolean,
 	level: number,
 	/**  The highest level the gem reaches without corruption. */
 	max_level: number | null,

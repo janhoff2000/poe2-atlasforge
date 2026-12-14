@@ -1,28 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { HStack, VStack } from "@/components/ui/layout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { type CalcResult, editSkills, type SkillEdit, type Skills, type SocketGroup, skills as fetchSkills } from "@/engine";
+import { type CalcResult, editSkills, type SkillEdit, type SocketGroup, skills as fetchSkills } from "@/engine";
+import { useEngine } from "@/use-engine";
 
 /**
  * PoB's main skill controls at the top of its sidebar: which skill the stat column is calculated
  * for, which of its skills when it grants several, and why PoB turned it off.
  */
 export function StatsSkillPicker({ result, onResult }: { result: CalcResult | null; onResult: (result: CalcResult) => void }) {
-  const [skills, setSkills] = useState<Skills | null>(null);
+  const { value: skills, error: loadError, set: setSkills } = useEngine(result ? fetchSkills : null, [result]);
+  const [editError, setEditError] = useState<string | null>(null);
   const busyRef = useRef(false);
-
-  useEffect(() => {
-    if (!result) return;
-    let current = true;
-    fetchSkills()
-      .then((loaded) => current && setSkills(loaded))
-      .catch(() => current && setSkills(null));
-    return () => {
-      current = false;
-    };
-  }, [result]);
 
   async function choose(edit: SkillEdit) {
     if (busyRef.current) return;
@@ -30,7 +21,10 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
     try {
       const change = await editSkills(edit);
       setSkills(change.skills);
+      setEditError(change.message);
       if (change.result) onResult(change.result);
+    } catch (err) {
+      setEditError(String(err));
     } finally {
       busyRef.current = false;
     }
@@ -40,6 +34,7 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
   const main = skills?.main_group ?? null;
   const group = main === null ? null : groups[main];
   const disabled = result?.stats.character.main_skill_disabled;
+  const error = editError ?? loadError;
 
   return (
     <VStack gap="sm">
@@ -85,6 +80,12 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
         <HStack gap="xs" align="start" className="text-loss">
           <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
           <Text variant="caption1">Skill disabled: {disabled}</Text>
+        </HStack>
+      )}
+      {error && (
+        <HStack gap="xs" align="start" className="text-loss">
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+          <Text variant="caption1">{error}</Text>
         </HStack>
       )}
     </VStack>

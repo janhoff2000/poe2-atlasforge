@@ -1,10 +1,11 @@
-import { useEffect, useState, type CSSProperties, type ReactElement } from "react";
+import { useState, type CSSProperties, type ReactElement } from "react";
 import { HStack, VStack, ZStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { gemIconUrl, gemTooltip, type GemRef, type GemTooltip, type TooltipLine } from "@/engine";
 import { Changes, FONTIN, FONTIN_SMALL_CAPS } from "@/tree/NodeTooltip";
 import { POB_ART_URL } from "@/tree/renderer";
+import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
 
 /** PoB draws gem tooltips 600 pixels wide at its own scale; this is that scale here. */
@@ -12,28 +13,18 @@ const SCALE = 0.8;
 const GEM_COLOR = "#74cabf";
 const asset = (name: string) => `url("${POB_ART_URL}Assets/${name}.png")`;
 
-/** Shows PoB's tooltip for a gem while the pointer rests on `children`. */
-export function GemHover({ gem, art, children }: { gem: GemRef; art: GemArt; children: ReactElement }) {
+/** Shows PoB's tooltip for a gem while the pointer rests on `children`; none for a gem PoB has no tooltip for. */
+export function GemHover({ gem, art, children }: { gem: GemRef | null; art: GemArt; children: ReactElement }) {
   const [hovered, setHovered] = useState(false);
-  const [tooltip, setTooltip] = useState<GemTooltip | null>(null);
   const key = JSON.stringify(gem);
+  const { value: tooltip, error } = useEngine(hovered && gem ? () => gemTooltip(JSON.parse(key) as GemRef) : null, [hovered, key]);
 
-  useEffect(() => {
-    if (!hovered) return;
-    let current = true;
-    gemTooltip(JSON.parse(key) as GemRef)
-      .then((loaded) => current && setTooltip(loaded))
-      .catch(() => current && setTooltip(null));
-    return () => {
-      current = false;
-    };
-  }, [hovered, key]);
-
+  if (!gem) return children;
   return (
-    <Tooltip open={hovered && tooltip !== null} onOpenChange={setHovered} delayDuration={250}>
+    <Tooltip open={hovered && (tooltip !== null || error !== null)} onOpenChange={setHovered} delayDuration={250}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent bare side="right" align="start" collisionPadding={8}>
-        {tooltip && <GemTooltipView tooltip={tooltip} art={art} />}
+      <TooltipContent bare={tooltip !== null} side="right" align="start" collisionPadding={8}>
+        {tooltip ? <GemTooltipView tooltip={tooltip} art={art} /> : <Text variant="caption1" className="text-loss">{error}</Text>}
       </TooltipContent>
     </Tooltip>
   );

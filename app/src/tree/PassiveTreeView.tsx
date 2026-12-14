@@ -154,7 +154,7 @@ export function PassiveTreeView({
     const timer = window.setTimeout(() => {
       searchNodes(query)
         .then((ids) => current && setMatches(ids))
-        .catch((err) => console.error("Could not search the tree:", err));
+        .catch((err) => current && setNotice({ text: `Could not search the tree: ${String(err)}` }));
     }, SEARCH_DELAY_MS);
     return () => {
       current = false;
@@ -238,7 +238,7 @@ export function PassiveTreeView({
         setPreview({ id, data });
         requestDraw();
       })
-      .catch((err) => console.error(`Could not preview node ${id}:`, err))
+      .catch((err) => setNotice({ text: `Could not preview this node: ${String(err)}` }))
       .finally(() => {
         previewBusyRef.current = false;
         if (previewPendingRef.current) {

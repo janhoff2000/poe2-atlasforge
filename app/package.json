@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "fetch-gem-art": "bun scripts/fetch-gem-art.ts",
     "tauri": "tauri"
   },

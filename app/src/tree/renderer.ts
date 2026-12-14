@@ -497,8 +497,10 @@ const bitmaps = new Map<string, Promise<ImageBitmap>>();
 function loadBitmap(url: string, halfResolution: boolean): Promise<ImageBitmap> {
   let bitmap = bitmaps.get(url);
   if (!bitmap) {
-    bitmap = decodeBitmap(url, halfResolution);
-    bitmap.catch(() => bitmaps.delete(url));
+    bitmap = decodeBitmap(url, halfResolution).catch((err: unknown) => {
+      bitmaps.delete(url);
+      throw err;
+    });
     bitmaps.set(url, bitmap);
   }
   return bitmap;

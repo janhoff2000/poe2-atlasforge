@@ -56,6 +56,9 @@ pub struct Gem {
     pub name: String,
     /// PoB's gem id; `None` for skills granted by items.
     pub gem_id: Option<String>,
+    /// Whether PoB has gem data for it, which its tooltip needs. Some skills granted by items have none,
+    /// and PoB shows them without a tooltip.
+    pub has_tooltip: bool,
     pub level: u32,
     /// The highest level the gem reaches without corruption.
     pub max_level: Option<u32>,
