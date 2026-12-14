@@ -2,6 +2,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::TooltipLine;
+
 /// The passive tree as PoB's PassiveTreeView draws it (`af_tree` in lua/api.lua). It depends
 /// only on the tree version, so apps can fetch it once per version. Positions and sizes are
 /// tree units, y down; sizes are half extents, as PoB draws them.
@@ -36,13 +38,6 @@ pub struct TreeNode {
     pub name: String,
     /// The node's stat lines, without PoB's colour codes.
     pub stats: Vec<String>,
-    /// Explanations PoB adds under the stats.
-    pub reminder: Vec<String>,
-    /// The game's flavour text, which PoB shows at the bottom of the tooltip.
-    pub flavour: Option<String>,
-    /// Which header artwork PoB's tooltip uses: `PASSIVE`, `NOTABLE`, `KEYSTONE`, `JEWEL`,
-    /// `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
-    pub header: String,
     /// The ascendancy the node belongs to, e.g. `Knight`.
     pub ascendancy: Option<String>,
     /// How far from its centre PoB counts the mouse as over the node.
@@ -280,7 +275,7 @@ pub struct NodeToggle {
     pub message: Option<String>,
 }
 
-/// What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it.
+/// What hovering a node shows in PoB (`af_node_preview` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -289,16 +284,25 @@ pub struct NodePreview {
     pub action: String,
     /// Passive points needed to reach the node; 0 when it is allocated.
     pub points: u32,
-    /// The node can be allocated without a path to it (Intuitive Leap and the like).
-    pub reachable_without_path: bool,
-    /// Nodes that come with this one: its path, or for an allocated node the nodes depending on it.
-    pub path_length: u32,
     /// The nodes PoB highlights while the node is hovered.
     pub highlight: Vec<u32>,
-    /// How the build's stats change with this node alone.
-    pub node_changes: Vec<StatChange>,
-    /// How they change with the whole path (empty when the path is just the node).
-    pub path_changes: Vec<StatChange>,
+    pub tooltip: NodeTooltip,
+}
+
+/// PoB's tooltip for a node, line by line as PassiveTreeView writes it, without PoB's tips on
+/// its own keys and clicks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct NodeTooltip {
+    /// Which header artwork PoB draws behind the title: `PASSIVE`, `NOTABLE`, `KEYSTONE`,
+    /// `JEWEL`, `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
+    pub header: String,
+    /// The line PoB draws on the header: the node's name.
+    pub title: TooltipLine,
+    pub lines: Vec<TooltipLine>,
+    /// The tooltips of the skills the node grants, which PoB draws beside it; empty for most nodes.
+    pub skills: Vec<TooltipLine>,
 }
 
 /// One display stat's change, formatted by PoB.

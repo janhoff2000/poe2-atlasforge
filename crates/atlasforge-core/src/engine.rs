@@ -145,8 +145,8 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
-    /// What hovering a passive node shows: the stat changes from allocating or removing it and
-    /// its path, and the nodes on that path.
+    /// What hovering a passive node shows in PoB: its tooltip, with the stat changes from
+    /// allocating or removing it and its path, and the nodes PoB highlights.
     pub fn node_preview(&mut self, id: u32) -> Result<NodePreview> {
         let value: Value = self.call("af_node_preview", id)?;
         Ok(self.lua.from_value(value)?)

@@ -107,6 +107,7 @@ fn choosing_a_skills_stat_set_changes_the_stats_as_in_pob() {
     edit(&mut engine, SkillEdit::NewGroup);
     let group = engine.skills().expect("skills").groups.len() as u32 - 1;
     edit(&mut engine, SkillEdit::AddGem { group, gem_id: find("Herald of Ash") });
+    assert!(engine.skills().expect("skills").groups[group as usize].takes_supports, "a group of your own takes supports");
     let herald = &engine.skills().expect("skills").groups[group as usize].skills[0];
     assert_eq!(herald.stat_sets, ["Buff", "Explosion"], "the parts the game shows when you hold Alt");
     assert_eq!((herald.gem, herald.stat_set), (Some(0), 0));
@@ -229,7 +230,7 @@ fn gem_tooltips_are_pobs() {
             .iter()
             .filter_map(|line| match line {
                 TooltipLine::Text { runs, .. } => Some(runs.iter().map(|run| run.text.as_str()).collect()),
-                TooltipLine::Separator { .. } => None,
+                TooltipLine::Blank { .. } | TooltipLine::Separator { .. } => None,
             })
             .collect()
     };
@@ -252,7 +253,7 @@ fn gem_tooltips_are_pobs() {
         .iter()
         .flat_map(|line| match line {
             TooltipLine::Text { runs, .. } => runs.iter().map(|run| run.color.as_str()).collect(),
-            TooltipLine::Separator { .. } => vec![],
+            TooltipLine::Blank { .. } | TooltipLine::Separator { .. } => vec![],
         })
         .collect();
     assert!(colours.contains("#74cabf") && colours.contains("#8888ff"), "PoB's GEM and MAGIC colours: {colours:?}");

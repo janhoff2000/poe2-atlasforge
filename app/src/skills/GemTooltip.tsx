@@ -1,17 +1,14 @@
-import { useState, type CSSProperties, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { HStack, VStack, ZStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { gemIconUrl, gemTooltip, type GemRef, type GemTooltip, type TooltipLine } from "@/engine";
-import { Changes, FONTIN, FONTIN_SMALL_CAPS } from "@/tree/NodeTooltip";
+import { gemIconUrl, gemTooltip, type GemRef, type GemTooltip } from "@/engine";
+import { GEM_BORDER, PobTooltipLine, pobAsset } from "@/pob-tooltip";
+import { Changes } from "@/tree/NodeTooltip";
 import { POB_ART_URL } from "@/tree/renderer";
 import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
 
-/** PoB draws gem tooltips 600 pixels wide at its own scale; this is that scale here. */
-const SCALE = 0.8;
-const GEM_COLOR = "#74cabf";
-const asset = (name: string) => `url("${POB_ART_URL}Assets/${name}.png")`;
 
 /** Shows PoB's tooltip for a gem while the pointer rests on `children`; none for a gem PoB has no tooltip for. */
 export function GemHover({ gem, art, children }: { gem: GemRef | null; art: GemArt; children: ReactElement }) {
@@ -42,7 +39,7 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
     <ZStack
       align="top-start"
       className="w-[496px] overflow-hidden border shadow-lg"
-      style={{ borderColor: GEM_COLOR, background: "rgba(0, 0, 0, 0.9)" }}
+      style={{ borderColor: GEM_BORDER, background: "rgba(0, 0, 0, 0.9)" }}
     >
       {background && (
         <ZStack.Layer
@@ -62,7 +59,7 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
             align="top-start"
             aria-hidden
             className="h-[47px] w-[300px]"
-            style={{ backgroundImage: asset(tooltip.lineage ? "gemhovertitleunique" : "gemhovertitle"), backgroundSize: "100% 100%" }}
+            style={{ backgroundImage: pobAsset(tooltip.lineage ? "gemhovertitleunique" : "gemhovertitle"), backgroundSize: "100% 100%" }}
           />
           <HStack gap="sm" paddingX="md" className="h-[47px]">
             {iconUrl && (
@@ -73,18 +70,18 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
             )}
             <VStack gap="none">
               {title.map((line, i) => (
-                <Line key={i} line={line} indent={false} />
+                <PobTooltipLine key={i} line={line} separator="itemsseparatorgem" indent={false} />
               ))}
             </VStack>
           </HStack>
         </ZStack>
         <VStack gap="none" paddingX="sm" paddingY="sm">
           {body.map((line, i) => (
-            <Line key={i} line={line} />
+            <PobTooltipLine key={i} line={line} separator="itemsseparatorgem" />
           ))}
           {tooltip.changes && tooltip.changes.length > 0 && (
             <>
-              <Line line={{ kind: "separator", size: 10 }} />
+              <PobTooltipLine line={{ kind: "separator", size: 10 }} separator="itemsseparatorgem" />
               <Changes heading="Selecting this gem will give you:" changes={tooltip.changes} />
             </>
           )}
@@ -94,36 +91,3 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
   );
 }
 
-function Line({ line, indent = true }: { line: TooltipLine; indent?: boolean }) {
-  if (line.kind === "separator") {
-    return (
-      <VStack
-        aria-hidden
-        style={{ height: line.size * SCALE, backgroundImage: asset("itemsseparatorgem"), backgroundSize: "100% 100%" }}
-      />
-    );
-  }
-  const text = (
-    <Text as="p" align={line.center ? "center" : "start"} className="whitespace-pre-wrap" style={lineStyle(line)}>
-      {line.runs.map((run, i) => (
-        <Text key={i} as="span" style={{ font: "inherit", color: run.color }}>
-          {run.text}
-        </Text>
-      ))}
-    </Text>
-  );
-  return indent && line.indented ? <VStack paddingX="sm">{text}</VStack> : text;
-}
-
-function lineStyle(line: Extract<TooltipLine, { kind: "text" }>): CSSProperties {
-  const small = line.font.includes("SC");
-  return {
-    fontSize: line.size * SCALE,
-    lineHeight: `${(line.size + 2) * SCALE}px`,
-    fontFamily: line.font === "VAR" ? undefined : small ? FONTIN_SMALL_CAPS : FONTIN,
-    fontVariantCaps: small ? "small-caps" : undefined,
-    fontStyle: line.font.includes("ITALIC") ? "italic" : undefined,
-    backgroundImage: line.striped ? asset("gemhovermodbg") : undefined,
-    backgroundSize: "100% 100%",
-  };
-}

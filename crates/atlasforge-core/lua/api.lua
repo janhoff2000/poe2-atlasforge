@@ -157,29 +157,13 @@ local function nodeIds(list)
 	return ids
 end
 
--- The header artwork PassiveTreeView:AddNodeName picks for a node's tooltip, as PoB's
--- Tooltip names it (NOTABLE, ASCENDANCY, ORACLE_KEYSTONE, ...).
-local function tooltipHeader(node)
-	local header = ({ Normal = "PASSIVE", Notable = "NOTABLE", Socket = "JEWEL", Keystone = "KEYSTONE" })[node.type] or "UNKNOWN"
-	if (node.type == "Notable" or node.type == "Normal") and node.ascendancyName then
-		header = "ASCENDANCY"
-	end
-	if node.unlockConstraint and node.unlockConstraint.ascendancy then
-		header = "ORACLE_" .. header
-	end
-	return header
-end
-
 -- A node as PassiveTreeView draws it: an icon (greyed until allocated), a frame per state and
 -- a glow behind it. Sizes are half extents in tree units, as PoB's DrawAsset uses them.
 local function treeNode(tree, id, node)
 	local target = node.targetSize or { }
-	local stats, reminder = { }, { }
+	local stats = { }
 	for _, line in ipairs(node.sd or { }) do
 		table.insert(stats, stripColors(line))
-	end
-	for _, line in ipairs(node.reminderText or { }) do
-		table.insert(reminder, stripColors(line))
 	end
 	local entry = {
 		id = id,
@@ -188,9 +172,6 @@ local function treeNode(tree, id, node)
 		kind = node.type,
 		name = node.dn or "",
 		stats = stats,
-		reminder = reminder,
-		flavour = node.flavourText and stripColors(node.flavourText),
-		header = tooltipHeader(node),
 		ascendancy = node.ascendancyName,
 		radius = node.size or (target.overlay and target.overlay.width) or target.width or 0,
 		unlock = nodeIds(node.unlockConstraint and node.unlockConstraint.nodes),
@@ -445,9 +426,125 @@ local function allStatChanges(baseOutput, compareOutput, nodeCount)
 	return changes
 end
 
--- What PoB's tooltip shows when hovering a node, from PassiveTreeView: the stat changes from
--- the node alone and with the nodes it brings along (its path, or for an allocated node the
--- nodes that depend on it), and the nodes PoB highlights while hovering.
+-- PoB's escape colours: ^0-^9 are SimpleGraphic's fixed palette, ^xRRGGBB any colour.
+local digitColors = {
+	["0"] = "#000000", ["1"] = "#ff0000", ["2"] = "#00ff00", ["3"] = "#0000ff", ["4"] = "#ffff00",
+	["5"] = "#ff00ff", ["6"] = "#00ffff", ["7"] = "#ffffff", ["8"] = "#b3b3b3", ["9"] = "#666666",
+}
+
+-- One line of tooltip text as runs of colour. `color` is the colour the line starts in, as
+-- Tooltip:AddLine carries it over from the wrapped line before; returns the colour it ends in.
+local function colorRuns(text, color)
+	local runs = { }
+	local pos = 1
+	while pos <= #text do
+		local hex = text:match("^%^x(%x%x%x%x%x%x)", pos)
+		local digit = not hex and text:match("^%^(%d)", pos)
+		if hex then
+			color = "#" .. hex:lower()
+			pos = pos + 8
+		elseif digit then
+			color = digitColors[digit]
+			pos = pos + 2
+		else
+			local stop = text:find("%^[x%d]", pos + 1) or (#text + 1)
+			local piece = text:sub(pos, stop - 1)
+			if #runs > 0 and runs[#runs].color == color then
+				runs[#runs].text = runs[#runs].text .. piece
+			else
+				table.insert(runs, { text = piece, color = color })
+			end
+			pos = stop
+		end
+	end
+	return runs, color
+end
+
+-- Stands in for PoB's Tooltip, keeping what PoB adds instead of drawing it. PoB's tips name its
+-- own keys and clicks, which Atlasforge doesn't share, so they are left out.
+local function tooltipRecorder()
+	local recorder = { lines = { } }
+	function recorder:AddLine(size, text, font, background)
+		if not text or text:sub(1, #colorCodes.TIP) == colorCodes.TIP or stripColors(text):match("^Tip:") then
+			return
+		end
+		local color = "#ffffff"
+		for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+			local runs
+			runs, color = colorRuns(line, color)
+			local indent = #(line:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):match("^ *"))
+			if runs[1] then
+				runs[1].text = runs[1].text:gsub("^ +", "")
+				if runs[1].text == "" then
+					table.remove(runs, 1)
+				end
+			end
+			if runs[1] then
+				table.insert(self.lines, {
+					kind = "text",
+					size = size,
+					font = font or "VAR",
+					center = self.center == true,
+					striped = background ~= nil,
+					indented = indent > 0,
+					runs = runs,
+				})
+			else
+				table.insert(self.lines, { kind = "blank", size = size })
+			end
+		end
+	end
+	function recorder:AddSeparator(size)
+		local last = self.lines[#self.lines]
+		if last and last.kind ~= "separator" then
+			table.insert(self.lines, { kind = "separator", size = size or 10 })
+		end
+	end
+	function recorder:Clear()
+		self.lines = { }
+	end
+	function recorder:SetRecipe() end
+	recorder.AddBuildPlannerNote = new("Tooltip").AddBuildPlannerNote
+	return recorder
+end
+
+-- A recorder's lines without the separator PoB leaves at the end once the tips are gone.
+local function recordedLines(recorder)
+	local lines = recorder.lines
+	while lines[#lines] and lines[#lines].kind == "separator" do
+		table.remove(lines)
+	end
+	return lines
+end
+
+-- PassiveTreeView:AddNodeTooltip for a node as hovering it on PoB's tree shows it, and the
+-- tooltips of the skills it grants, which PoB draws beside it.
+local function nodeTooltip(node)
+	local viewer = build.treeTab.viewer
+	local incSmallPassiveSkillEffect = 0
+	for _, allocated in pairs(build.spec.allocNodes) do
+		incSmallPassiveSkillEffect = incSmallPassiveSkillEffect + allocated.modList:Sum("INC", nil, "SmallPassiveSkillEffect")
+	end
+	local tooltip, skills = tooltipRecorder(), tooltipRecorder()
+	local skillTooltip = viewer.skillTooltip
+	viewer.skillTooltip = skills
+	local ok, err = pcall(viewer.AddNodeTooltip, viewer, tooltip, node, build, incSmallPassiveSkillEffect)
+	viewer.skillTooltip = skillTooltip
+	if not ok then
+		error(err, 0)
+	end
+	local title = table.remove(tooltip.lines, 1)
+	return {
+		header = tooltip.tooltipHeader or "UNKNOWN",
+		title = title,
+		lines = recordedLines(tooltip),
+		skills = recordedLines(skills),
+	}
+end
+
+
+
+-- What hovering a node shows in PoB: its tooltip, and the nodes PoB highlights while hovering.
 function af_node_preview(id)
 	requireCalculated()
 	local spec = build.spec
@@ -455,30 +552,8 @@ function af_node_preview(id)
 	if not node then
 		error("no passive node " .. tostring(id))
 	end
-	local calcFunc, calcBase = build.calcsTab:GetMiscCalculator(build)
-	local path = (node.alloc and node.depends) or node.path or { }
-	local pathNodes = { }
-	for _, pathNode in pairs(path) do
-		pathNodes[pathNode] = true
-	end
 	local granted = build.calcsTab.mainEnv.grantedPassives[node.id]
 	local leaps = node.intuitiveLeapLikesAffecting or { }
-
-	local nodeOutput, pathOutput
-	if node.alloc then
-		nodeOutput = calcFunc({ removeNodes = { [node] = true } })
-		if #path > 1 then
-			pathOutput = calcFunc({ removeNodes = pathNodes })
-		end
-	elseif granted then
-		nodeOutput = calcFunc({ removeNodes = { [node.id] = true } })
-	else
-		nodeOutput = calcFunc({ addNodes = { [node] = true } })
-		if #path > 1 then
-			pathOutput = calcFunc({ addNodes = pathNodes })
-		end
-	end
-	local showPath = #path > 1 and not granted and (#leaps == 0 or node.alloc)
 
 	local highlight = { }
 	if node.alloc then
@@ -498,11 +573,8 @@ function af_node_preview(id)
 	return {
 		action = (node.alloc and "remove") or (granted and "granted") or "add",
 		points = (not node.alloc and node.path and node.pathDist) or 0,
-		reachable_without_path = #leaps > 0,
-		path_length = #path,
 		highlight = highlight,
-		node_changes = allStatChanges(calcBase, nodeOutput),
-		path_changes = showPath and allStatChanges(calcBase, pathOutput, #path) or { },
+		tooltip = nodeTooltip(node),
 	}
 end
 
@@ -917,6 +989,32 @@ end
 
 -- SkillsTab's Set 1/2/3 checkboxes: which weapon sets the group is used in, which of them its
 -- skill can be used with at all, and why the choice may be out of the user's hands.
+-- What grants a group, as SkillsTab:AddSocketGroupTooltip names its source. Default attacks
+-- come from the item in their slot.
+local function grantedBy(group)
+	if group.source == nil then
+		return nil
+	end
+	local item = group.sourceItem
+	if not item and group.source == "Default Attack" then
+		local slot = group.slot and build.itemsTab.slots[group.slot]
+		item = slot and build.itemsTab.items[slot.selItemId]
+		if not item then
+			return { kind = "unarmed" }
+		end
+	end
+	if item then
+		return { kind = "item", name = item.title or item.name, color = hexColor(colorCodes[item.rarity or "NORMAL"]) }
+	end
+	if group.sourceNode then
+		return { kind = "passive", id = group.sourceNode.id, name = group.sourceNode.dn or group.sourceNode.name }
+	end
+	if group.source == "Thorns" then
+		return { kind = "thorns" }
+	end
+	error("unknown source of socket group " .. tostring(group.displayLabel) .. ": " .. tostring(group.source))
+end
+
 local function weaponSets(group)
 	local skillsTab = build.skillsTab
 	local sets = { }
@@ -979,9 +1077,10 @@ function af_skills()
 			display_label = group.displayLabel or "",
 			enabled = group.enabled ~= false,
 			full_dps = group.includeInFullDPS == true,
-			source = type(group.source) == "string" and group.source or nil,
+			granted_by = grantedBy(group),
 			slot = group.slot,
 			deletable = group.source == nil,
+			takes_supports = not group.noSupports,
 			main_skill = math.max((group.mainActiveSkill or 1) - 1, 0),
 			weapon_sets = sets,
 			weapon_sets_fixed = setsFixed,
@@ -1120,79 +1219,6 @@ function af_rank_gems(groupPosition, supports)
 	return { field = field, base = value(base), gems = ranked }
 end
 
--- One change on the Skills tab, made as SkillsTab and SkillListControl make it: the change,
--- ProcessSocketGroup, an undo state, then a calculation. `edit.kind` names it; positions count
--- from 0.
--- PoB's escape colours: ^0-^9 are SimpleGraphic's fixed palette, ^xRRGGBB any colour.
-local digitColors = {
-	["0"] = "#000000", ["1"] = "#ff0000", ["2"] = "#00ff00", ["3"] = "#0000ff", ["4"] = "#ffff00",
-	["5"] = "#ff00ff", ["6"] = "#00ffff", ["7"] = "#ffffff", ["8"] = "#b3b3b3", ["9"] = "#666666",
-}
-
--- One line of tooltip text as runs of colour. `color` is the colour the line starts in, as
--- Tooltip:AddLine carries it over from the wrapped line before; returns the colour it ends in.
-local function colorRuns(text, color)
-	local runs = { }
-	local pos = 1
-	while pos <= #text do
-		local hex = text:match("^%^x(%x%x%x%x%x%x)", pos)
-		local digit = not hex and text:match("^%^(%d)", pos)
-		if hex then
-			color = "#" .. hex:lower()
-			pos = pos + 8
-		elseif digit then
-			color = digitColors[digit]
-			pos = pos + 2
-		else
-			local stop = text:find("%^[x%d]", pos + 1) or (#text + 1)
-			local piece = text:sub(pos, stop - 1)
-			if #runs > 0 and runs[#runs].color == color then
-				runs[#runs].text = runs[#runs].text .. piece
-			else
-				table.insert(runs, { text = piece, color = color })
-			end
-			pos = stop
-		end
-	end
-	return runs, color
-end
-
--- Stands in for PoB's Tooltip, keeping what GemTooltip adds instead of drawing it.
-local function tooltipRecorder()
-	local recorder = { lines = { } }
-	function recorder:AddLine(size, text, font, background)
-		if not text then
-			return
-		end
-		local color = "#ffffff"
-		for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-			local runs
-			runs, color = colorRuns(line, color)
-			local indent = #(line:gsub("%^x%x%x%x%x%x%x", ""):gsub("%^%d", ""):match("^ *"))
-			if runs[1] then
-				runs[1].text = runs[1].text:gsub("^ +", "")
-				if runs[1].text == "" then
-					table.remove(runs, 1)
-				end
-			end
-			table.insert(self.lines, {
-				kind = "text",
-				size = size,
-				font = font or "VAR",
-				center = self.center == true,
-				striped = background ~= nil,
-				indented = indent > 0,
-				runs = runs,
-			})
-		end
-	end
-	function recorder:AddSeparator(size)
-		table.insert(self.lines, { kind = "separator", size = size })
-	end
-	function recorder:AddBuildPlannerNote() end
-	return recorder
-end
-
 -- Where getSkillAssetByName finds a skill's background art: "<atlas>/<layer>", and the part of
 -- the layer the art fills.
 local function gemBackground(id)
@@ -1274,6 +1300,9 @@ function af_gem_tooltip(target)
 	}
 end
 
+-- One change on the Skills tab, made as SkillsTab and SkillListControl make it: the change,
+-- ProcessSocketGroup, an undo state, then a calculation. `edit.kind` names it; positions count
+-- from 0.
 function af_edit_skills(edit)
 	requireCalculated()
 	local skillsTab = build.skillsTab

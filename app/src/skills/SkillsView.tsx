@@ -25,6 +25,7 @@ import {
   type GemInfo,
   gemList,
   type GemOptions,
+  type GrantedBy,
   gemOptions as fetchGemOptions,
   rankGems,
   setGemOptions,
@@ -35,6 +36,7 @@ import {
   skills as fetchSkills,
   type SocketGroup,
 } from "@/engine";
+import { NodeHover } from "@/tree/NodeTooltip";
 import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
 
@@ -70,6 +72,22 @@ export function SkillsView({
   }
 
   const groups = skills?.groups ?? [];
+  const indexed = groups.map((group, index) => ({ group, index }));
+  const ownGroups = indexed.filter(({ group }) => !group.granted_by);
+  const grantedGroups = indexed.filter(({ group }) => group.granted_by);
+  const grantedHeading = useId();
+  const groupRow = ({ group: g, index: i }: { group: SocketGroup; index: number }) => (
+    <li key={i}>
+      <ListRow
+        leading={<GroupIcon group={g} />}
+        title={<SkillNames group={g} />}
+        subtitle={<GroupSummary group={g} />}
+        aria-current={i === shown ? "true" : undefined}
+        className={`${i === shown ? "bg-accent" : ""} ${g.enabled ? "" : "opacity-50"}`}
+        onClick={() => setSelected(i)}
+      />
+    </li>
+  );
   const shown = selected !== null && selected < groups.length ? selected : groups.length ? 0 : null;
   const group = shown === null ? null : groups[shown];
 
@@ -122,19 +140,22 @@ export function SkillsView({
           </IconButton>
         </HStack>
         <ScrollArea className="min-h-0 flex-1">
-          <VStack as="ul" gap="none" padding="sm">
-            {groups.map((g, i) => (
-              <li key={i}>
-                <ListRow
-                  leading={<GroupIcon group={g} />}
-                  title={<SkillNames group={g} />}
-                  subtitle={<GroupSummary group={g} />}
-                  aria-current={i === shown ? "true" : undefined}
-                  className={`${i === shown ? "bg-accent" : ""} ${g.enabled ? "" : "opacity-50"}`}
-                  onClick={() => setSelected(i)}
-                />
-              </li>
-            ))}
+          <VStack gap="md" padding="sm">
+            <VStack as="ul" gap="none">
+              {ownGroups.map(groupRow)}
+            </VStack>
+            {grantedGroups.length > 0 && (
+              <VStack as="section" aria-labelledby={grantedHeading} gap="xs">
+                <HStack paddingX="sm">
+                  <Text id={grantedHeading} variant="caption1" weight="medium" tone="tertiary" as="h2">
+                    Granted skills
+                  </Text>
+                </HStack>
+                <VStack as="ul" gap="none">
+                  {grantedGroups.map(groupRow)}
+                </VStack>
+              </VStack>
+            )}
           </VStack>
         </ScrollArea>
         {options && <GemOptionsPanel options={options} onChange={changeOptions} />}
@@ -234,6 +255,11 @@ function GroupSummary({ group }: { group: SocketGroup }) {
   const rest = [!group.enabled && "Off", label, supports === 1 ? "1 support" : `${supports} supports`].filter(Boolean);
   return (
     <>
+      {group.granted_by && (
+        <>
+          <GrantedSource source={group.granted_by} variant="caption1" /> ·{" "}
+        </>
+      )}
       {marks.map((mark) => (
         <Text key={mark.text} as="span" variant="caption1" weight="medium" className={mark.className}>
           {mark.text} ·{" "}
@@ -257,7 +283,6 @@ function GroupEditor({
 }) {
   const [label, setLabel] = useState(group.label);
   useEffect(() => setLabel(group.label), [group.label]);
-  const fixedSource = group.source && (group.source === "Default Attack" ? `your ${group.slot ?? "weapon"}` : group.source);
   const indexed = group.gems.map((gem, i) => ({ gem, i }));
   const skillGems = indexed.filter(({ gem }) => !gem.support);
   const supports = indexed.filter(({ gem }) => gem.support);
@@ -348,9 +373,9 @@ function GroupEditor({
               ))}
             </VStack>
           )}
-          {fixedSource && (
+          {group.granted_by && (
             <Text variant="footnote" tone="tertiary">
-              Granted by {fixedSource}. You can add supports, but the skill itself comes with the item.
+              <GrantedNote source={group.granted_by} />
             </Text>
           )}
           {takesMoreSkills && (
@@ -367,7 +392,7 @@ function GroupEditor({
 
         <VStack gap="sm" padding="md" className="border-t">
           <Text variant="caption1" tone="tertiary">
-            {supports.length ? "Support gems" : "No support gems yet"}
+            {!group.takes_supports ? "Supports don't apply to this skill" : supports.length ? "Support gems" : "No support gems yet"}
           </Text>
           {supports.length > 0 && (
             <VStack as="ul" gap="xs">
@@ -376,9 +401,11 @@ function GroupEditor({
               ))}
             </VStack>
           )}
-          <HStack>
-            <GemPicker label="Add support gem" variant="ghost" supports group={index} {...picker} onPick={addGem} />
-          </HStack>
+          {group.takes_supports && (
+            <HStack>
+              <GemPicker label="Add support gem" variant="ghost" supports group={index} {...picker} onPick={addGem} />
+            </HStack>
+          )}
         </VStack>
       </VStack>
     </VStack>
@@ -700,6 +727,56 @@ function RemoveGem({ gem, onRemove }: { gem: Gem; onRemove: () => void }) {
 }
 
 /** The group's first skill, as the list shows it in PoB's gem picker. */
+/** Where a granted skill comes from, in the item's rarity colour for items. */
+function GrantedSource({ source, variant }: { source: GrantedBy; variant: "caption1" | "footnote" }) {
+  switch (source.kind) {
+    case "item":
+      return (
+        <Text as="span" variant={variant} style={source.color ? { color: source.color } : undefined}>
+          {source.name}
+        </Text>
+      );
+    case "passive":
+      return <>{source.name}</>;
+    case "thorns":
+      return <>Thorns damage</>;
+    case "unarmed":
+      return <>Unarmed</>;
+  }
+}
+
+function GrantedNote({ source }: { source: GrantedBy }) {
+  switch (source.kind) {
+    case "item":
+      return (
+        <>
+          Granted by <GrantedSource source={source} variant="footnote" />.
+        </>
+      );
+    case "passive":
+      return (
+        <>
+          Granted by the <PassiveName id={source.id} name={source.name} /> passive.
+        </>
+      );
+    case "thorns":
+      return <>Added while your build deals thorns damage.</>;
+    case "unarmed":
+      return <>Your default attack while nothing is equipped in this weapon slot.</>;
+  }
+}
+
+/** A passive's name that shows the node's tooltip from the tree on hover. */
+function PassiveName({ id, name }: { id: number; name: string }) {
+  return (
+    <NodeHover id={id}>
+      <Text as="span" variant="footnote" tabIndex={0} className="cursor-help text-foreground underline decoration-dotted underline-offset-2">
+        {name}
+      </Text>
+    </NodeHover>
+  );
+}
+
 function GroupIcon({ group }: { group: SocketGroup }) {
   const skill = group.gems.find((gem) => !gem.support) ?? group.gems[0];
   return <GemIcon gem={skill ?? null} size="sm" />;

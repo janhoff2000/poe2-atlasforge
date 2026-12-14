@@ -21,12 +21,12 @@ pub use error::{Error, Result};
 pub use handle::EngineHandle;
 pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
 pub use skills::{
-    ColorRun, Corruption, DefaultGemLevel, Gem, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,
+    ColorRun, Corruption, DefaultGemLevel, Gem, GrantedBy, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,
     SkillEdit, SkillEditResult, TooltipLine,
     Skills, SocketGroup, SupportFilter, WeaponSet,
 };
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};
 pub use tree::{
-    AllocatedNode, AscendancyArt, Attribute, ChosenNode, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, PassivePoints, PointCount, Sprite, StatChange,
+    AllocatedNode, AscendancyArt, Attribute, ChosenNode, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, NodeTooltip, PassivePoints, PointCount, Sprite, StatChange,
     LineState, TreeAllocation, TreeConnector, TreeLayout, TreeNode,
 };

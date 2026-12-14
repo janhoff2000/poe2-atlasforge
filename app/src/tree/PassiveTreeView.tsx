@@ -98,6 +98,11 @@ export function PassiveTreeView({
   const editRef = useRef<(action: TreeEdit) => void>(() => {});
   const [hover, setHover] = useState<Hover | null>(null);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
+  const shownPreview = hover && !picker && preview?.id === hover.node.id ? preview : null;
+  const tooltipShownRef = useRef(false);
+  tooltipShownRef.current = shownPreview !== null;
+  /** Alt is held over a tooltip: like the game's Alt, it keeps the tooltip open so it can be read and scrolled. */
+  const [pinned, setPinned] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -176,6 +181,11 @@ export function PassiveTreeView({
         return;
       }
       if (isTyping(e.target)) return;
+      if (e.key === "Alt") {
+        e.preventDefault();
+        if (!e.repeat && tooltipShownRef.current) setPinned(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         const key = e.key.toLowerCase();
         const action: TreeEdit | null = key === "y" || (key === "z" && e.shiftKey) ? "redo" : key === "z" ? "undo" : null;
@@ -189,11 +199,21 @@ export function PassiveTreeView({
       const attribute = ATTRIBUTE_KEYS[e.key.toLowerCase()];
       if (attribute && !e.ctrlKey && !e.metaKey && !e.altKey) heldAttributeRef.current = attribute;
     }
+    function unpin() {
+      setPinned(false);
+      setHover(null);
+      hoverNode(null);
+    }
     function onKeyUp(e: KeyboardEvent) {
+      if (e.key === "Alt") {
+        e.preventDefault();
+        unpin();
+      }
       if (ATTRIBUTE_KEYS[e.key.toLowerCase()] === heldAttributeRef.current) heldAttributeRef.current = null;
     }
     function onBlur() {
       heldAttributeRef.current = null;
+      unpin();
     }
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
@@ -398,7 +418,7 @@ export function PassiveTreeView({
       requestDraw();
       return;
     }
-    hoverAt(pointerRef.current.x, pointerRef.current.y);
+    if (!pinned) hoverAt(pointerRef.current.x, pointerRef.current.y);
   }
 
   return (
@@ -433,17 +453,20 @@ export function PassiveTreeView({
         onPointerMove={onPointerMove}
         onPointerLeave={() => {
           pointerRef.current = null;
+          if (pinned) return;
           setHover(null);
           hoverNode(null);
         }}
       />
 
-      {hover && !picker && (
+      {hover && shownPreview && (
         <NodeTooltip
-          node={withChoice(hover.node, allocation)}
-          allocated={allocation?.nodes.some((n) => n.id === hover.node.id) ?? false}
-          preview={preview?.id === hover.node.id ? preview.data : null}
-          hint={allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? "Right-click to change your choice" : null}
+          tooltip={shownPreview.data.tooltip}
+          hints={[
+            ...(allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? ["Right-click to change your choice"] : []),
+            ...(pinned ? [] : ["Hold Alt to keep this open and scroll it"]),
+          ]}
+          pinned={pinned}
           x={hover.x}
           y={hover.y}
           bounds={sizeRef.current}
@@ -582,12 +605,6 @@ function HistoryButton({
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-}
-
-/** A node allocated with a choice shows what was chosen, as PoB's tree does. */
-function withChoice(node: TreeNode, allocation: TreeAllocation | null): TreeNode {
-  const entry = allocation?.nodes.find((n) => n.id === node.id);
-  return entry?.chosen ? { ...node, name: entry.chosen.name, stats: entry.chosen.stats } : node;
 }
 
 /** PoB's "Choose Attribute" and variant popups, as a menu at the clicked node. */

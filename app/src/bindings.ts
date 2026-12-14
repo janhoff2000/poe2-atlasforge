@@ -17,7 +17,7 @@ export const commands = {
 	/** The passive tree of the current build's tree version, laid out as PoB draws it. */
 	treeLayout: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("tree_layout", undefined, options),
 	/** What hovering a passive node shows: its path and the stat changes it brings. */
-	nodePreview: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<NodePreview_Serialize>("node_preview", { id }, options),
+	nodePreview: (id: number, options?: InvokeOptions) => __TAURI_INVOKE<NodePreview>("node_preview", { id }, options),
 	/**
 	 * Clicks a passive node as in PoB's tree. `choice` picks an option from `node_choices`;
 	 * `attribute` picks an attribute node's attribute by name, as PoB's hotkeys do.
@@ -311,7 +311,6 @@ export type DisplayStat_Serialize = {
 	color: string | null,
 };
 
-/**  A gem in a socket group. */
 export type Gem = Gem_Serialize | Gem_Deserialize;
 
 /**
@@ -457,7 +456,6 @@ export type GemTooltip_Serialize = {
 	changes: StatChange_Serialize[] | null,
 };
 
-/**  A gem in a socket group. */
 export type Gem_Deserialize = {
 	name: string,
 	/**  PoB's gem id; `None` for skills granted by items. */
@@ -505,7 +503,6 @@ export type Gem_Deserialize = {
 	corruptible: boolean,
 };
 
-/**  A gem in a socket group. */
 export type Gem_Serialize = {
 	name: string,
 	/**  PoB's gem id; `None` for skills granted by items. */
@@ -552,6 +549,44 @@ export type Gem_Serialize = {
 	/**  PoB offers [`Gem::corruption`]: gems that grant a skill, except skills from items. */
 	corruptible: boolean,
 };
+
+/**
+ *  A gem in a socket group.
+ *  Where a granted skill comes from, as PoB's socket group tooltip names its source.
+ */
+export type GrantedBy = GrantedBy_Serialize | GrantedBy_Deserialize;
+
+/**
+ *  A gem in a socket group.
+ *  Where a granted skill comes from, as PoB's socket group tooltip names its source.
+ */
+export type GrantedBy_Deserialize = 
+/**  An equipped item: one that grants the skill, or the weapon whose default attack it is. */
+{ kind: "item"; name: string; 
+/**  The item's rarity colour ("#RRGGBB"). */
+color?: string | null } | 
+/**  An allocated passive or ascendancy node, as [`crate::TreeNode::id`] names it. */
+{ kind: "passive"; id: number; name: string } | 
+/**  PoB's Thorns group, which it adds while the build deals thorns damage. */
+{ kind: "thorns" } | 
+/**  A default attack with nothing equipped in its slot. */
+{ kind: "unarmed" };
+
+/**
+ *  A gem in a socket group.
+ *  Where a granted skill comes from, as PoB's socket group tooltip names its source.
+ */
+export type GrantedBy_Serialize = 
+/**  An equipped item: one that grants the skill, or the weapon whose default attack it is. */
+{ kind: "item"; name: string; 
+/**  The item's rarity colour ("#RRGGBB"). */
+color: string | null } | 
+/**  An allocated passive or ascendancy node, as [`crate::TreeNode::id`] names it. */
+{ kind: "passive"; id: number; name: string } | 
+/**  PoB's Thorns group, which it adds while the build deals thorns damage. */
+{ kind: "thorns" } | 
+/**  A default attack with nothing equipped in its slot. */
+{ kind: "unarmed" };
 
 /**  One of a group's active skills, with the choices PoB's sidebar offers for it. */
 export type GroupSkill = GroupSkill_Serialize | GroupSkill_Deserialize;
@@ -657,43 +692,32 @@ export type NodeFrames = {
 	alloc: string,
 };
 
-/**  What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it. */
-export type NodePreview = NodePreview_Serialize | NodePreview_Deserialize;
-
-/**  What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it. */
-export type NodePreview_Deserialize = {
+/**  What hovering a node shows in PoB (`af_node_preview` in lua/api.lua). */
+export type NodePreview = {
 	/**  `add` for a node not allocated, `remove` for an allocated one, `granted` when an item grants it. */
 	action: string,
 	/**  Passive points needed to reach the node; 0 when it is allocated. */
 	points: number,
-	/**  The node can be allocated without a path to it (Intuitive Leap and the like). */
-	reachable_without_path: boolean,
-	/**  Nodes that come with this one: its path, or for an allocated node the nodes depending on it. */
-	path_length: number,
 	/**  The nodes PoB highlights while the node is hovered. */
 	highlight: number[],
-	/**  How the build's stats change with this node alone. */
-	node_changes: StatChange_Deserialize[],
-	/**  How they change with the whole path (empty when the path is just the node). */
-	path_changes: StatChange_Deserialize[],
+	tooltip: NodeTooltip,
 };
 
-/**  What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it. */
-export type NodePreview_Serialize = {
-	/**  `add` for a node not allocated, `remove` for an allocated one, `granted` when an item grants it. */
-	action: string,
-	/**  Passive points needed to reach the node; 0 when it is allocated. */
-	points: number,
-	/**  The node can be allocated without a path to it (Intuitive Leap and the like). */
-	reachable_without_path: boolean,
-	/**  Nodes that come with this one: its path, or for an allocated node the nodes depending on it. */
-	path_length: number,
-	/**  The nodes PoB highlights while the node is hovered. */
-	highlight: number[],
-	/**  How the build's stats change with this node alone. */
-	node_changes: StatChange_Serialize[],
-	/**  How they change with the whole path (empty when the path is just the node). */
-	path_changes: StatChange_Serialize[],
+/**
+ *  PoB's tooltip for a node, line by line as PassiveTreeView writes it, without PoB's tips on
+ *  its own keys and clicks.
+ */
+export type NodeTooltip = {
+	/**
+	 *  Which header artwork PoB draws behind the title: `PASSIVE`, `NOTABLE`, `KEYSTONE`,
+	 *  `JEWEL`, `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
+	 */
+	header: string,
+	/**  The line PoB draws on the header: the node's name. */
+	title: TooltipLine,
+	lines: TooltipLine[],
+	/**  The tooltips of the skills the node grants, which PoB draws beside it; empty for most nodes. */
+	skills: TooltipLine[],
 };
 
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
@@ -917,12 +941,14 @@ export type SocketGroup_Deserialize = {
 	enabled: boolean,
 	/**  Counted in PoB's Full DPS. */
 	full_dps: boolean,
-	/**  Where a group the user didn't make comes from ("Default Attack", an item). */
-	source?: string | null,
+	/**  What grants a group the user didn't make; `None` for the user's own. */
+	granted_by?: GrantedBy_Deserialize | null,
 	/**  The item slot that grants it, such as "Weapon 1". */
 	slot?: string | null,
 	/**  Groups made by items or PoB itself can't be deleted. */
 	deletable: boolean,
+	/**  False for skills PoB applies no support gems to, such as curses an item casts on hit. */
+	takes_supports: boolean,
 	/**  Which of [`SocketGroup::skills`] the stats use when this is the main group. */
 	main_skill: number,
 	/**
@@ -946,12 +972,14 @@ export type SocketGroup_Serialize = {
 	enabled: boolean,
 	/**  Counted in PoB's Full DPS. */
 	full_dps: boolean,
-	/**  Where a group the user didn't make comes from ("Default Attack", an item). */
-	source: string | null,
+	/**  What grants a group the user didn't make; `None` for the user's own. */
+	granted_by: GrantedBy_Serialize | null,
 	/**  The item slot that grants it, such as "Weapon 1". */
 	slot: string | null,
 	/**  Groups made by items or PoB itself can't be deleted. */
 	deletable: boolean,
+	/**  False for skills PoB applies no support gems to, such as curses an item casts on hit. */
+	takes_supports: boolean,
 	/**  Which of [`SocketGroup::skills`] the stats use when this is the main group. */
 	main_skill: number,
 	/**
@@ -1025,7 +1053,9 @@ font: string; center: boolean;
 /**  Drawn on PoB's striped background, as every other stat line is. */
 striped: boolean; 
 /**  PoB indents the line, which it does for the gem's header details. */
-indented: boolean; runs: ColorRun[] } | { kind: "separator"; size: number };
+indented: boolean; runs: ColorRun[] } | 
+/**  A line with no text, which PoB writes for space. */
+{ kind: "blank"; size: number } | { kind: "separator"; size: number };
 
 /**  The nodes the current build has allocated (`af_allocation` in lua/api.lua). */
 export type TreeAllocation = TreeAllocation_Serialize | TreeAllocation_Deserialize;
@@ -1153,15 +1183,6 @@ export type TreeNode_Deserialize = {
 	name: string,
 	/**  The node's stat lines, without PoB's colour codes. */
 	stats: string[],
-	/**  Explanations PoB adds under the stats. */
-	reminder: string[],
-	/**  The game's flavour text, which PoB shows at the bottom of the tooltip. */
-	flavour?: string | null,
-	/**
-	 *  Which header artwork PoB's tooltip uses: `PASSIVE`, `NOTABLE`, `KEYSTONE`, `JEWEL`,
-	 *  `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
-	 */
-	header: string,
 	/**  The ascendancy the node belongs to, e.g. `Knight`. */
 	ascendancy?: string | null,
 	/**  How far from its centre PoB counts the mouse as over the node. */
@@ -1186,15 +1207,6 @@ export type TreeNode_Serialize = {
 	name: string,
 	/**  The node's stat lines, without PoB's colour codes. */
 	stats: string[],
-	/**  Explanations PoB adds under the stats. */
-	reminder: string[],
-	/**  The game's flavour text, which PoB shows at the bottom of the tooltip. */
-	flavour: string | null,
-	/**
-	 *  Which header artwork PoB's tooltip uses: `PASSIVE`, `NOTABLE`, `KEYSTONE`, `JEWEL`,
-	 *  `ASCENDANCY`, those with an `ORACLE_` prefix, or `UNKNOWN`.
-	 */
-	header: string,
 	/**  The ascendancy the node belongs to, e.g. `Knight`. */
 	ascendancy: string | null,
 	/**  How far from its centre PoB counts the mouse as over the node. */

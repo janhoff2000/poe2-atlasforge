@@ -30,12 +30,14 @@ pub struct SocketGroup {
     pub enabled: bool,
     /// Counted in PoB's Full DPS.
     pub full_dps: bool,
-    /// Where a group the user didn't make comes from ("Default Attack", an item).
-    pub source: Option<String>,
+    /// What grants a group the user didn't make; `None` for the user's own.
+    pub granted_by: Option<GrantedBy>,
     /// The item slot that grants it, such as "Weapon 1".
     pub slot: Option<String>,
     /// Groups made by items or PoB itself can't be deleted.
     pub deletable: bool,
+    /// False for skills PoB applies no support gems to, such as curses an item casts on hit.
+    pub takes_supports: bool,
     /// Which of [`SocketGroup::skills`] the stats use when this is the main group.
     pub main_skill: u32,
     /// The weapon sets the build has (two, or three with an extra set), and whether the group is
@@ -49,6 +51,25 @@ pub struct SocketGroup {
 }
 
 /// A gem in a socket group.
+/// Where a granted skill comes from, as PoB's socket group tooltip names its source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub enum GrantedBy {
+    /// An equipped item: one that grants the skill, or the weapon whose default attack it is.
+    Item {
+        name: String,
+        /// The item's rarity colour ("#RRGGBB").
+        color: Option<String>,
+    },
+    /// An allocated passive or ascendancy node, as [`crate::TreeNode::id`] names it.
+    Passive { id: u32, name: String },
+    /// PoB's Thorns group, which it adds while the build deals thorns damage.
+    Thorns,
+    /// A default attack with nothing equipped in its slot.
+    Unarmed,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -261,6 +282,10 @@ pub enum TooltipLine {
         /// PoB indents the line, which it does for the gem's header details.
         indented: bool,
         runs: Vec<ColorRun>,
+    },
+    /// A line with no text, which PoB writes for space.
+    Blank {
+        size: f64,
     },
     Separator {
         size: f64,

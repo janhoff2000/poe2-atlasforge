@@ -1,6 +1,9 @@
-import { useLayoutEffect, useRef } from "react";
-import type { NodePreview, StatChange, TreeNode } from "@/engine";
-import { POB_ART_URL } from "./renderer";
+import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { Text } from "@/components/ui/text";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { nodePreview, type NodeTooltip as NodeTooltipData, type StatChange } from "@/engine";
+import { GEM_BORDER, PobTooltipLine, pobAsset } from "@/pob-tooltip";
+import { useEngine } from "@/use-engine";
 
 /** PoB's Tooltip.lua header artwork per header kind: a left, middle and right slice, the sides this wide. */
 const HEADERS: Record<string, { art: string; side: number }> = {
@@ -16,39 +19,19 @@ const HEADERS: Record<string, { art: string; side: number }> = {
 const FALLBACK_HEADER = { art: "itemsheaderwhite", side: 32 };
 const HEADER_HEIGHT = 38;
 const HEADER_TILE = 32;
+/** The separator art PoB's Tooltip picks for a passive node's tooltip. */
+const NODE_SEPARATOR = "itemsseparatorwhite";
 
-/** PoB's tooltip colours: border, node name, MAGIC stat lines, reminder text, UNIQUE flavour text, NORMAL. */
+/** PoB's tooltip colours: border, reminder text, NORMAL. */
 const COLOR = {
   border: "#804d00",
-  name: "#f8e6ca",
-  stat: "#8888ff",
   reminder: "#a0a080",
-  flavour: "#af6025",
   normal: "#c8c8c8",
 };
-
-/** The game's typefaces, when installed; Georgia is the closest that ships with Windows. */
-export const FONTIN = '"Fontin", Georgia, serif';
-export const FONTIN_SMALL_CAPS = '"Fontin SmallCaps", Georgia, serif';
 
 /** Gap between the cursor and the tooltip, and the least room kept to the canvas edges. */
 const OFFSET = 16;
 const MARGIN = 8;
-
-/** PoB's headings for the two comparisons, per action. */
-const NODE_HEADING: Record<NodePreview["action"], string> = {
-  add: "Allocating this node",
-  remove: "Unallocating this node",
-  granted: "Granted by an item. Removing it",
-};
-
-function pathHeading(preview: NodePreview): string {
-  if (preview.action === "remove") {
-    const others = preview.path_length - 1;
-    return `With the ${others} ${others === 1 ? "node" : "nodes"} that depend on it`;
-  }
-  return `With the path (${preview.points} points)`;
-}
 
 /** A comparison as a table: stat, change in its own unit, and the relative change where PoB gives one. */
 export function Changes({ heading, changes }: { heading: string; changes: StatChange[] }) {
@@ -81,103 +64,104 @@ function place(cursor: number, size: number, room: number): number {
   return Math.max(MARGIN, Math.min(start, room - size - MARGIN));
 }
 
-/** A passive node's tooltip as Path of Building draws it, with the game's header artwork. */
+/**
+ * The tree's hover tooltip for a node, kept inside the tree's `bounds` next to the pointer. Taller
+ * than the tree, it scrolls while `pinned`, when the pointer can move onto it.
+ */
 export function NodeTooltip({
-  node,
-  allocated,
-  preview,
-  hint,
+  tooltip,
+  hints,
+  pinned,
   x,
   y,
   bounds,
 }: {
-  node: TreeNode;
-  allocated: boolean;
-  /** The engine's preview of allocating or removing the node; null until it arrives. */
-  preview: NodePreview | null;
-  /** A tip for what else can be done with the node, such as changing its choice. */
-  hint: string | null;
+  tooltip: NodeTooltipData;
+  /** Tips for what else can be done with the node and its tooltip. */
+  hints: string[];
+  pinned: boolean;
   x: number;
   y: number;
   bounds: { width: number; height: number };
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const header = HEADERS[node.header] ?? FALLBACK_HEADER;
-  const slice = (part: string) => `url("${POB_ART_URL}Assets/${header.art}${part}.png")`;
 
   useLayoutEffect(() => {
-    const tooltip = ref.current!;
-    tooltip.style.left = `${place(x, tooltip.offsetWidth, bounds.width)}px`;
-    tooltip.style.top = `${place(y, tooltip.offsetHeight, bounds.height)}px`;
+    const element = ref.current!;
+    element.style.left = `${place(x, element.offsetWidth, bounds.width)}px`;
+    element.style.top = `${place(y, element.offsetHeight, bounds.height)}px`;
   });
-
-  const sections = [
-    node.stats.length > 0 && (
-      <div key="stats" className="flex flex-col gap-0.5" style={{ color: COLOR.stat, fontFamily: FONTIN_SMALL_CAPS, fontVariantCaps: "small-caps", fontSize: 16 }}>
-        {node.stats.map((line, i) => (
-          <div key={i}>{line}</div>
-        ))}
-      </div>
-    ),
-    node.reminder.length > 0 && (
-      <div key="reminder" className="flex flex-col gap-0.5" style={{ color: COLOR.reminder, fontSize: 12 }}>
-        {node.reminder.map((line, i) => (
-          <div key={i}>{line}</div>
-        ))}
-      </div>
-    ),
-    node.flavour && (
-      <div key="flavour" className="whitespace-pre-line italic" style={{ color: COLOR.flavour, fontFamily: FONTIN, fontSize: 15 }}>
-        {node.flavour}
-      </div>
-    ),
-    preview && (
-      <div key="changes" className="flex flex-col gap-3">
-        {preview.node_changes.length > 0 && <Changes heading={NODE_HEADING[preview.action]} changes={preview.node_changes} />}
-        {preview.path_changes.length > 0 && <Changes heading={pathHeading(preview)} changes={preview.path_changes} />}
-        {preview.node_changes.length === 0 && preview.path_changes.length === 0 && (
-          <div style={{ color: COLOR.normal, fontSize: 13 }}>No stat changes</div>
-        )}
-      </div>
-    ),
-    (allocated || (preview && preview.points > 0)) && (
-      <div key="state" style={{ color: COLOR.normal, fontSize: 13 }}>
-        {allocated
-          ? "Allocated"
-          : `${preview!.points} ${preview!.points === 1 ? "point" : "points"} to node${preview!.reachable_without_path ? " · can be allocated without a path" : ""}`}
-      </div>
-    ),
-    hint && (
-      <div key="hint" style={{ color: COLOR.reminder, fontSize: 12 }}>
-        {hint}
-      </div>
-    ),
-  ].filter(Boolean);
 
   return (
     <div
       ref={ref}
-      className="pointer-events-none absolute border shadow-lg"
-      style={{ borderColor: COLOR.border, background: "rgba(0, 0, 0, 0.85)", width: "max-content", minWidth: 260, maxWidth: 440 }}
+      className={`absolute z-10 overflow-y-auto overscroll-contain ${pinned ? "" : "pointer-events-none"}`}
+      style={{ maxHeight: bounds.height - 2 * MARGIN }}
     >
-      <div className="relative flex" style={{ height: HEADER_HEIGHT }}>
-        <div style={{ width: header.side, backgroundImage: slice("left"), backgroundSize: "100% 100%" }} />
-        <div className="flex-1" style={{ backgroundImage: slice("middle"), backgroundSize: `${HEADER_TILE}px 100%` }} />
-        <div style={{ width: header.side, backgroundImage: slice("right"), backgroundSize: "100% 100%" }} />
-        <div
-          className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
-          style={{ color: COLOR.name, fontFamily: FONTIN, fontSize: 20, paddingInline: header.side + 4 }}
-        >
-          {node.name}
+      <NodeTooltipPanels tooltip={tooltip} hints={hints} />
+    </div>
+  );
+}
+
+/** Shows a passive node's tooltip while the pointer rests on `children`, as hovering it on the tree does. */
+export function NodeHover({ id, children }: { id: number; children: ReactElement }) {
+  const [hovered, setHovered] = useState(false);
+  const { value: preview, error } = useEngine(hovered ? () => nodePreview(id) : null, [hovered, id]);
+
+  return (
+    <Tooltip open={hovered && (preview !== null || error !== null)} onOpenChange={setHovered} delayDuration={150}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent bare={preview !== null} side="top" align="start" collisionPadding={8}>
+        {preview ? (
+          <div className="overflow-y-auto overscroll-contain" style={{ maxHeight: "var(--radix-tooltip-content-available-height)" }}>
+            <NodeTooltipPanels tooltip={preview.tooltip} hints={[]} />
+          </div>
+        ) : (
+          <Text variant="caption1" className="text-loss">
+            {error}
+          </Text>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** PassiveTreeView's node tooltip, with the tooltips of the skills the node grants beside it, as PoB draws them. */
+function NodeTooltipPanels({ tooltip, hints }: { tooltip: NodeTooltipData; hints: string[] }) {
+  const header = HEADERS[tooltip.header] ?? FALLBACK_HEADER;
+  const slice = (part: string) => pobAsset(`${header.art}${part}`);
+
+  return (
+    <div className="flex items-start gap-1">
+      <div
+        className="border shadow-lg"
+        style={{ borderColor: COLOR.border, background: "rgba(0, 0, 0, 0.85)", width: "max-content", minWidth: 260, maxWidth: 640 }}
+      >
+        <div className="relative flex" style={{ height: HEADER_HEIGHT }}>
+          <div style={{ width: header.side, backgroundImage: slice("left"), backgroundSize: "100% 100%" }} />
+          <div className="flex-1" style={{ backgroundImage: slice("middle"), backgroundSize: `${HEADER_TILE}px 100%` }} />
+          <div style={{ width: header.side, backgroundImage: slice("right"), backgroundSize: "100% 100%" }} />
+          <div className="absolute inset-0 flex items-center justify-center whitespace-nowrap" style={{ paddingInline: header.side + 4 }}>
+            <PobTooltipLine line={tooltip.title} separator={NODE_SEPARATOR} indent={false} />
+          </div>
+        </div>
+        <div className="flex flex-col" style={{ padding: "6px 12px 10px" }}>
+          {tooltip.lines.map((line, i) => (
+            <PobTooltipLine key={i} line={line} separator={NODE_SEPARATOR} />
+          ))}
+          {hints.length > 0 && (
+            <div className="mt-2 flex flex-col" style={{ color: COLOR.reminder, fontSize: 12 }}>
+              {hints.map((hint) => (
+                <div key={hint}>{hint}</div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      {sections.length > 0 && (
-        <div className="flex flex-col" style={{ padding: "10px 12px" }}>
-          {sections.map((section, i) => (
-            <div key={i} className="flex flex-col">
-              {i > 0 && <div className="my-2 h-px" style={{ background: COLOR.border }} />}
-              {section}
-            </div>
+      {tooltip.skills.length > 0 && (
+        <div className="flex w-[480px] flex-col border shadow-lg" style={{ borderColor: GEM_BORDER, background: "rgba(0, 0, 0, 0.9)", padding: "8px 12px" }}>
+          {tooltip.skills.map((line, i) => (
+            <PobTooltipLine key={i} line={line} separator="itemsseparatorgem" />
           ))}
         </div>
       )}

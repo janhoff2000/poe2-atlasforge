@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use atlasforge_core::{default_engine_dir, Attribute, Engine, EngineConfig, LineState};
+use atlasforge_core::{default_engine_dir, Attribute, Engine, EngineConfig, LineState, TooltipLine};
 
 #[test]
 fn layout_is_complete_and_allocation_fits_it() {
@@ -61,7 +61,7 @@ fn layout_is_complete_and_allocation_fits_it() {
 }
 
 #[test]
-fn previewing_a_node_gives_its_path_and_stat_changes() {
+fn previewing_a_node_gives_its_path_and_pobs_tooltip() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.new_build().expect("new build");
     let layout = engine.tree_layout().expect("tree layout");
@@ -83,14 +83,19 @@ fn previewing_a_node_gives_its_path_and_stat_changes() {
     assert!(preview.points > 1, "a keystone is more than one point from the start");
     assert!(preview.highlight.contains(&keystone.id), "the path ends at the hovered node");
     assert!(preview.highlight.iter().all(|id| ids.contains(id)), "the path stays on the tree");
-    assert!(
-        !preview.node_changes.is_empty() || !preview.path_changes.is_empty(),
-        "{} and its path change the build's stats",
-        keystone.name
-    );
-    for change in preview.node_changes.iter().chain(&preview.path_changes) {
-        assert!(change.change.starts_with(['+', '-']), "{} is formatted as a change: {}", change.label, change.change);
-    }
+
+    let text = |line: &TooltipLine| match line {
+        TooltipLine::Text { runs, .. } => runs.iter().map(|run| run.text.as_str()).collect::<String>(),
+        TooltipLine::Blank { .. } | TooltipLine::Separator { .. } => String::new(),
+    };
+    let tooltip = &preview.tooltip;
+    assert_eq!(tooltip.header, "KEYSTONE");
+    assert_eq!(text(&tooltip.title), keystone.name);
+    let lines: Vec<String> = tooltip.lines.iter().map(text).collect();
+    assert!(lines.iter().any(|line| line.starts_with("Allocating this node")), "stat changes in {lines:?}");
+    assert!(lines.iter().any(|line| line.ends_with("points to node")), "path length in {lines:?}");
+    assert!(lines.iter().all(|line| !line.starts_with("Tip:")), "PoB's tips are left out: {lines:?}");
+    assert!(!matches!(tooltip.lines.last(), Some(TooltipLine::Separator { .. })), "no separator at the end");
 }
 
 #[test]
