@@ -57,6 +57,7 @@ function af_new_build()
 	-- first change to a new build can't be undone.
 	build.spec:ResetUndo()
 	build.skillsTab:ResetUndo()
+	build.itemsTab:ResetUndo()
 end
 
 function af_load_xml(xmlText, name)
@@ -64,6 +65,7 @@ function af_load_xml(xmlText, name)
 	requireCalculated()
 	settleWeaponSets()
 	build.skillsTab:ResetUndo()
+	build.itemsTab:ResetUndo()
 end
 
 -- Forces a full recalculation, as PoB does after any change.
@@ -1466,4 +1468,725 @@ function af_edit_skills(edit)
 	recalculateSettled()
 	skillsTab:AddUndoState()
 	return { changed = true }
+end
+
+-- Items tab -------------------------------------------------------------------------------------
+
+local function itemSummary(item)
+	return {
+		id = item.id,
+		name = item.name,
+		title = item.title,
+		base = item.baseName and (item.baseName:gsub(" %(.+%)", "")),
+		rarity = item.rarity,
+		color = hexColor(colorCodes[item.rarity]),
+	}
+end
+
+local function slotShown(slot)
+	if type(slot.shown) == "function" then
+		return slot.shown() == true
+	end
+	return slot.shown ~= false
+end
+
+-- PoB keeps a flask's or charm's checkbox on its slot; only those slots have one.
+local function slotActive(slot)
+	if slot.controls.activate then
+		return slot.active == true
+	end
+	return nil
+end
+
+-- The slots PoB's Items tab lists, in its order: the active weapon set's weapons, armour,
+-- jewellery, charms, flasks, the tree's allocated jewel sockets and sockets on equipped items.
+-- Each slot names the items PoB's dropdown for it offers.
+function af_items()
+	requireCalculated()
+	local itemsTab = build.itemsTab
+	itemsTab:UpdateSockets()
+	local sets = { }
+	for _, id in ipairs(itemsTab.itemSetOrderList) do
+		table.insert(sets, { id = id, title = itemsTab.itemSets[id].title or "Default" })
+	end
+	local slots = { }
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		if slotShown(slot) then
+			local choices = { }
+			for _, id in ipairs(itemsTab.itemOrderList) do
+				local item = itemsTab.items[id]
+				if item and itemsTab:IsItemValidForSlot(item, slot.slotName) then
+					table.insert(choices, id)
+				end
+			end
+			local item = itemsTab.items[slot.selItemId]
+			table.insert(slots, {
+				name = slot.slotName,
+				label = slot.label,
+				place = baseWeaponSlotName(slot.slotName),
+				node = slot.nodeId,
+				parent = slot.parentSlot and slot.parentSlot.slotName,
+				item = item and itemSummary(item),
+				active = slotActive(slot),
+				choices = choices,
+			})
+		end
+	end
+	local items = { }
+	for _, id in ipairs(itemsTab.itemOrderList) do
+		local item = itemsTab.items[id]
+		if item then
+			local slot, otherSet = itemsTab:GetEquippedSlotForItem(item)
+			table.insert(items, { item = itemSummary(item), slot = slot and not otherSet and slot.slotName or nil })
+		end
+	end
+	return {
+		item_set = itemsTab.activeItemSetId,
+		item_sets = sets,
+		weapon_set = itemsTab.activeItemSet.weaponSet or 1,
+		weapon_sets = itemsTab:GetWeaponSetCount(),
+		slots = slots,
+		items = items,
+		can_undo = itemsTab.undo[2] ~= nil,
+		can_redo = itemsTab.redo[1] ~= nil,
+	}
+end
+
+-- One of PoB's "^7...\n(replacing ^x...)" tooltip headings as lines of colour runs.
+local function headingLines(text)
+	local lines, color = { }, "#ffffff"
+	for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+		local runs
+		runs, color = colorRuns(line, color)
+		if runs[1] then
+			table.insert(lines, runs)
+		end
+	end
+	return lines
+end
+
+local function craftBase(name)
+	return assert(data.itemBases[name] or data.getItemBase(name), "unknown item base " .. name)
+end
+
+function af_item_bases(slotName)
+	if slotName then
+		requireCalculated()
+		assert(build.itemsTab.slots[slotName], "no item slot " .. slotName)
+	end
+	local names = {}
+	for name in pairsSortByKey(data.itemBasesByName) do
+		local base = slotName and craftBase(name)
+		if not base or build.itemsTab:IsItemValidForSlot({
+			base = base, baseName = base.name, type = base.type, rarity = "RARE",
+		}, slotName) then
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
+local function catalog(rare)
+	while main.onFrameFuncs.LoadItems do
+		main.onFrameFuncs.LoadItems()
+	end
+	return (rare and main.rareDB or main.uniqueDB).list
+end
+
+local function catalogCopy(name, rare)
+	local source = assert(catalog(rare)[name], "Unknown catalog item: " .. name)
+	local item = new("Item"):Item(source.raw, source.rarity)
+	item:NormaliseQuality()
+	return item
+end
+
+function af_item_catalog(slotName, rare, sort)
+	requireCalculated()
+	local tab = build.itemsTab
+	assert(tab.slots[slotName], "Unknown equipment slot")
+	local output = build.calcsTab.mainOutput
+	local entries = {}
+	for name, item in pairsSortByKey(catalog(rare)) do
+		if tab:IsItemValidForSlot(item, slotName) then
+			local req = item.requirements or {}
+			local summary = itemSummary(item)
+			summary.id = #entries + 1
+			summary.name = name
+			table.insert(entries, {
+				item = summary, raw = item:BuildRaw(), category = item.type,
+				league = item.league,
+				obtainable = item.source ~= "No longer obtainable" and item.league ~= "Race Events",
+				meets_level = (req.level or 0) <= build.characterLevel,
+				meets_attributes = (req.strMod or 0) <= output.Str and (req.dexMod or 0) <= output.Dex and (req.intMod or 0) <= output.Int,
+			})
+		end
+	end
+	if sort ~= "Name" then
+		local stat
+		for _, option in ipairs(data.powerStatList) do
+			if option.stat == sort and not option.ignoreForItems then
+				stat = option
+				break
+			end
+		end
+		assert(stat, "Unknown item sort")
+		local calc = build.calcsTab:GetMiscCalculator()
+		local scores = {}
+		for _, entry in ipairs(entries) do
+			local item = catalogCopy(entry.item.name, rare)
+			local args = item.base.flask and { toggleFlask = item } or item.base.charm and { toggleCharm = item }
+				or { repSlotName = slotName, repItem = item }
+			local value = data.powerStatList.GetFromOutput(calc(args, sort == "FullDPS"), stat)
+			scores[entry] = isFinite(value) and value or -math.huge
+		end
+		table.sort(entries, function(a, b)
+			if scores[a] == scores[b] then return a.item.name < b.item.name end
+			return scores[a] > scores[b]
+		end)
+	end
+	return entries
+end
+
+local function renderItemTooltip(item, slot)
+	local itemsTab = build.itemsTab
+	local tooltip = tooltipRecorder()
+	local comparisons = { }
+	local addStatCompares = build.AddStatComparesToTooltip
+	build.AddStatComparesToTooltip = function(_, _, baseOutput, compareOutput, header)
+		local changes = allStatChanges(baseOutput, compareOutput)
+		table.insert(comparisons, { heading = headingLines(header), changes = changes })
+		return #changes
+	end
+	local ok, err = pcall(itemsTab.AddItemTooltip, itemsTab, tooltip, item, slot)
+	build.AddStatComparesToTooltip = addStatCompares
+	if not ok then
+		error(err, 0)
+	end
+	return {
+		rarity = item.rarity,
+		color = hexColor(colorCodes[item.rarity]),
+		runic = tooltip.runicItem == true,
+		lines = recordedLines(tooltip),
+		comparisons = comparisons,
+	}
+end
+
+function af_item_tooltip(target)
+	requireCalculated()
+	local item = assert(build.itemsTab.items[target.id], "no item " .. tostring(target.id))
+	local slot = target.slot and assert(build.itemsTab.slots[target.slot], "no item slot " .. tostring(target.slot))
+	return renderItemTooltip(item, slot)
+end
+
+function af_catalog_tooltip(slotName, name, rare)
+	requireCalculated()
+	return renderItemTooltip(catalogCopy(name, rare), assert(build.itemsTab.slots[slotName]))
+end
+
+-- One change on the Items tab, made as ItemsTab and ItemSlotControl make it, with an undo state
+-- and a calculation. `edit.kind` names it.
+function af_edit_items(edit)
+	requireCalculated()
+	local itemsTab = build.itemsTab
+	local kind = edit.kind
+	local function refused(message)
+		return { changed = false, message = message }
+	end
+	local function slotNamed(name)
+		local slot = itemsTab.slots[name or ""]
+		if not slot then
+			error("no item slot " .. tostring(name))
+		end
+		return slot
+	end
+
+	if kind == "undo" or kind == "redo" then
+		if kind == "undo" and not itemsTab.undo[2] or kind == "redo" and not itemsTab.redo[1] then
+			return { changed = false }
+		end
+		if kind == "undo" then
+			itemsTab:Undo()
+		else
+			itemsTab:Redo()
+		end
+		for name, slot in pairs(itemsTab.slots) do
+			if slot.controls.activate then
+				slot.active = itemsTab.activeItemSet[name].active
+				slot.controls.activate.state = slot.active
+			end
+		end
+		recalculateSettled()
+		return { changed = true }
+	end
+
+	if kind == "import_item" then
+		local slot = slotNamed(edit.slot)
+		local item = catalogCopy(edit.name, edit.rare)
+		if not slotShown(slot) or not itemsTab:IsItemValidForSlot(item, slot.slotName) then
+			return refused(item.name .. " can't go in " .. slot.label .. ".")
+		end
+		itemsTab:AddItem(item, true)
+		slot:SetSelItemId(item.id)
+		itemsTab:PopulateSlots()
+		itemsTab:AddUndoState()
+		recalculateSettled()
+		return { changed = true, item = item.id }
+	elseif kind == "equip" then
+		local slot = slotNamed(edit.slot)
+		local id = edit.item or 0
+		if id ~= 0 then
+			local item = itemsTab.items[id]
+			if not item then
+				error("no item " .. tostring(id))
+			end
+			if not itemsTab:IsItemValidForSlot(item, slot.slotName) then
+				return refused(item.name .. " can't go in " .. slot.label .. ".")
+			end
+		end
+		if slot.selItemId == id then
+			return { changed = false }
+		end
+		slot:SetSelItemId(id)
+		itemsTab:PopulateSlots()
+	elseif kind == "active" then
+		local slot = slotNamed(edit.slot)
+		if not slot.controls.activate then
+			error(slot.slotName .. " can't be switched on or off")
+		end
+		if slot.selItemId == 0 then
+			return refused("There is nothing in " .. slot.label .. " to switch on.")
+		end
+		slot.active = edit.active == true
+		slot.controls.activate.state = slot.active
+		itemsTab.activeItemSet[slot.slotName].active = slot.active
+	elseif kind == "create_item_set" or kind == "copy_item_set" or kind == "rename_item_set" then
+		local source = itemsTab.itemSets[edit.id or -1]
+		if kind ~= "create_item_set" and not source then
+			error("no item set " .. tostring(edit.id))
+		end
+		local title = edit.title:match("^%s*(.-)%s*$")
+		if title == "" then
+			return refused("Enter a name for the item set.")
+		end
+		if kind == "rename_item_set" then
+			if title == (source.title or "Default") then
+				return { changed = false }
+			end
+			itemsTab:RenameItemSet(edit.id, title)
+		else
+			local itemSet = itemsTab:NewItemSet(nil, title)
+			if source then
+				local duplicate = copyTable(source)
+				duplicate.id = itemSet.id
+				duplicate.title = title
+				itemsTab.itemSets[itemSet.id] = duplicate
+			end
+			itemsTab:SetActiveItemSet(itemSet.id, true)
+		end
+		build:SyncLoadouts()
+	elseif kind == "delete_item_set" then
+		local index = isValueInArray(itemsTab.itemSetOrderList, edit.id)
+		if not index then
+			error("no item set " .. tostring(edit.id))
+		end
+		if #itemsTab.itemSetOrderList == 1 then
+			return refused("Keep at least one item set.")
+		end
+		itemsTab:DeleteItemSet(edit.id, index)
+		if itemsTab.activeItemSetId == edit.id then
+			itemsTab:SetActiveItemSet(itemsTab.itemSetOrderList[math.max(1, index - 1)], true)
+		end
+		build:SyncLoadouts()
+	elseif kind == "duplicate" or kind == "quick_equip" then
+		local item = itemsTab.items[edit.item or -1]
+		if not item then
+			error("no item " .. tostring(edit.item))
+		end
+		if kind == "duplicate" then
+			itemsTab:AddItem(new("Item"):Item(item:BuildRaw()), true)
+		else
+			local primary = item:GetPrimarySlot()
+			if primary and not itemsTab.slots[primary] and itemsTab.slots[primary .. " 1"] then
+				primary = primary .. " 1"
+			end
+			local slot = itemsTab.slots[primary]
+			if not slot then
+				return refused("Choose a slot for " .. item.name .. ".")
+			end
+			local alternate = primary:gsub(" 1$", " 2")
+			if slot.weaponSet then
+				local weaponSet = itemsTab.activeItemSet.weaponSet or 1
+				primary = weaponSetSlotName(primary, weaponSet)
+				alternate = weaponSetSlotName(alternate, weaponSet)
+			end
+			local primaryValid = itemsTab:IsItemValidForSlot(item, primary)
+			if (edit.second or not primaryValid) and alternate ~= primary and itemsTab.slots[alternate]
+					and itemsTab:IsItemValidForSlot(item, alternate) then
+				primary = alternate
+			elseif not primaryValid then
+				return refused(item.name .. " can't go in " .. slot.label .. ".")
+			end
+			slot = itemsTab.slots[primary]
+			slot:SetSelItemId(slot.selItemId == item.id and 0 or item.id)
+		end
+		itemsTab:PopulateSlots()
+	elseif kind == "sort_items" then
+		if #itemsTab.itemOrderList < 2 then
+			return { changed = false }
+		end
+		itemsTab:SortItemList()
+		recalculateSettled()
+		return { changed = true }
+	elseif kind == "delete_unused" then
+		local used = { }
+		for _, slot in pairs(itemsTab.slots) do
+			if slot.selItemId then
+				used[slot.selItemId] = true
+			end
+		end
+		for _, itemSet in pairs(itemsTab.itemSets) do
+			for _, slot in pairs(itemSet) do
+				if type(slot) == "table" and slot.selItemId then
+					used[slot.selItemId] = true
+				end
+			end
+		end
+		for _, spec in pairs(build.treeTab.specList) do
+			for _, id in pairs(spec.jewels) do
+				used[id] = true
+			end
+		end
+		local changed = false
+		for index = #itemsTab.itemOrderList, 1, -1 do
+			local id = itemsTab.itemOrderList[index]
+			if not used[id] then
+				itemsTab:DeleteItem(itemsTab.items[id], true)
+				changed = true
+			end
+		end
+		if not changed then
+			return { changed = false }
+		end
+		itemsTab:PopulateSlots()
+	elseif kind == "weapon_set" then
+		local set = edit.set or 0
+		if set < 1 or set > itemsTab:GetWeaponSetCount() then
+			error("no weapon set " .. tostring(edit.set))
+		end
+		if itemsTab.activeItemSet.weaponSet == set then
+			return { changed = false }
+		end
+		itemsTab.activeItemSet.weaponSet = set
+	elseif kind == "item_set" then
+		if not itemsTab.itemSets[edit.id or -1] then
+			error("no item set " .. tostring(edit.id))
+		end
+		if itemsTab.activeItemSetId == edit.id then
+			return { changed = false }
+		end
+		itemsTab:SetActiveItemSet(edit.id)
+	elseif kind == "craft" then
+		return af_craft_item(edit.draft)
+	elseif kind == "paste" then
+		itemsTab:SetDisplayItem()
+		itemsTab:CreateDisplayItemFromRaw(edit.text or "", true)
+		local item = itemsTab.displayItem
+		if not item then
+			return refused("Path of Building couldn't read that as an item. Copy it in the game with Ctrl+C over the item.")
+		end
+		itemsTab:AddDisplayItem()
+		recalculateSettled()
+		return { changed = true, item = item.id }
+	elseif kind == "delete" then
+		local item = itemsTab.items[edit.item or -1]
+		if not item then
+			error("no item " .. tostring(edit.item))
+		end
+		itemsTab:DeleteItem(item)
+		recalculateSettled()
+		return { changed = true }
+	else
+		error("unknown item edit " .. tostring(kind))
+	end
+	itemsTab:AddUndoState()
+	recalculateSettled()
+	return { changed = true }
+end
+
+local function newCraftItem(baseName, rarity)
+	local base = craftBase(baseName)
+	rarity = (rarity or "RARE"):upper()
+	assert(rarity == "NORMAL" or rarity == "MAGIC" or rarity == "RARE", "invalid crafting rarity " .. rarity)
+	if base.type == "Transcendent Limb" then
+		rarity = "NORMAL"
+	elseif rarity == "RARE" and (base.flask or base.type == "Charm" or base.type == "Prospero's Coin"
+		or (base.type == "Jewel" and base.subType == "Charm")) then
+		rarity = "MAGIC"
+	end
+
+	local item = new("Item"):Item()
+	item.base = base
+	item.baseName = base.name
+	item.rarity = rarity
+	item.title = rarity == "RARE" and "New Item" or nil
+	item.crafted = rarity ~= "NORMAL"
+	item.charmLimit = base.charmLimit
+	item.spiritValue = base.spiritValue
+	item.runes = { }
+	item.runeModLines = { }
+	item.enchantModLines = { }
+	item.classRequirementModLines = { }
+	item.implicitModLines = { }
+	item.explicitModLines = { }
+	for index, line in ipairs(base.implicitLines) do
+		table.insert(item.implicitModLines, { line = line, modTags = base.implicitModTypes and base.implicitModTypes[index] })
+	end
+	if base.variantList then
+		item.variantList = base.variantList
+		item.variant = 1
+	end
+	if base.type == "Jewel" and base.subType == "Radius" then
+		item.jewelRadiusLabel = "Small"
+	end
+	if base.weapon or base.armour or base.tags.wand or base.tags.staff or base.tags.sceptre then
+		item.itemSocketCount = base.socketLimit
+	end
+	item:NormaliseQuality()
+	item:BuildAndParseRaw()
+	return item
+end
+
+local function draftSourceText(existing)
+	local source = copyTableSafe(existing, true, true)
+	source.runeModLines = { }
+	for index, line in ipairs(existing.runeModLines or { }) do
+		source.runeModLines[index] = copyTable(line, true)
+	end
+	return source:BuildRaw()
+end
+
+local draftAffixKinds = { "prefix", "suffix" }
+local draftAffixLists = { prefix = "prefixes", suffix = "suffixes" }
+local draftAffixControls = { controls = { craftingSorting = { GetSelValue = function() return { } end } } }
+
+local function draftRoll(roll)
+	assert(isFinite(roll) and roll >= 0 and roll <= 1, "modifier roll must be between 0 and 1")
+	return roll
+end
+
+local function previewRoll(roll)
+	local value = type(roll) == "table" and roll[1] or roll
+	return math.max(0, math.min(1, tonumber(value) or 0.5))
+end
+
+local function draftAffixChoices(item, kind, index)
+	local control = { slider = { } }
+	build.itemsTab.UpdateAffixControl(draftAffixControls, control, item, kind == "prefix" and "Prefix" or "Suffix",
+		draftAffixLists[kind], index)
+	local choices = { }
+	for choiceIndex = 2, #control.list do
+		for _, id in ipairs(control.list[choiceIndex].modList) do
+			local mod = item.affixes[id]
+			local lines = { unpack(mod) }
+			table.insert(choices, {
+				id = id,
+				label = mod.affix or lines[1] or id,
+				lines = lines,
+				level = mod.level,
+				has_range = table.concat(lines):match("%(%-?[%d%.]+%-%-?[%d%.]+%)") ~= nil,
+			})
+		end
+	end
+	return choices
+end
+
+local function draftAffixSlot(item, edit)
+	local listName = draftAffixLists[edit.kind]
+	local list = listName and item.crafted and item[listName]
+	assert(list and list[edit.index], "no craftable " .. tostring(edit.kind) .. " slot " .. tostring(edit.index))
+	return list
+end
+
+local function editDraftAffixes(item, draft)
+	local changed = false
+	for _, edit in ipairs(draft.affixes or { }) do
+		local list = draftAffixSlot(item, edit)
+		local current = list[edit.index]
+		local id = edit.id or "None"
+		assert(id == "None" or item.affixes[id], "unknown item modifier " .. id)
+		list[edit.index] = {
+			modId = id,
+			range = edit.roll ~= nil and draftRoll(edit.roll)
+				or (id == current.modId and current.range or main.defaultItemAffixQuality or 0.5),
+			fractured = id == current.modId and current.fractured,
+		}
+		changed = true
+	end
+	for _, edit in ipairs(draft.rolls or { }) do
+		if edit.kind ~= "line" then
+			local affix = draftAffixSlot(item, edit)[edit.index]
+			assert(affix.modId ~= "None", "cannot roll an empty affix slot")
+			affix.range = draftRoll(edit.roll)
+			changed = true
+		end
+	end
+	for _, edit in ipairs(draft.affixes or { }) do
+		local affix = draftAffixSlot(item, edit)[edit.index]
+		if affix.modId ~= "None" then
+			local valid = false
+			for _, choice in ipairs(draftAffixChoices(item, edit.kind, edit.index)) do
+				if choice.id == affix.modId then
+					valid = true
+					break
+				end
+			end
+			assert(valid, "modifier " .. affix.modId .. " is unavailable in this " .. edit.kind .. " slot")
+		end
+	end
+	if changed then
+		item:Craft()
+	end
+end
+
+local function draftMaxSockets(item)
+	if (item.base.socketLimit or 0) > 0 or item.socketedAugmentTypeOverride or item.itemSocketCount > 0 then
+		return math.max(6, item.itemSocketCount)
+	end
+	return 0
+end
+
+local function editDraftSockets(item, draft)
+	if draft.sockets == nil and draft.runes == nil then
+		return
+	end
+	local count = draft.sockets or item.itemSocketCount
+	assert(count <= draftMaxSockets(item), "invalid number of augment sockets")
+	local runes = draft.runes or item.runes
+	assert(draft.runes == nil or #runes <= count, "more runes than augment sockets")
+	local choices = { }
+	for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(item)) do
+		choices[rune.name] = rune
+	end
+	local selected, totals = { }, { }
+	for index = 1, count do
+		local name = runes[index] or "None"
+		if draft.runes then
+			local rune = assert(choices[name], "rune is unavailable for this item: " .. name)
+			totals[name] = (totals[name] or 0) + 1
+			assert(not rune.limit or totals[name] <= rune.limit, "too many copies of " .. name)
+		end
+		selected[index] = name
+	end
+	item.itemSocketCount = count
+	item.runes = selected
+	item:UpdateRunes()
+	item:BuildAndParseRaw()
+end
+
+local function resolveItemDraft(draft)
+	local itemsTab = build.itemsTab
+	local existing = draft.item and assert(itemsTab.items[draft.item], "no item " .. tostring(draft.item))
+	local item
+	if draft.text then
+		local rarity = draft.rarity and draft.rarity:upper() or (existing and existing.rarity) or "RARE"
+		item = new("Item"):Item(draft.text, rarity)
+	elseif draft.base then
+		item = newCraftItem(draft.base, draft.rarity)
+	elseif existing then
+		item = new("Item"):Item(draftSourceText(existing))
+	else
+		error("an item, raw text, or base is required")
+	end
+	assert(item.base, "Path of Building couldn't read the item base")
+	if existing and not draft.copy then
+		assert(existing.type == item.type, "Choose the same item type when editing, or create a new item.")
+	end
+	editDraftAffixes(item, draft)
+	editDraftSockets(item, draft)
+	local changedRolls = false
+	for _, edit in ipairs(draft.rolls or { }) do
+		if edit.kind == "line" then
+			local line = assert(item.rangeLineList[edit.index], "no ranged modifier " .. tostring(edit.index))
+			line.range = draftRoll(edit.roll)
+			changedRolls = true
+		end
+	end
+	if changedRolls then
+		item:BuildAndParseRaw()
+	end
+	local slot
+	if draft.slot then
+		assert(not existing or draft.copy, "an equip slot is only accepted for new items and copies")
+		slot = assert(itemsTab.slots[draft.slot], "no item slot " .. draft.slot)
+		assert(itemsTab:IsItemValidForSlot(item, slot.slotName), item.name .. " can't go in " .. slot.label .. ".")
+	end
+	return item, existing, slot
+end
+
+function af_item_draft(draft)
+	requireCalculated()
+	local item, existing, slot = resolveItemDraft(draft)
+	local itemsTab = build.itemsTab
+	local affixes, rolls, runes, runeChoices = { }, { }, { }, { }
+	if item.crafted then
+		for _, kind in ipairs(draftAffixKinds) do
+			for index, affix in ipairs(item[draftAffixLists[kind]]) do
+				table.insert(affixes, {
+					kind = kind,
+					index = index,
+					id = affix.modId ~= "None" and affix.modId or nil,
+					roll = affix.modId ~= "None" and previewRoll(affix.range or main.defaultItemAffixQuality) or nil,
+					choices = draftAffixChoices(item, kind, index),
+				})
+			end
+		end
+	end
+	for index, mod in ipairs(item.rangeLineList) do
+		table.insert(rolls, { kind = "line", index = index, line = mod.line, roll = previewRoll(mod.range) })
+	end
+	for index = 1, item.itemSocketCount do
+		runes[index] = item.runes[index] or "None"
+	end
+	local maxSockets = draftMaxSockets(item)
+	if maxSockets > 0 then
+		for _, rune in ipairs(itemsTab:GetValidRunesForItem(item)) do
+			table.insert(runeChoices, { name = rune.name, lines = rune.lines, level = rune.req, limit = rune.limit })
+		end
+	end
+	if existing and not draft.copy and not slot then
+		local equipped, otherSet = itemsTab:GetEquippedSlotForItem(existing)
+		slot = not otherSet and equipped or nil
+	end
+	return {
+		name = item.name,
+		base = item.baseName,
+		rarity = item.rarity,
+		text = item:BuildRaw(),
+		tooltip = renderItemTooltip(item, slot),
+		affixes = affixes,
+		rolls = rolls,
+		sockets = item.itemSocketCount,
+		max_sockets = maxSockets,
+		runes = runes,
+		rune_choices = runeChoices,
+	}
+end
+
+function af_craft_item(draft)
+	local item, existing, slot = resolveItemDraft(draft)
+	local itemsTab = build.itemsTab
+	if existing and not draft.copy then
+		item.id = existing.id
+		if item:BuildRaw() == draftSourceText(existing) then
+			return { changed = false }
+		end
+	end
+	itemsTab:AddItem(item, slot ~= nil or draft.copy)
+	if slot then
+		slot:SetSelItemId(item.id)
+	end
+	itemsTab:PopulateSlots()
+	itemsTab:AddUndoState()
+	recalculateSettled()
+	return { changed = true, item = item.id }
 end

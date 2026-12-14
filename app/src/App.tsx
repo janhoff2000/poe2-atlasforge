@@ -33,6 +33,7 @@ import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
+import { ItemsView } from "@/items/ItemsView";
 import { SkillsView } from "@/skills/SkillsView";
 import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -71,7 +72,7 @@ const screenGroups: Screen[][] = [
   [
     { id: "tree", label: "Tree", icon: Network, about: "Spend passive points and see what each node changes." },
     { id: "skills", label: "Skills", icon: Gem, about: "Choose your skill gems and supports, and the weapon sets you use them with." },
-    { id: "items", label: "Items", icon: Shirt, about: "Equip gear and see what an item would change before you swap it." },
+    { id: "items", label: "Items", icon: Shirt, about: "" },
     { id: "calcs", label: "Calcs", icon: Calculator, about: "Every number broken down, so you can see where it comes from." },
   ],
   [
@@ -202,6 +203,8 @@ export default function App() {
               )
             ) : screen.id === "skills" ? (
               <SkillsView result={result} about={screen.about} onResult={setResult} />
+            ) : screen.id === "items" ? (
+              <ItemsView result={result} onResult={setResult} />
             ) : (
               <NotBuiltYet screen={screen} />
             )}

@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
 import { GemHover } from "./GemTooltip";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
@@ -37,6 +38,7 @@ import {
   type SocketGroup,
 } from "@/engine";
 import { NodeHover } from "@/tree/NodeTooltip";
+import { isTyping } from "@/lib/keyboard";
 import { useEngine } from "@/use-engine";
 import { type GemArt, gemArtUrl } from "./gem-art";
 
@@ -59,7 +61,19 @@ export function SkillsView({
   const { value: skills, error: skillsError, set: setSkills } = useEngine(fetchSkills, [result]);
   const [selected, setSelected] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [listWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
+  const [preferredWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
+  const workspace = useRef<HTMLElement>(null);
+  const [maxListWidth, setMaxListWidth] = useState(LIST_WIDTH.max);
+  const listWidth = Math.min(preferredWidth, maxListWidth);
+  useEffect(() => {
+    if (!workspace.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const available = Math.floor(entry.contentRect.width) - MIN_EDITOR_WIDTH;
+      setMaxListWidth(Math.max(LIST_WIDTH.min, Math.min(LIST_WIDTH.max, available)));
+    });
+    observer.observe(workspace.current);
+    return () => observer.disconnect();
+  }, []);
   const { value: options, error: optionsError, set: setOptions } = useEngine(fetchGemOptions, [result]);
   const busyRef = useRef(false);
   const editRef = useRef<(edit: SkillEdit) => void>(() => {});
@@ -122,7 +136,7 @@ export function SkillsView({
   }, []);
 
   return (
-    <HStack fill align="stretch" className="min-h-0">
+    <HStack ref={workspace} fill align="stretch" className="min-h-0 overflow-x-auto">
       <VStack as="aside" aria-label="Skills" className="shrink-0 border-r" style={{ width: listWidth }}>
         <HStack gap="xs" paddingX="md" className="h-12 shrink-0 border-b">
           <Text variant="subheadline" weight="medium">
@@ -164,50 +178,52 @@ export function SkillsView({
         label="Resize the skill list"
         value={listWidth}
         min={LIST_WIDTH.min}
-        max={LIST_WIDTH.max}
-        defaultValue={LIST_WIDTH.default}
+        max={maxListWidth}
+        defaultValue={Math.min(LIST_WIDTH.default, maxListWidth)}
         onChange={setListWidth}
       />
 
-      <ScrollArea className="min-h-0 min-w-0 flex-1">
-        <VStack gap="lg" padding="lg" className="max-w-3xl">
-          {(notice ?? skillsError ?? optionsError) && (
-            <HStack gap="sm" paddingX="md" paddingY="sm" className="rounded-md border border-loss/40 bg-loss/10">
-              <Text variant="subheadline" className="text-loss">
-                {notice ?? skillsError ?? optionsError}
-              </Text>
-              <Spacer />
-              {notice && (
-                <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setNotice(null)}>
-                  <X />
-                </Button>
-              )}
-            </HStack>
-          )}
-          {!skills ? (
-            <Text tone="secondary">Reading the build's skills…</Text>
-          ) : group && shown !== null ? (
-            <GroupEditor
-              key={shown}
-              group={group}
-              index={shown}
-              picker={{ options, characterLevel: result?.stats.character.level ?? null }}
-              onEdit={run}
-            />
-          ) : (
-            <VStack gap="md" align="start">
-              <VStack gap="xs">
-                <Text variant="title3" as="h2">
-                  No skills yet
+      <ScrollArea className="min-h-0 flex-1" style={{ minWidth: MIN_EDITOR_WIDTH }}>
+        <VStack align="center">
+          <VStack gap="lg" padding="md" className="w-full max-w-[1240px]">
+            {(notice ?? skillsError ?? optionsError) && (
+              <HStack gap="sm" paddingX="md" paddingY="sm" className="rounded-md border border-loss/40 bg-loss/10">
+                <Text variant="subheadline" className="text-loss">
+                  {notice ?? skillsError ?? optionsError}
                 </Text>
-                <Text tone="secondary">{about}</Text>
+                <Spacer />
+                {notice && (
+                  <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                    <X />
+                  </Button>
+                )}
+              </HStack>
+            )}
+            {!skills ? (
+              <Text tone="secondary">Reading the build's skills…</Text>
+            ) : group && shown !== null ? (
+              <GroupEditor
+                key={shown}
+                group={group}
+                index={shown}
+                picker={{ options, characterLevel: result?.stats.character.level ?? null }}
+                onEdit={run}
+              />
+            ) : (
+              <VStack gap="md" align="start">
+                <VStack gap="xs">
+                  <Text variant="title3" as="h2">
+                    No skills yet
+                  </Text>
+                  <Text tone="secondary">{about}</Text>
+                </VStack>
+                <Button onClick={() => run({ kind: "new_group" })}>
+                  <Plus />
+                  New skill
+                </Button>
               </VStack>
-              <Button onClick={() => run({ kind: "new_group" })}>
-                <Plus />
-                New skill
-              </Button>
-            </VStack>
-          )}
+            )}
+          </VStack>
         </VStack>
       </ScrollArea>
     </HStack>
@@ -215,6 +231,7 @@ export function SkillsView({
 }
 
 const LIST_WIDTH = { min: 200, max: 480, default: 256 };
+const MIN_EDITOR_WIDTH = 378;
 
 /** A pane width the user dragged, kept for the next time the app opens. */
 function useStoredWidth(key: string, fallback: number): [number, (width: number) => void] {
@@ -300,9 +317,9 @@ function GroupEditor({
   }
 
   return (
-    <VStack gap="xl">
-      <VStack gap="md">
-        <HStack gap="sm">
+    <VStack gap="md">
+      <HStack gap="md" wrap>
+        <HStack fill gap="sm" className="min-w-[220px]">
           <Tooltip>
             <TooltipTrigger asChild>
               <Tag className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
@@ -330,7 +347,7 @@ function GroupEditor({
             </Button>
           )}
         </HStack>
-        <HStack gap="lg" wrap>
+        <HStack gap="md" wrap>
           <HStack gap="xs">
             <LabeledCheckbox
               label="Enabled"
@@ -351,14 +368,14 @@ function GroupEditor({
             </InfoTip>
           </HStack>
         </HStack>
-      </VStack>
+      </HStack>
 
-      <VStack as="section" aria-label="Skill gem and supports" gap="none" className="rounded-lg border bg-background/40">
-        <VStack gap="md" padding="md">
+      <HStack as="section" aria-label="Skill gem and supports" gap="md" align={supports.length ? "start" : "stretch"} wrap>
+        <VStack fill gap="md" padding="md" className="min-w-[min(100%,400px)] rounded-lg border bg-background/40">
           {skillGems.length === 0 ? (
-            <HStack gap="md">
+            <HStack gap="md" wrap>
               <GemIcon gem={null} size="lg" />
-              <VStack fill gap="none" className="min-w-0">
+              <VStack fill gap="none" className="min-w-40">
                 <Text weight="medium">No skill gem yet</Text>
                 <Text variant="subheadline" tone="secondary">
                   Choose the skill, then the supports to socket into it.
@@ -390,10 +407,13 @@ function GroupEditor({
           )}
         </VStack>
 
-        <VStack gap="sm" padding="md" className="border-t">
-          <Text variant="caption1" tone="tertiary">
-            {!group.takes_supports ? "Supports don't apply to this skill" : supports.length ? "Support gems" : "No support gems yet"}
-          </Text>
+        <VStack fill gap="md" padding="md" className="min-w-[min(100%,400px)] rounded-lg border bg-background/40">
+          <HStack justify="between" gap="sm" wrap>
+            <Text as="h3" variant="subheadline" weight="semibold">Support gems</Text>
+            {group.takes_supports && (
+              <GemPicker label="Add support gem" variant="outline" supports group={index} {...picker} onPick={addGem} />
+            )}
+          </HStack>
           {supports.length > 0 && (
             <VStack as="ul" gap="xs">
               {supports.map(({ gem, i }) => (
@@ -401,13 +421,16 @@ function GroupEditor({
               ))}
             </VStack>
           )}
-          {group.takes_supports && (
-            <HStack>
-              <GemPicker label="Add support gem" variant="ghost" supports group={index} {...picker} onPick={addGem} />
-            </HStack>
+          {!supports.length && (
+            <VStack fill gap="sm" align="center" justify="center" paddingY="sm">
+              <GemGlyph aria-hidden className="size-6 text-muted-foreground/60" />
+              <Text variant="footnote" tone="secondary">
+                {group.takes_supports ? "No support gems yet" : "Supports don't apply to this skill"}
+              </Text>
+            </VStack>
           )}
         </VStack>
-      </VStack>
+      </HStack>
     </VStack>
   );
 }
@@ -782,7 +805,7 @@ function GroupIcon({ group }: { group: SocketGroup }) {
   return <GemIcon gem={skill ?? null} size="sm" />;
 }
 
-const ICON_SIZES = { sm: "size-7", lg: "size-14" } as const;
+const ICON_SIZES = { sm: "size-7", lg: "size-[clamp(52px,4.5vw,88px)]" } as const;
 
 /** The gem's art (square for skills, round for supports, as the game draws them), or a gem in
  * its attribute colour for gems without art. */
@@ -820,7 +843,7 @@ function GemPicker({
 }: {
   label: string;
   supports: boolean;
-  variant: "default" | "ghost";
+  variant: "default" | "ghost" | "outline";
   group: number;
   onPick: (gem: GemInfo) => void;
 } & PickerSettings) {
@@ -868,7 +891,8 @@ function GemPicker({
           {label}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-96">
+      <PopoverContent align={supports ? "end" : "start"} flush collisionPadding={8}
+        className="max-h-[var(--radix-popover-content-available-height)] w-[min(24rem,calc(100vw-2rem))]">
         <Command filter={matchGem}>
           <CommandInput placeholder={supports ? "Search supports by name or tag" : "Search skill gems by name or tag"} />
           {options?.sort_by_dps && (
@@ -880,7 +904,7 @@ function GemPicker({
               </Text>
             </HStack>
           )}
-          <CommandList>
+          <CommandList className="max-h-[min(55vh,48rem,calc(var(--radix-popover-content-available-height)-5rem))]">
             <CommandEmpty>{error ?? (gems ? "No gem matches." : "Loading gems…")}</CommandEmpty>
             {sections.map(
               (section) =>
@@ -1136,36 +1160,4 @@ function InfoTip({ label, children }: { label: string; children: React.ReactNode
       </TooltipContent>
     </Tooltip>
   );
-}
-
-function IconButton({
-  label,
-  shortcut,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  shortcut?: string;
-  disabled: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled} onClick={onClick}>
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        {label}
-        {shortcut && ` · ${shortcut}`}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-function isTyping(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }

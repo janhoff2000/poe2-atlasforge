@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Text } from "@/components/ui/text";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nodePreview, type NodeTooltip as NodeTooltipData, type StatChange } from "@/engine";
@@ -34,7 +34,7 @@ const OFFSET = 16;
 const MARGIN = 8;
 
 /** A comparison as a table: stat, change in its own unit, and the relative change where PoB gives one. */
-export function Changes({ heading, changes }: { heading: string; changes: StatChange[] }) {
+export function Changes({ heading, changes }: { heading: ReactNode; changes: StatChange[] }) {
   return (
     <div className="flex flex-col gap-1">
       <div style={{ color: COLOR.normal, fontSize: 13 }}>{heading}</div>

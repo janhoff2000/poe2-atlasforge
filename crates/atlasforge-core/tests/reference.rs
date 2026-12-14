@@ -66,6 +66,15 @@ fn matches_path_of_building() {
         let expected = saved_player_stats(xml);
         engine.load_xml(xml, name).unwrap_or_else(|e| panic!("{name}: {e}"));
         let stats = engine.stats().unwrap();
+        let items = engine.items().unwrap();
+        for slot in &items.slots {
+            if let Some(item) = &slot.item {
+                let draft = atlasforge_core::ItemDraft { item: Some(item.id), ..Default::default() };
+                let preview = engine.item_draft(&draft).unwrap_or_else(|e| panic!("{name} / {}: {e}", slot.label));
+                assert_eq!(preview.rarity, item.rarity);
+            }
+        }
+        assert_eq!(engine.stats().unwrap().output, stats.output, "preview changed {name}");
         let actual: HashMap<&str, f64> = stats
             .output
             .iter()

@@ -1,0 +1,439 @@
+import {
+  CircleDot,
+  ClipboardPaste, Pencil, Hammer, Package,
+  Crown,
+  Diamond,
+  FlaskConical,
+  Footprints,
+  Gem,
+  Hand,
+  Hexagon,
+  Redo2,
+  Shield,
+  Shirt,
+  Sparkle,
+  Sword,
+  Trash2,
+  Undo2,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { IconButton } from "@/components/ui/icon-button";
+import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Inventory } from "./Inventory";
+import { ItemEditor } from "./ItemEditor";
+import { ItemSets } from "./ItemSets";
+import { Picker } from "./Picker";
+import { PasteHint } from "./PasteHint";
+import { GearDrag, type DragItem } from "./drag";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Text } from "@/components/ui/text";
+import { ItemArt } from "./ItemArt";
+import {
+  type CalcResult,
+  editItems,
+  type ItemEdit,
+  items as fetchItems,
+  itemTooltip,
+  type Items,
+  type ItemSlot,
+  type ItemSource,
+} from "@/engine";
+import { isTyping } from "@/lib/keyboard";
+import { useEngine } from "@/use-engine";
+import { Comparison, ItemHover, ItemTooltipView } from "./ItemTooltip";
+
+// Eight cells per axis, with room for slot gaps, panel borders, controls and the paste hint.
+const CELL = "clamp(32px, min((100cqw - 122px) / 8, (100cqh - 326px) / 8), 128px)";
+const GAP = 8;
+const span = (cells: number, extra = 0) => `calc(${cells} * ${CELL} + ${(cells - 1) * GAP + extra}px)`;
+
+/** The equipment slots' place in the game's inventory: size in cells, and the icon an empty slot shows. */
+const SLOT_SHAPES: Record<string, { width: number; height: number; icon: LucideIcon }> = {
+  "Weapon 1": { width: 2, height: 4, icon: Sword },
+  "Weapon 2": { width: 2, height: 4, icon: Shield },
+  Helmet: { width: 2, height: 2, icon: Crown },
+  "Body Armour": { width: 2, height: 3, icon: Shirt },
+  Gloves: { width: 2, height: 2, icon: Hand },
+  Boots: { width: 2, height: 2, icon: Footprints },
+  Belt: { width: 2, height: 1, icon: Diamond },
+  Amulet: { width: 1, height: 1, icon: Gem },
+  "Ring 1": { width: 1, height: 1, icon: CircleDot },
+  "Ring 2": { width: 1, height: 1, icon: CircleDot },
+  "Ring 3": { width: 1, height: 1, icon: CircleDot },
+  "Flask 1": { width: 1, height: 2, icon: FlaskConical },
+  "Flask 2": { width: 1, height: 2, icon: FlaskConical },
+  "Charm 1": { width: 1, height: 1, icon: Sparkle },
+  "Charm 2": { width: 1, height: 1, icon: Sparkle },
+  "Charm 3": { width: 1, height: 1, icon: Sparkle },
+};
+const OTHER_SHAPE = { width: 1, height: 1, icon: Hexagon };
+const shapeOf = (slot: ItemSlot) => SLOT_SHAPES[slot.place] ?? OTHER_SHAPE;
+
+/**
+ * PoB's Items tab, laid out as the game's inventory: what is equipped where, PoB's tooltip for the
+ * selected slot's item, and the build's other items that fit the slot with what each would change.
+ */
+export function ItemsView({
+  result,
+  onResult,
+}: {
+  /** The build as last calculated; the items are read again whenever it changes. */
+  result: CalcResult | null;
+  onResult: (result: CalcResult) => void;
+}) {
+  const { value: items, error, set: setItems } = useEngine(fetchItems, [result]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [inventory, setInventory] = useState(false);
+  const [draft, setDraft] = useState<ItemSource | null>(null);
+  const [drag, setDrag] = useState<DragItem | null>(null);
+  function select(name: string) {
+    setSelected(name);
+    setInventory(false);
+  }
+  const busyRef = useRef(false);
+  const editRef = useRef<(edit: ItemEdit) => void>(() => {});
+
+  async function run(edit: ItemEdit) {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    try {
+      const change = await editItems(edit);
+      setItems(change.items);
+      setNotice(change.message);
+      if (change.result) onResult(change.result);
+      const added = change.added;
+      if (added !== null) {
+        const equipped = change.items.slots.find(slot => slot.item?.id === added);
+        if (equipped) setSelected(equipped.name);
+        else setInventory(true);
+      }
+      if (change.message && edit.kind === "craft") throw new Error(change.message);
+      return !change.message;
+    } catch (err) {
+      if (edit.kind === "craft") throw err;
+      setNotice(String(err));
+      return false;
+    } finally {
+      busyRef.current = false;
+    }
+  }
+  editRef.current = (edit) => void run(edit);
+
+  useEffect(() => {
+    if (draft) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target)) return;
+      const key = e.key.toLowerCase();
+      const kind = key === "y" || (key === "z" && e.shiftKey) ? "redo" : key === "z" ? "undo" : null;
+      if (!kind) return;
+      e.preventDefault();
+      editRef.current({ kind });
+    }
+    function onPaste(e: ClipboardEvent) {
+      if (isTyping(e.target)) return;
+      const text = e.clipboardData?.getData("text/plain").trim();
+      if (!text) return;
+      e.preventDefault();
+      editRef.current({ kind: "paste", text });
+    }
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, [draft]);
+
+  const slots = items?.slots ?? [];
+  const shown =
+    slots.find((slot) => slot.name === selected) ??
+    slots.find((slot) => selected && slot.place === slotPlace(selected)) ??
+    slots.find((slot) => slot.item) ??
+    slots[0] ??
+    null;
+
+  return (
+    <GearDrag.Provider value={{source:drag, start:setDrag, equip: editRef.current}}>
+    <HStack fill align="stretch" className="min-h-0 overflow-x-auto scheme-dark">
+      <ScrollArea className="min-h-0 min-w-[378px] shrink-0" style={{
+        containerType: "size",
+        width: inventory ? "min(55%, 660px)" : "max(min(60%, 100% - 280px), 100% - 440px)",
+      }}>
+        <VStack align="center">
+          <VStack gap="lg" padding="md" style={{ width: span(8, 66) }}>
+            <HStack gap="sm" wrap>
+              {items && <ItemSets items={items} onEdit={run} />}
+              {items && (
+                <SegmentedControl
+                  label="Weapon set"
+                  options={["I", "II", "III"].slice(0, items.weapon_sets)}
+                  value={items.weapon_set - 1}
+                  onChange={(index) => run({ kind: "weapon_set", set: index + 1 })}
+                />
+              )}
+              <Spacer />
+              <IconButton label="Undo" shortcut="Ctrl+Z" disabled={!items?.can_undo} onClick={() => run({ kind: "undo" })}>
+                <Undo2 />
+              </IconButton>
+              <IconButton label="Redo" shortcut="Ctrl+Y" disabled={!items?.can_redo} onClick={() => run({ kind: "redo" })}>
+                <Redo2 />
+              </IconButton>
+            </HStack>
+
+            {(notice ?? error) && (
+              <HStack gap="sm" paddingX="md" paddingY="sm" className="rounded-md border border-loss/40 bg-loss/10">
+                <Text variant="subheadline" className="text-loss">
+                  {notice ?? error}
+                </Text>
+                <Spacer />
+                {notice && (
+                  <Button variant="ghost" size="icon-xs" aria-label="Dismiss" onClick={() => setNotice(null)}>
+                    <X />
+                  </Button>
+                )}
+              </HStack>
+            )}
+
+            {!items ? (
+              !error && <Text tone="secondary">Reading the build's items…</Text>
+            ) : (
+              <VStack gap="lg" align="start">
+                <HStack gap="xs" wrap>
+                  <Button size="sm" variant={inventory ? "secondary" : "outline"} aria-pressed={inventory} onClick={() => setInventory(!inventory)}>
+                    <Package /> Inventory ({items.items.length})
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setDraft({})}><Hammer /> Craft</Button>
+                  <Button size="sm" variant="outline" onClick={() => setDraft({text:""})}><ClipboardPaste /> Paste</Button>
+                </HStack>
+                <PaperDoll items={items} selected={shown?.name ?? null} onSelect={select} />
+                <OtherSlots items={items} selected={shown?.name ?? null} onSelect={select} />
+                <PasteHint />
+              </VStack>
+            )}
+          </VStack>
+        </VStack>
+      </ScrollArea>
+      {items && (inventory ? (
+        <VStack as="aside" fill gap="md" padding="md" className="min-w-[280px] overflow-y-auto border-l">
+          <HStack justify="between"><Text variant="headline">Build inventory</Text>
+            <IconButton label="Back to slot" disabled={false} onClick={() => setInventory(false)}><X /></IconButton>
+          </HStack>
+          <Inventory items={items} onEdit={run} onOpen={item => setDraft({item})} onSelect={select} />
+        </VStack>
+      ) : shown && <SlotPanel key={shown.name} items={items} slot={shown} onEdit={run} onOpen={setDraft} />)}
+      <Dialog open={draft !== null} onOpenChange={open => { if (!open) setDraft(null); }}>
+        <DialogContent className="scheme-dark sm:max-w-[min(920px,95vw)]" aria-describedby={undefined}>
+          <DialogTitle>{draft?.item ? "Edit item" : draft?.text === "" ? "Paste item" : "Craft item"}</DialogTitle>
+          {draft && <ItemEditor initial={draft} onSave={async next => {
+            const saved = await run({kind:"craft", draft:next});
+            if (saved) setDraft(null);
+            return saved;
+          }} />}
+        </DialogContent>
+      </Dialog>
+    </HStack>
+    </GearDrag.Provider>
+  );
+}
+
+/** "Weapon 1" for "Weapon 1 Swap", so the selection follows a weapon slot when the weapon set changes. */
+function slotPlace(name: string): string {
+  return name.replace(" Swap", "").replace(" Set 3", "");
+}
+
+/** The equipped gear where the game's inventory puts it, then the flasks and charms under it. */
+function PaperDoll({ items, selected, onSelect }: { items: Items; selected: string | null; onSelect: (slot: string) => void }) {
+  const at = (place: string) => items.slots.find((slot) => slot.place === place && !slot.parent && slot.node === null);
+  const cell = (place: string) => {
+    const slot = at(place);
+    return slot ? <SlotCell slot={slot} selected={slot.name === selected} onSelect={onSelect} /> : <EmptyCell place={place} />;
+  };
+  const height = span(6, GAP);
+  const flasks = ["Flask 1", "Flask 2"].map(at).filter((slot) => slot !== undefined);
+  const charms = ["Charm 1", "Charm 2", "Charm 3"].map(at).filter((slot) => slot !== undefined);
+  const ring3 = at("Ring 3");
+
+  return (
+    <VStack as="section" aria-label="Equipment" gap="md" padding="md" className="rounded-lg border bg-background/40">
+      <HStack gap="sm" align="start">
+        <VStack justify="between" style={{ height }}>
+          {cell("Weapon 1")}
+          {cell("Gloves")}
+        </VStack>
+        <VStack gap="sm" justify="center" style={{ height }}>
+          {cell("Ring 1")}
+          {ring3 && <SlotCell slot={ring3} selected={ring3.name === selected} onSelect={onSelect} />}
+        </VStack>
+        <VStack justify="between" style={{ height }}>
+          {cell("Helmet")}
+          {cell("Body Armour")}
+          {cell("Belt")}
+        </VStack>
+        <VStack gap="sm" justify="center" style={{ height }}>
+          {cell("Amulet")}
+          {cell("Ring 2")}
+        </VStack>
+        <VStack justify="between" style={{ height }}>
+          {cell("Weapon 2")}
+          {cell("Boots")}
+        </VStack>
+      </HStack>
+      <HStack gap="sm" align="end">
+        {flasks.map((slot) => (
+          <SlotCell key={slot.name} slot={slot} selected={slot.name === selected} onSelect={onSelect} />
+        ))}
+        <Spacer />
+        {charms.map((slot) => (
+          <SlotCell key={slot.name} slot={slot} selected={slot.name === selected} onSelect={onSelect} />
+        ))}
+      </HStack>
+    </VStack>
+  );
+}
+
+/** Jewel sockets on the tree and on items, and any other slot PoB offers (transcendent limbs, coins). */
+function OtherSlots({ items, selected, onSelect }: { items: Items; selected: string | null; onSelect: (slot: string) => void }) {
+  const doll = new Set(Object.keys(SLOT_SHAPES));
+  const others = items.slots.filter(
+    (slot) => (slot.node !== null || slot.parent !== null || !doll.has(slot.place)) && (slot.item || slot.choices.length > 0 || slot.node !== null),
+  );
+  if (others.length === 0) return null;
+  return (
+    <VStack as="section" aria-label="Jewels and other slots" gap="sm">
+      <Text variant="caption1" weight="medium" tone="tertiary" as="h2">
+        Jewels and other slots
+      </Text>
+      <HStack gap="sm" wrap>
+        {others.map((slot) => (
+          <VStack key={slot.name} gap="xs" align="center">
+            <SlotCell slot={slot} selected={slot.name === selected} onSelect={onSelect} />
+            <Text variant="caption2" tone="tertiary">
+              {slot.label}
+            </Text>
+          </VStack>
+        ))}
+      </HStack>
+    </VStack>
+  );
+}
+
+/** A slot as an inventory cell: the item's picture on its rarity's colour, or the slot's outline when empty. */
+function SlotCell({ slot, selected, onSelect }: { slot: ItemSlot; selected: boolean; onSelect: (slot: string) => void }) {
+  const shape = shapeOf(slot);
+  const item = slot.item;
+  const drag = useContext(GearDrag);
+  const source = drag?.source;
+  const accepts = source && (!("id" in source) || slot.choices.includes(source.id));
+  const color = item?.color ?? null;
+  const switchedOff = slot.active === false && item !== null;
+  const label = item ? `${slot.label}: ${item.name}${switchedOff ? " (off)" : ""}` : `${slot.label}: empty`;
+
+  return (
+    <ItemHover item={item ? { id: item.id, slot: slot.name } : null}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={selected}
+        onDragOver={event => { if (accepts) event.preventDefault(); }}
+        onDrop={event => {
+          if (!accepts || !drag) return;
+          event.preventDefault();
+          drag.start(null);
+          drag.equip("id" in source ? {kind:"equip", slot:slot.name, item:source.id}
+            : {kind:"import_item", slot:slot.name, name:source.name, rare:source.rare});
+          onSelect(slot.name);
+        }}
+        onClick={() => onSelect(slot.name)}
+        className={`rounded-md border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 ${
+          selected || (accepts && "id" in source) ? "ring-2 ring-primary" : "hover:border-foreground/30"
+        } ${switchedOff ? "opacity-45" : ""}`}
+        style={{
+          width: span(shape.width),
+          height: span(shape.height),
+          borderColor: color ? `color-mix(in srgb, ${color} 55%, transparent)` : undefined,
+          background: color
+            ? `radial-gradient(circle at 50% 45%, color-mix(in srgb, ${color} 16%, transparent), color-mix(in srgb, ${color} 5%, transparent) 75%)`
+            : "var(--color-muted)",
+        }}
+      >
+        <ZStack padding="xs" className="size-full" style={{ gridTemplate: "100% / 100%" }}>
+          {item ? <ItemArt item={item} icon={shape.icon} /> : (
+            <shape.icon aria-hidden className="text-muted-foreground/50" size={`clamp(20px, ${CELL} * 0.4, 36px)`} />
+          )}
+        </ZStack>
+      </button>
+    </ItemHover>
+  );
+}
+
+/** A slot this build doesn't have, kept so the inventory keeps its shape. */
+function EmptyCell({ place }: { place: string }) {
+  const shape = SLOT_SHAPES[place] ?? OTHER_SHAPE;
+  return <VStack aria-hidden style={{ width: span(shape.width), height: span(shape.height) }} />;
+}
+
+function SlotPanel({ items, slot, onEdit, onOpen }: {
+  items: Items; slot: ItemSlot; onEdit: (edit: ItemEdit) => Promise<boolean>; onOpen: (draft: ItemSource) => void;
+}) {
+  const [source, setSource] = useState(slot.item ? 0 : 1);
+  const item = slot.item;
+  const target = item ? JSON.stringify({ id: item.id, slot: slot.name }) : null;
+  const { value: tooltip, error } = useEngine(target ? () => itemTooltip(JSON.parse(target)) : null, [target, items]);
+  const activeId = useId();
+  return (
+    <VStack as="aside" aria-label={slot.label} fill className="min-w-[280px] max-w-[440px] border-l">
+      <HStack gap="sm" paddingX="md" className="h-12 shrink-0 border-b">
+        <Text variant="subheadline" weight="medium">
+          {slot.label}
+        </Text>
+        <Spacer />
+        {item && <IconButton label="Edit item" disabled={false} onClick={() => onOpen({item:item.id, slot:slot.name})}><Pencil /></IconButton>}
+        {slot.active !== null && item && (
+          <HStack gap="xs">
+            <Checkbox
+              id={activeId}
+              checked={slot.active}
+              onCheckedChange={(checked) => onEdit({ kind: "active", slot: slot.name, active: checked === true })}
+            />
+            <Text as="label" htmlFor={activeId} variant="footnote" className="cursor-pointer">
+              In use
+            </Text>
+          </HStack>
+        )}
+        {item && (
+          <IconButton label="Take it off" disabled={false} onClick={() => onEdit({ kind: "equip", slot: slot.name })}>
+            <X />
+          </IconButton>
+        )}
+        {item && (
+          <IconButton label="Remove from the build" disabled={false} onClick={() => onEdit({ kind: "delete", item: item.id })}>
+            <Trash2 />
+          </IconButton>
+        )}
+      </HStack>
+      <HStack padding="sm">
+        <SegmentedControl stretch label="Item source" options={["Details", "Build", "Uniques", "Rares"]} value={source} onChange={setSource} />
+      </HStack>
+      <VStack fill gap="sm" padding="sm" className="min-h-0 overflow-y-auto" key={source}>
+        {source !== 0 ? (
+          <Picker items={items} slot={slot} source={source} onOpen={onOpen} onEdit={async edit => {
+            if (await onEdit(edit)) setSource(0);
+          }} />
+        ) : !item ? <Text tone="secondary">Nothing equipped here.</Text>
+          : tooltip ? <VStack gap="md" className="max-w-[480px]">
+              <ItemTooltipView tooltip={{ ...tooltip, comparisons: [] }} />
+              {tooltip.comparisons.map((comparison, i) => <Comparison key={i} comparison={comparison} />)}
+            </VStack>
+          : error ? <Text className="text-loss">{error}</Text>
+          : <Text tone="secondary">Reading item…</Text>}
+      </VStack>
+    </VStack>
+  );
+}

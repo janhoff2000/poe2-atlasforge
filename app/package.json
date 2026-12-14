@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "lint": "oxlint --deny-warnings",
     "fetch-gem-art": "bun scripts/fetch-gem-art.ts",
+    "fetch-item-art": "bun scripts/fetch-item-art.ts",
     "tauri": "tauri"
   },
   "dependencies": {

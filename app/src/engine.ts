@@ -24,6 +24,19 @@ export type GemRef = bindings.GemRef_Deserialize;
 export type GemTooltip = bindings.GemTooltip_Serialize;
 export type GrantedBy = bindings.GrantedBy_Serialize;
 export type GroupSkill = bindings.GroupSkill_Serialize;
+export type ItemComparison = bindings.ItemComparison_Serialize;
+export type ItemEdit = bindings.ItemEdit_Deserialize;
+export type CatalogItem = bindings.CatalogItem_Serialize;
+export type ItemDraft = bindings.ItemDraft_Deserialize;
+export type ItemSource = Pick<ItemDraft, "item" | "slot" | "text">;
+export type ItemPreview = bindings.ItemPreview_Serialize;
+export type ItemEntry = bindings.ItemEntry_Serialize;
+export type ItemRef = bindings.ItemRef_Deserialize;
+export type ItemSlot = bindings.ItemSlot_Serialize;
+export type ItemSummary = bindings.ItemSummary_Serialize;
+export type ItemTooltip = bindings.ItemTooltip_Serialize;
+export type Items = bindings.Items_Serialize;
+export type ItemsChange = bindings.ItemsChange_Serialize;
 export type LineState = bindings.LineState;
 export type NodeChoice = bindings.NodeChoice_Serialize;
 export type NodeClick = bindings.NodeClick_Serialize;
@@ -64,6 +77,13 @@ export const {
   setGemOptions,
   rankGems,
   gemTooltip,
+  items,
+  itemTooltip,
+  itemCatalog,
+  catalogTooltip,
+  itemDraft,
+  itemBases,
+  editItems,
 } = commands;
 
 /** Clicks a passive node as in PoB: removes it if allocated, else allocates it with its path. */

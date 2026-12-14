@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atlasforge_core::{
-    list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, SavedBuild,
+    list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview, SavedBuild,
     SkillEdit, Skills, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
@@ -204,6 +204,64 @@ async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result
     .await
 }
 
+/// What a change on the Items tab did: the recalculated build and the items as they are now, or
+/// why PoB refused.
+#[derive(Serialize, specta::Type)]
+struct ItemsChange {
+    result: Option<CalcResult>,
+    items: Items,
+    message: Option<String>,
+    /// The item a paste added.
+    added: Option<u32>,
+}
+
+#[tauri::command]
+async fn item_bases(
+    engine: State<'_, EngineHandle>,
+    slot: Option<String>,
+) -> Result<Vec<String>, String> {
+    run(&engine, move |engine| engine.item_bases(slot.as_deref())).await
+}
+
+#[tauri::command]
+async fn item_draft(engine: State<'_, EngineHandle>, draft: atlasforge_core::ItemDraft) -> Result<atlasforge_core::ItemPreview, String> {
+    run(&engine, move |engine| engine.item_draft(&draft)).await
+}
+
+#[tauri::command]
+async fn item_catalog(engine: State<'_, EngineHandle>, slot: String, rare: bool, sort: String) -> Result<Vec<atlasforge_core::CatalogItem>, String> {
+    run(&engine, move |engine| engine.item_catalog(&slot, rare, &sort)).await
+}
+
+#[tauri::command]
+async fn catalog_tooltip(engine: State<'_, EngineHandle>, slot: String, name: String, rare: bool) -> Result<ItemTooltip, String> {
+    run(&engine, move |engine| engine.catalog_tooltip(&slot, &name, rare)).await
+}
+
+/// The Items tab's slots and items.
+#[tauri::command]
+async fn items(engine: State<'_, EngineHandle>) -> Result<Items, String> {
+    run(&engine, |engine| engine.items()).await
+}
+
+/// PoB's tooltip for an item, with what equipping it would change.
+#[tauri::command]
+async fn item_tooltip(engine: State<'_, EngineHandle>, item: ItemRef) -> Result<ItemTooltip, String> {
+    run(&engine, move |engine| engine.item_tooltip(&item)).await
+}
+
+/// Makes a change on the Items tab as PoB does, and recalculates.
+#[tauri::command]
+async fn edit_items(engine: State<'_, EngineHandle>, edit: ItemEdit) -> Result<ItemsChange, String> {
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let change = engine.edit_items(&edit)?;
+        let result = if change.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        Ok(ItemsChange { result, items: engine.items()?, message: change.message, added: change.item })
+    })
+    .await
+}
+
 /// The tree tab's history buttons.
 #[derive(Deserialize, specta::Type)]
 #[serde(deny_unknown_fields, rename_all = "lowercase")]
@@ -315,6 +373,13 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             set_gem_options,
             rank_gems,
             gem_tooltip,
+            items,
+            item_tooltip,
+            item_catalog,
+            item_draft,
+            item_bases,
+            catalog_tooltip,
+            edit_items,
         ])
         .dangerously_cast_bigints_to_number()
         .semantic_types(specta_typescript::semantic::Configuration::empty().enable_lossless_floats())

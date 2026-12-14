@@ -1,0 +1,149 @@
+//! The Items tab: items are pasted, equipped and switched as PoB's controls do it.
+
+use atlasforge_core::{Engine, EngineConfig, ItemEdit, ItemRef, Items, TooltipLine};
+
+const RING: &str = "Item Class: Rings
+Rarity: Rare
+Golem Loop
+Ruby Ring
+--------
+Requires: Level 8
+--------
+Item Level: 40
+--------
++25% to Fire Resistance (implicit)
+--------
++40 to maximum Life
++30% to Cold Resistance";
+
+const LIFE_FLASK: &str = "Item Class: Life Flasks
+Rarity: Normal
+Gargantuan Life Flask
+--------
+Recovers 1460 Life over 3 Seconds
+Consumes 10 of 75 Charges on use
+--------
+Item Level: 50";
+
+fn edit(engine: &mut Engine, edit: ItemEdit) -> Option<u32> {
+    let result = engine.edit_items(&edit).expect("edit");
+    assert!(result.changed, "{edit:?} changed nothing: {:?}", result.message);
+    result.item
+}
+
+fn slot<'a>(items: &'a Items, name: &str) -> &'a atlasforge_core::ItemSlot {
+    items.slots.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{name} is listed"))
+}
+
+fn text(lines: &[TooltipLine]) -> String {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            TooltipLine::Text { runs, .. } => Some(runs.iter().map(|r| r.text.as_str()).collect::<String>()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn stat(engine: &mut Engine, name: &str) -> f64 {
+    engine.stats().expect("stats").output.get(name).copied().unwrap_or(0.0)
+}
+
+#[test]
+fn equipping_items_works_as_in_pob() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+
+    let items = engine.items().expect("items");
+    assert!(items.items.is_empty());
+    assert_eq!((items.weapon_set, items.weapon_sets), (1, 2));
+    assert_eq!(items.item_sets.len(), 1);
+    let names: Vec<&str> = items.slots.iter().map(|s| s.name.as_str()).collect();
+    for name in ["Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt", "Flask 1", "Charm 1"] {
+        assert!(names.contains(&name), "{name} is listed: {names:?}");
+    }
+    assert!(!names.contains(&"Weapon 1 Swap"), "only the active weapon set's weapons");
+    assert_eq!(slot(&items, "Flask 1").active, Some(false));
+    assert_eq!(slot(&items, "Helmet").active, None);
+
+    let life = stat(&mut engine, "Life");
+    let ring = edit(&mut engine, ItemEdit::Paste { text: RING.into() }).expect("the pasted ring's id");
+    let items = engine.items().expect("items");
+    let equipped = slot(&items, "Ring 1").item.as_ref().expect("PoB equips a pasted item into the first empty slot");
+    assert_eq!((equipped.id, equipped.title.as_deref(), equipped.base.as_deref()), (ring, Some("Golem Loop"), Some("Ruby Ring")));
+    assert_eq!(equipped.rarity, "RARE");
+    assert!(equipped.color.as_deref().is_some_and(|c| c.starts_with('#')));
+    assert_eq!(slot(&items, "Ring 2").choices, [ring], "the ring can go in either ring slot");
+    assert!(slot(&items, "Helmet").choices.is_empty());
+    assert_eq!(items.items[0].slot.as_deref(), Some("Ring 1"));
+    assert!(stat(&mut engine, "Life") > life + 39.0, "the ring's life counts");
+
+    let tooltip = engine.item_tooltip(&ItemRef { id: ring, slot: Some("Ring 2".into()) }).expect("tooltip");
+    assert_eq!(tooltip.rarity, "RARE");
+    let lines = text(&tooltip.lines);
+    assert!(lines.starts_with("Golem Loop\nRuby Ring"), "{lines}");
+    assert!(lines.contains("+40 to maximum Life") && lines.contains("+30% to Cold Resistance"), "{lines}");
+    assert!(!lines.contains("Tip:"), "PoB's tips name its own keys");
+    assert_eq!(tooltip.comparisons.len(), 1, "only the slot asked about");
+    let heading: String = tooltip.comparisons[0].heading[0].iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(heading, "Equipping this item in Ring 2 will give you:");
+    let more_life = tooltip.comparisons[0].changes.iter().find(|c| c.label == "Total Life").expect("a second ring adds life");
+    assert!(more_life.better && more_life.change.starts_with('+'), "{more_life:?}");
+
+    let removing = engine.item_tooltip(&ItemRef { id: ring, slot: Some("Ring 1".into()) }).expect("tooltip");
+    let heading: String = removing.comparisons[0].heading[0].iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(heading, "Removing this item from Ring 1 will give you:");
+    let lost_life = removing.comparisons[0].changes.iter().find(|c| c.label == "Total Life").expect("life changes");
+    assert!(!lost_life.better && lost_life.change.starts_with('-'), "{lost_life:?}");
+
+    edit(&mut engine, ItemEdit::Equip { slot: "Ring 1".into(), item: None });
+    assert!(slot(&engine.items().expect("items"), "Ring 1").item.is_none());
+    assert!((stat(&mut engine, "Life") - life).abs() < 0.01);
+    let refused = engine.edit_items(&ItemEdit::Equip { slot: "Helmet".into(), item: Some(ring) }).expect("edit");
+    assert!(!refused.changed && refused.message.is_some(), "a ring can't go on the head");
+
+    edit(&mut engine, ItemEdit::Undo);
+    let items = engine.items().expect("items");
+    assert_eq!(slot(&items, "Ring 1").item.as_ref().map(|i| i.id), Some(ring), "undo puts the ring back");
+    assert!(items.can_redo);
+    edit(&mut engine, ItemEdit::Redo);
+    assert!(slot(&engine.items().expect("items"), "Ring 1").item.is_none());
+
+    let unreadable = engine.edit_items(&ItemEdit::Paste { text: "not an item".into() }).expect("edit");
+    assert!(!unreadable.changed && unreadable.message.is_some());
+
+    edit(&mut engine, ItemEdit::Delete { item: ring });
+    assert!(engine.items().expect("items").items.is_empty());
+}
+
+#[test]
+fn flasks_and_weapon_sets_switch_as_in_pob() {
+    let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
+    engine.new_build().expect("new build");
+
+    let flask = edit(&mut engine, ItemEdit::Paste { text: LIFE_FLASK.into() }).expect("the flask's id");
+    let items = engine.items().expect("items");
+    assert_eq!(slot(&items, "Flask 1").item.as_ref().map(|i| i.id), Some(flask));
+    assert_eq!(slot(&items, "Flask 1").active, Some(false));
+
+    let tooltip = engine.item_tooltip(&ItemRef { id: flask, slot: Some("Flask 1".into()) }).expect("tooltip");
+    let heading: String = tooltip.comparisons[0].heading[0].iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(heading, "Activating this flask will give you:");
+
+    edit(&mut engine, ItemEdit::Active { slot: "Flask 1".into(), active: true });
+    edit(&mut engine, ItemEdit::Undo);
+    assert_eq!(slot(&engine.items().unwrap(), "Flask 1").active, Some(false));
+    edit(&mut engine, ItemEdit::Redo);
+    assert_eq!(slot(&engine.items().expect("items"), "Flask 1").active, Some(true));
+    let refused = engine.edit_items(&ItemEdit::Active { slot: "Flask 2".into(), active: true }).expect("edit");
+    assert!(!refused.changed && refused.message.is_some(), "an empty slot has nothing to switch on");
+
+    edit(&mut engine, ItemEdit::WeaponSet { set: 2 });
+    let items = engine.items().expect("items");
+    assert_eq!(items.weapon_set, 2);
+    let names: Vec<&str> = items.slots.iter().map(|s| s.name.as_str()).collect();
+    assert!(names.contains(&"Weapon 1 Swap") && !names.contains(&"Weapon 1"), "{names:?}");
+    assert_eq!(slot(&items, "Weapon 1 Swap").place, "Weapon 1");
+    assert!(engine.edit_items(&ItemEdit::WeaponSet { set: 3 }).is_err(), "no third set without the passive");
+}

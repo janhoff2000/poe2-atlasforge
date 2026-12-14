@@ -46,6 +46,16 @@ export const commands = {
 	rankGems: (group: number, supports: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GemRanking_Serialize>("rank_gems", { group, supports }, options),
 	/** PoB's tooltip for a gem in a socket group, or for any gem as the gem picker would add it. */
 	gemTooltip: (gem: GemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<GemTooltip_Serialize>("gem_tooltip", { gem }, options),
+	/** The Items tab's slots and items. */
+	items: (options?: InvokeOptions) => __TAURI_INVOKE<Items_Serialize>("items", undefined, options),
+	/** PoB's tooltip for an item, with what equipping it would change. */
+	itemTooltip: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("item_tooltip", { item }, options),
+	itemCatalog: (slot: string, rare: boolean, sort: string, options?: InvokeOptions) => __TAURI_INVOKE<CatalogItem_Serialize[]>("item_catalog", { slot, rare, sort }, options),
+	itemDraft: (draft: ItemDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemPreview_Serialize>("item_draft", { draft }, options),
+	itemBases: (slot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("item_bases", { slot }, options),
+	catalogTooltip: (slot: string, name: string, rare: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("catalog_tooltip", { slot, name, rare }, options),
+	/** Makes a change on the Items tab as PoB does, and recalculates. */
+	editItems: (edit: ItemEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemsChange_Serialize>("edit_items", { edit }, options),
 };
 
 /** Built-in Tauri events */
@@ -178,6 +188,28 @@ export type CalcResult_Serialize = {
 	allocation: TreeAllocation_Serialize,
 	/**  Time the engine spent on the action (load + calculate), in milliseconds. */
 	elapsed_ms: number,
+};
+
+export type CatalogItem = CatalogItem_Serialize | CatalogItem_Deserialize;
+
+export type CatalogItem_Deserialize = {
+	item: ItemSummary_Deserialize,
+	raw: string,
+	category: string,
+	league?: string | null,
+	obtainable: boolean,
+	meets_level: boolean,
+	meets_attributes: boolean,
+};
+
+export type CatalogItem_Serialize = {
+	item: ItemSummary_Serialize,
+	raw: string,
+	category: string,
+	league: string | null,
+	obtainable: boolean,
+	meets_level: boolean,
+	meets_attributes: boolean,
 };
 
 export type CharacterInfo = CharacterInfo_Serialize | CharacterInfo_Deserialize;
@@ -627,6 +659,399 @@ export type GroupSkill_Serialize = {
 	part: number,
 	/**  Why PoB's calculation turned the skill off ("This skill requires a Shield"). */
 	disabled: string | null,
+};
+
+export type ItemAffixChoice = {
+	id: string,
+	label: string,
+	lines: string[],
+	level: number,
+	has_range: boolean,
+};
+
+export type ItemAffixEdit = ItemAffixEdit_Serialize | ItemAffixEdit_Deserialize;
+
+export type ItemAffixEdit_Deserialize = {
+	kind: string,
+	index: number,
+	id?: string | null,
+	roll?: number | null,
+};
+
+export type ItemAffixEdit_Serialize = {
+	kind: string,
+	index: number,
+	id?: string,
+	roll?: number,
+};
+
+export type ItemAffixSlot = ItemAffixSlot_Serialize | ItemAffixSlot_Deserialize;
+
+export type ItemAffixSlot_Deserialize = {
+	kind: string,
+	index: number,
+	id?: string | null,
+	roll?: number | null,
+	choices: ItemAffixChoice[],
+};
+
+export type ItemAffixSlot_Serialize = {
+	kind: string,
+	index: number,
+	id: string | null,
+	roll: number | null,
+	choices: ItemAffixChoice[],
+};
+
+export type ItemComparison = ItemComparison_Serialize | ItemComparison_Deserialize;
+
+export type ItemComparison_Deserialize = {
+	/**
+	 *  PoB's heading, such as "Equipping this item in Gloves will give you:" and "(replacing ...)",
+	 *  one entry per line.
+	 */
+	heading: ColorRun[][],
+	changes: StatChange_Deserialize[],
+};
+
+export type ItemComparison_Serialize = {
+	/**
+	 *  PoB's heading, such as "Equipping this item in Gloves will give you:" and "(replacing ...)",
+	 *  one entry per line.
+	 */
+	heading: ColorRun[][],
+	changes: StatChange_Serialize[],
+};
+
+export type ItemDraft = ItemDraft_Serialize | ItemDraft_Deserialize;
+
+export type ItemDraft_Deserialize = {
+	item?: number | null,
+	text?: string | null,
+	base?: string | null,
+	rarity?: string | null,
+	copy: boolean,
+	slot?: string | null,
+	affixes: ItemAffixEdit_Deserialize[],
+	rolls: ItemRollEdit[],
+	sockets?: number | null,
+	runes?: string[] | null,
+};
+
+export type ItemDraft_Serialize = {
+	item?: number,
+	text?: string,
+	base?: string,
+	rarity?: string,
+	copy: boolean,
+	slot?: string,
+	affixes: ItemAffixEdit_Serialize[],
+	rolls: ItemRollEdit[],
+	sockets?: number,
+	runes?: string[],
+};
+
+/**  A change on the Items tab, as PoB's controls make it. */
+export type ItemEdit = ItemEdit_Serialize | ItemEdit_Deserialize;
+
+/**  A change on the Items tab, as PoB's controls make it. */
+export type ItemEdit_Deserialize = { kind: "craft"; draft: ItemDraft_Deserialize } | { kind: "import_item"; slot: string; name: string; rare: boolean } | 
+/**  Puts an item in a slot, or empties it with `item` `None`. */
+{ kind: "equip"; slot: string; item?: number | null } | 
+/**  Switches the flask or charm in a slot on or off. */
+{ kind: "active"; slot: string; active: boolean } | 
+/**  The weapon set in use, from 1. */
+{ kind: "weapon_set"; set: number } | { kind: "item_set"; id: number } | { kind: "create_item_set"; title: string } | { kind: "copy_item_set"; id: number; title: string } | { kind: "rename_item_set"; id: number; title: string } | { kind: "delete_item_set"; id: number } | 
+/**  Adds an item copied in the game (Ctrl+C over it) and equips it where a slot for it is empty. */
+{ kind: "paste"; text: string } | 
+/**  Removes an item from the build. */
+{ kind: "delete"; item: number } | { kind: "duplicate"; item: number } | { kind: "quick_equip"; item: number; second: boolean } | { kind: "sort_items" } | { kind: "delete_unused" } | { kind: "undo" } | { kind: "redo" };
+
+/**  A change on the Items tab, as PoB's controls make it. */
+export type ItemEdit_Serialize = { kind: "craft"; draft: ItemDraft_Serialize } | { kind: "import_item"; slot: string; name: string; rare: boolean } | 
+/**  Puts an item in a slot, or empties it with `item` `None`. */
+{ kind: "equip"; slot: string; item?: number } | 
+/**  Switches the flask or charm in a slot on or off. */
+{ kind: "active"; slot: string; active: boolean } | 
+/**  The weapon set in use, from 1. */
+{ kind: "weapon_set"; set: number } | { kind: "item_set"; id: number } | { kind: "create_item_set"; title: string } | { kind: "copy_item_set"; id: number; title: string } | { kind: "rename_item_set"; id: number; title: string } | { kind: "delete_item_set"; id: number } | 
+/**  Adds an item copied in the game (Ctrl+C over it) and equips it where a slot for it is empty. */
+{ kind: "paste"; text: string } | 
+/**  Removes an item from the build. */
+{ kind: "delete"; item: number } | { kind: "duplicate"; item: number } | { kind: "quick_equip"; item: number; second: boolean } | { kind: "sort_items" } | { kind: "delete_unused" } | { kind: "undo" } | { kind: "redo" };
+
+export type ItemEntry = ItemEntry_Serialize | ItemEntry_Deserialize;
+
+export type ItemEntry_Deserialize = {
+	item: ItemSummary_Deserialize,
+	/**  The slot of the active item set it is in. */
+	slot?: string | null,
+};
+
+export type ItemEntry_Serialize = {
+	item: ItemSummary_Serialize,
+	/**  The slot of the active item set it is in. */
+	slot: string | null,
+};
+
+export type ItemPreview = ItemPreview_Serialize | ItemPreview_Deserialize;
+
+export type ItemPreview_Deserialize = {
+	name: string,
+	base: string,
+	rarity: string,
+	text: string,
+	tooltip: ItemTooltip_Deserialize,
+	affixes: ItemAffixSlot_Deserialize[],
+	rolls: ItemRoll[],
+	sockets: number,
+	max_sockets: number,
+	runes: string[],
+	rune_choices: ItemRuneChoice_Deserialize[],
+};
+
+export type ItemPreview_Serialize = {
+	name: string,
+	base: string,
+	rarity: string,
+	text: string,
+	tooltip: ItemTooltip_Serialize,
+	affixes: ItemAffixSlot_Serialize[],
+	rolls: ItemRoll[],
+	sockets: number,
+	max_sockets: number,
+	runes: string[],
+	rune_choices: ItemRuneChoice_Serialize[],
+};
+
+/**
+ *  An item to show PoB's tooltip for. With `slot`, as hovering it in that slot's dropdown: the
+ *  stat changes are for that slot only (PoB's "Show tooltips only for affected slots").
+ */
+export type ItemRef = ItemRef_Serialize | ItemRef_Deserialize;
+
+/**
+ *  An item to show PoB's tooltip for. With `slot`, as hovering it in that slot's dropdown: the
+ *  stat changes are for that slot only (PoB's "Show tooltips only for affected slots").
+ */
+export type ItemRef_Deserialize = {
+	id: number,
+	slot?: string | null,
+};
+
+/**
+ *  An item to show PoB's tooltip for. With `slot`, as hovering it in that slot's dropdown: the
+ *  stat changes are for that slot only (PoB's "Show tooltips only for affected slots").
+ */
+export type ItemRef_Serialize = {
+	id: number,
+	slot?: string,
+};
+
+export type ItemRoll = {
+	kind: string,
+	index: number,
+	line: string,
+	roll: number,
+};
+
+export type ItemRollEdit = {
+	kind: string,
+	index: number,
+	roll: number,
+};
+
+export type ItemRuneChoice = ItemRuneChoice_Serialize | ItemRuneChoice_Deserialize;
+
+export type ItemRuneChoice_Deserialize = {
+	name: string,
+	lines: string[],
+	level: number,
+	limit?: number | null,
+};
+
+export type ItemRuneChoice_Serialize = {
+	name: string,
+	lines: string[],
+	level: number,
+	limit: number | null,
+};
+
+export type ItemSet = {
+	id: number,
+	title: string,
+};
+
+export type ItemSlot = ItemSlot_Serialize | ItemSlot_Deserialize;
+
+export type ItemSlot_Deserialize = {
+	/**  PoB's slot name, which [`ItemEdit`] takes: "Weapon 1 Swap", "Ring 2", "Jewel 26725". */
+	name: string,
+	/**  What PoB calls it on screen: "Weapon 1", "Socket #2", "Jewel #1". */
+	label: string,
+	/**  The slot without its weapon set: "Weapon 1" for "Weapon 1 Swap". */
+	place: string,
+	/**  The passive node of a jewel socket on the tree. */
+	node?: number | null,
+	/**  The slot of the item a jewel socket is on. */
+	parent?: string | null,
+	item?: ItemSummary_Deserialize | null,
+	/**  Whether the flask or charm in it is switched on; `None` for slots without that switch. */
+	active?: boolean | null,
+	/**  The ids of the build's items that can go in this slot, as its dropdown in PoB lists them. */
+	choices: number[],
+};
+
+export type ItemSlot_Serialize = {
+	/**  PoB's slot name, which [`ItemEdit`] takes: "Weapon 1 Swap", "Ring 2", "Jewel 26725". */
+	name: string,
+	/**  What PoB calls it on screen: "Weapon 1", "Socket #2", "Jewel #1". */
+	label: string,
+	/**  The slot without its weapon set: "Weapon 1" for "Weapon 1 Swap". */
+	place: string,
+	/**  The passive node of a jewel socket on the tree. */
+	node: number | null,
+	/**  The slot of the item a jewel socket is on. */
+	parent: string | null,
+	item: ItemSummary_Serialize | null,
+	/**  Whether the flask or charm in it is switched on; `None` for slots without that switch. */
+	active: boolean | null,
+	/**  The ids of the build's items that can go in this slot, as its dropdown in PoB lists them. */
+	choices: number[],
+};
+
+export type ItemSummary = ItemSummary_Serialize | ItemSummary_Deserialize;
+
+export type ItemSummary_Deserialize = {
+	id: number,
+	/**  "Rage Skin, Vaal Cuirass", as PoB names items in its lists. */
+	name: string,
+	/**  A rare's or unique's own name. */
+	title?: string | null,
+	/**  The base type without PoB's variant note: "Vaal Cuirass". */
+	base?: string | null,
+	/**  PoB's rarity: NORMAL, MAGIC, RARE, UNIQUE or RELIC. */
+	rarity: string,
+	/**  The rarity's colour in PoB, `#rrggbb`. */
+	color?: string | null,
+};
+
+export type ItemSummary_Serialize = {
+	id: number,
+	/**  "Rage Skin, Vaal Cuirass", as PoB names items in its lists. */
+	name: string,
+	/**  A rare's or unique's own name. */
+	title: string | null,
+	/**  The base type without PoB's variant note: "Vaal Cuirass". */
+	base: string | null,
+	/**  PoB's rarity: NORMAL, MAGIC, RARE, UNIQUE or RELIC. */
+	rarity: string,
+	/**  The rarity's colour in PoB, `#rrggbb`. */
+	color: string | null,
+};
+
+/**  PoB's item tooltip, line by line as ItemsTab:AddItemTooltip writes it. */
+export type ItemTooltip = ItemTooltip_Serialize | ItemTooltip_Deserialize;
+
+/**  PoB's item tooltip, line by line as ItemsTab:AddItemTooltip writes it. */
+export type ItemTooltip_Deserialize = {
+	/**  Picks PoB's header art: NORMAL, MAGIC, RARE, UNIQUE, RELIC. */
+	rarity: string,
+	/**  The rarity's colour in PoB, `#rrggbb`, which PoB draws the border in. */
+	color?: string | null,
+	/**  Runic items get PoB's runic header art. */
+	runic: boolean,
+	lines: TooltipLine[],
+	/**
+	 *  What equipping, removing or switching on the item would change, one entry per slot PoB
+	 *  compares.
+	 */
+	comparisons: ItemComparison_Deserialize[],
+};
+
+/**  PoB's item tooltip, line by line as ItemsTab:AddItemTooltip writes it. */
+export type ItemTooltip_Serialize = {
+	/**  Picks PoB's header art: NORMAL, MAGIC, RARE, UNIQUE, RELIC. */
+	rarity: string,
+	/**  The rarity's colour in PoB, `#rrggbb`, which PoB draws the border in. */
+	color: string | null,
+	/**  Runic items get PoB's runic header art. */
+	runic: boolean,
+	lines: TooltipLine[],
+	/**
+	 *  What equipping, removing or switching on the item would change, one entry per slot PoB
+	 *  compares.
+	 */
+	comparisons: ItemComparison_Serialize[],
+};
+
+/**  The active item set as PoB's Items tab shows it (`af_items` in lua/api.lua). */
+export type Items = Items_Serialize | Items_Deserialize;
+
+/**
+ *  What a change on the Items tab did: the recalculated build and the items as they are now, or
+ *  why PoB refused.
+ */
+export type ItemsChange = ItemsChange_Serialize | ItemsChange_Deserialize;
+
+/**
+ *  What a change on the Items tab did: the recalculated build and the items as they are now, or
+ *  why PoB refused.
+ */
+export type ItemsChange_Deserialize = {
+	result?: CalcResult_Deserialize | null,
+	items: Items_Deserialize,
+	message?: string | null,
+	/**  The item a paste added. */
+	added?: number | null,
+};
+
+/**
+ *  What a change on the Items tab did: the recalculated build and the items as they are now, or
+ *  why PoB refused.
+ */
+export type ItemsChange_Serialize = {
+	result: CalcResult_Serialize | null,
+	items: Items_Serialize,
+	message: string | null,
+	/**  The item a paste added. */
+	added: number | null,
+};
+
+/**  The active item set as PoB's Items tab shows it (`af_items` in lua/api.lua). */
+export type Items_Deserialize = {
+	item_set: number,
+	item_sets: ItemSet[],
+	/**  The weapon set in use, from 1. */
+	weapon_set: number,
+	/**  How many weapon sets the build has: 2, or 3 with "Gain an additional Weapon Set". */
+	weapon_sets: number,
+	/**  The slots PoB lists, in its order. Weapon slots are the active weapon set's. */
+	slots: ItemSlot_Deserialize[],
+	/**  Every item in the build, in PoB's list order. */
+	items: ItemEntry_Deserialize[],
+	/**  Whether [`ItemEdit::Undo`] has a change to undo. */
+	can_undo: boolean,
+	/**  Whether [`ItemEdit::Redo`] has an undone change to redo. */
+	can_redo: boolean,
+};
+
+/**  The active item set as PoB's Items tab shows it (`af_items` in lua/api.lua). */
+export type Items_Serialize = {
+	item_set: number,
+	item_sets: ItemSet[],
+	/**  The weapon set in use, from 1. */
+	weapon_set: number,
+	/**  How many weapon sets the build has: 2, or 3 with "Gain an additional Weapon Set". */
+	weapon_sets: number,
+	/**  The slots PoB lists, in its order. Weapon slots are the active weapon set's. */
+	slots: ItemSlot_Serialize[],
+	/**  Every item in the build, in PoB's list order. */
+	items: ItemEntry_Serialize[],
+	/**  Whether [`ItemEdit::Undo`] has a change to undo. */
+	can_undo: boolean,
+	/**  Whether [`ItemEdit::Redo`] has an undone change to redo. */
+	can_redo: boolean,
 };
 
 /**  How PoB draws a link between two nodes, which picks its texture. */

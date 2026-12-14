@@ -7,9 +7,13 @@
 //!   (the desktop UI, the MCP server) should use.
 
 mod codec;
+mod crafting;
+pub use crafting::*;
+pub use items::CatalogItem;
 mod engine;
 mod error;
 mod handle;
+mod items;
 mod saved_builds;
 mod skills;
 mod stats;
@@ -19,6 +23,7 @@ pub use codec::{decode_build_code, encode_build_code};
 pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
 pub use error::{Error, Result};
 pub use handle::EngineHandle;
+pub use items::{ItemComparison, ItemEdit, ItemEditResult, ItemEntry, ItemRef, ItemSet, ItemSlot, ItemSummary, ItemTooltip, Items};
 pub use saved_builds::{list_saved_builds, pob_build_dir, SavedBuild};
 pub use skills::{
     ColorRun, Corruption, DefaultGemLevel, Gem, GrantedBy, GemBackground, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, GroupSkill, RankedGem,

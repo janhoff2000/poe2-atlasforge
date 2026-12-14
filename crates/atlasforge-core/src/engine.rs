@@ -4,7 +4,7 @@ use std::time::Instant;
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
 use crate::codec;
-use crate::{Attribute, BuildStats, Error, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, NodeToggle, Result, SkillEdit, SkillEditResult, Skills, TreeAllocation, TreeLayout};
+use crate::{Attribute, BuildStats, Error, GemInfo, ItemEdit, ItemEditResult, ItemRef, ItemTooltip, Items, GemOptions, GemRanking, GemRef, GemTooltip, NodeChoice, NodePreview, NodeToggle, Result, SkillEdit, SkillEditResult, Skills, TreeAllocation, TreeLayout};
 
 const UTF8_SHIM: &str = include_str!("../lua/utf8_shim.lua");
 const BOOT: &str = include_str!("../lua/boot.lua");
@@ -58,6 +58,27 @@ pub struct Engine {
 }
 
 impl Engine {
+    pub fn item_bases(&mut self, slot: Option<&str>) -> Result<Vec<String>> {
+        let value: Value = self.call("af_item_bases", slot)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn item_draft(&mut self, draft: &crate::ItemDraft) -> Result<crate::ItemPreview> {
+        let draft = self.lua.to_value(draft)?;
+        let value: Value = self.call("af_item_draft", draft)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn item_catalog(&mut self, slot: &str, rare: bool, sort: &str) -> Result<Vec<crate::CatalogItem>> {
+        let value: Value = self.call("af_item_catalog", (slot, rare, sort))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn catalog_tooltip(&mut self, slot: &str, name: &str, rare: bool) -> Result<ItemTooltip> {
+        let value: Value = self.call("af_catalog_tooltip", (slot, name, rare))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     /// Boots PoB: loads all game data and the mod cache. Takes a few seconds.
     pub fn new(config: &EngineConfig) -> Result<Self> {
         let engine_dir = std::path::absolute(&config.engine_dir)?;
@@ -236,6 +257,28 @@ impl Engine {
     pub fn edit_skills(&mut self, edit: &SkillEdit) -> Result<SkillEditResult> {
         let edit = self.lua.to_value(edit)?;
         let value: Value = self.call("af_edit_skills", edit)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// The Items tab: the active item set's slots and the build's items.
+    pub fn items(&mut self) -> Result<Items> {
+        let value: Value = self.call("af_items", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// PoB's tooltip for an item, as hovering it on the Items tab shows it, with what equipping it
+    /// would change.
+    pub fn item_tooltip(&mut self, item: &ItemRef) -> Result<ItemTooltip> {
+        let item = self.lua.to_value(item)?;
+        let value: Value = self.call("af_item_tooltip", item)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    /// Makes a change on the Items tab as PoB's controls do, then recalculates. Every change can be
+    /// undone with [`ItemEdit::Undo`].
+    pub fn edit_items(&mut self, edit: &ItemEdit) -> Result<ItemEditResult> {
+        let edit = self.lua.to_value(edit)?;
+        let value: Value = self.call("af_edit_items", edit)?;
         Ok(self.lua.from_value(value)?)
     }
 
