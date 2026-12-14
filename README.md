@@ -29,6 +29,12 @@ Select **Create build** to start a character, or **Open build** to load a save o
 
 **Notes** appears in the sidebar but hasn’t been implemented yet.
 
+## Passive tree
+
+The highlighted paths show where the Knight from the Home screenshot spent 115 passive points. Hover over a node to preview how it would change your stats.
+
+![Atlasforge passive tree with the Knight’s allocated paths highlighted and Sunder stats on the right](docs/screenshots/passive-tree.jpg)
+
 ## Updates
 
 Atlasforge checks for updates automatically. To check now, select **Check for updates** in the sidebar. When a new version is available, choose **Download**, then **Restart & update** when you’re ready.
