@@ -406,7 +406,12 @@ function Sidebar({
           </NavItem>
         </li>
       </VStack>
-      {children}
+      {children && (
+        <VStack gap="sm" className="shrink-0">
+          <hr />
+          {children}
+        </VStack>
+      )}
     </VStack>
   );
 }
@@ -417,7 +422,7 @@ function BuildProfile({ name, result, layout }: { name: string; result: CalcResu
   const sprite = layout?.version === allocation.version && background ? layout.sprites[background.sprite] : null;
   const detail = describeBuild(stats.character);
   return (
-    <HStack gap="sm" padding="sm" className="shrink-0 border-t">
+    <HStack gap="sm" padding="sm">
       <ClassPortrait version={allocation.version} sprite={sprite} size={36} className="ring-1 ring-border" />
       <VStack fill gap="none" className="min-w-0">
         <Text variant="headline" align="start" lines={1} title={name}>{name}</Text>
