@@ -14,6 +14,7 @@ import {
   nodeChoices,
   type NodePreview,
   nodePreview,
+  comparisonSearch,
   searchNodes,
   toggleNode,
   type TreeAllocation,
@@ -73,16 +74,21 @@ export function PassiveTreeView({
   layout,
   allocation,
   onResult,
+  overlay,
+  other,
 }: {
   layout: TreeLayout;
   allocation: TreeAllocation | null;
   /** The build after a click changed the tree. */
-  onResult: (result: CalcResult) => void;
+  onResult?: (result: CalcResult) => void;
+  overlay?: TreeAllocation;
+  other?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<TreeRenderer | null>(null);
   const cameraRef = useRef<Camera | null>(null);
+  const manualCamera = useRef(false);
   const sizeRef = useRef({ width: 0, height: 0, dpr: 1 });
   const hoverIdRef = useRef<number | null>(null);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
@@ -131,6 +137,7 @@ export function PassiveTreeView({
     }
     rendererRef.current = renderer;
     cameraRef.current = null;
+    manualCamera.current = false;
     fitIfNeeded();
     requestDraw();
     return () => {
@@ -142,14 +149,14 @@ export function PassiveTreeView({
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
-    renderer.setAllocation(allocation);
+    renderer.setAllocation(allocation, overlay);
     hoverIdRef.current = null;
     setHover(null);
     setPreview(null);
     requestDraw();
     const pointer = pointerRef.current;
     if (pointer && !dragRef.current) hoverAt(pointer.x, pointer.y);
-  }, [layout, allocation]);
+  }, [layout, allocation, overlay]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -158,7 +165,7 @@ export function PassiveTreeView({
     }
     let current = true;
     const timer = window.setTimeout(() => {
-      searchNodes(query)
+      (other ? comparisonSearch : searchNodes)(query)
         .then((ids) => current && setMatches(ids))
         .catch((err) => current && setNotice({ text: `Could not search the tree: ${String(err)}` }));
     }, SEARCH_DELAY_MS);
@@ -166,7 +173,7 @@ export function PassiveTreeView({
       current = false;
       window.clearTimeout(timer);
     };
-  }, [query, allocation]);
+  }, [query, allocation, other]);
 
   useEffect(() => {
     rendererRef.current?.setSearchMatches(matches ?? []);
@@ -175,7 +182,7 @@ export function PassiveTreeView({
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      if (!other && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
@@ -224,7 +231,7 @@ export function PassiveTreeView({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [other]);
 
   useEffect(() => {
     if (!notice) return;
@@ -240,7 +247,7 @@ export function PassiveTreeView({
     rendererRef.current?.setPreview(null, null);
     setPreview(null);
     requestDraw();
-    if (id !== null) previewTimerRef.current = window.setTimeout(requestPreview, PREVIEW_DELAY_MS);
+    if (id !== null && onResult) previewTimerRef.current = window.setTimeout(requestPreview, PREVIEW_DELAY_MS);
   }
 
   /** Asks the engine for the hovered node's preview, one request at a time, so they never pile up. */
@@ -271,7 +278,7 @@ export function PassiveTreeView({
 
   function fitIfNeeded() {
     const { width, height } = sizeRef.current;
-    if (cameraRef.current || width === 0 || layout.nodes.length === 0) return;
+    if (manualCamera.current || !width || !height || !layout.nodes.length) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const node of layout.nodes) {
       minX = Math.min(minX, node.x);
@@ -310,6 +317,7 @@ export function PassiveTreeView({
       const worldX = camera.x + px / camera.zoom;
       const worldY = camera.y + py / camera.zoom;
       const zoom = Math.min(2, Math.max(0.005, camera.zoom * Math.exp(-e.deltaY * 0.0015)));
+      manualCamera.current = true;
       cameraRef.current = { x: worldX - px / zoom, y: worldY - py / zoom, zoom };
       setHover(null);
       hoverNode(null);
@@ -341,13 +349,14 @@ export function PassiveTreeView({
   }
 
   function applyClick(click: NodeClick, node: TreeNode, x: number, y: number) {
-    if (click.result) onResult(click.result);
+    if (click.result) onResult?.(click.result);
     else if (click.choices.length > 0) setPicker({ node, choices: click.choices, x, y });
     else if (click.message) setNotice({ text: click.message });
   }
 
   /** PoB's clicks: left allocates or removes, right changes the choice of an allocated node. */
   async function clickNode(node: TreeNode, button: number, x: number, y: number) {
+    if (!onResult) return;
     if (clickBusyRef.current || (button !== 0 && button !== 2)) return;
     const allocated = allocation?.nodes.some((n) => n.id === node.id) ?? false;
     if (button === 2 && !allocated) return;
@@ -381,6 +390,7 @@ export function PassiveTreeView({
   }
 
   async function runEdit(action: TreeEdit) {
+    if (!onResult) return;
     if (clickBusyRef.current) return;
     clickBusyRef.current = true;
     setPicker(null);
@@ -410,6 +420,7 @@ export function PassiveTreeView({
     pointerRef.current = { x: e.clientX - left, y: e.clientY - top };
     const drag = dragRef.current;
     if (drag) {
+      manualCamera.current = true;
       cameraRef.current = {
         ...camera,
         x: camera.x - (e.clientX - drag.x) / camera.zoom,
@@ -460,6 +471,13 @@ export function PassiveTreeView({
         }}
       />
 
+      {hover && !onResult && (
+        <div className="pointer-events-none absolute bottom-10 left-3 max-w-[90%] rounded-lg border bg-popover p-3 shadow-lg">
+          <Text variant="subheadline" weight="medium">{hover.node.name}</Text>
+          {hover.node.stats.map((stat, index) => <Text key={index} variant="footnote" tone="secondary">{stat}</Text>)}
+        </div>
+      )}
+
       {hover && shownPreview && (
         <NodeTooltip
           tooltip={shownPreview.data.tooltip}
@@ -501,7 +519,7 @@ export function PassiveTreeView({
       )}
 
       <div className="absolute top-3 left-3 flex items-center gap-2">
-        <div className="relative w-72">
+        <div className="relative w-72 max-w-full">
           <Input
             ref={searchRef}
             value={query}
@@ -512,7 +530,7 @@ export function PassiveTreeView({
                 else e.currentTarget.blur();
               }
             }}
-            placeholder="Search nodes (Ctrl+F)"
+            placeholder={other ? "Search compared nodes" : "Search nodes (Ctrl+F)"}
             aria-label="Search the passive tree"
             spellCheck={false}
             className="bg-popover/90 pr-8 pl-8 backdrop-blur-sm dark:bg-popover/90"
@@ -539,7 +557,7 @@ export function PassiveTreeView({
         )}
       </div>
 
-      <div className="absolute top-3 right-3 flex items-center gap-1">
+      {onResult && <div className="absolute top-3 right-3 flex items-center gap-1">
         <HistoryButton label="Undo" shortcut="Ctrl+Z" disabled={!allocation?.can_undo} onClick={() => runEdit("undo")}>
           <Undo2Icon />
         </HistoryButton>
@@ -556,11 +574,11 @@ export function PassiveTreeView({
           <RotateCcwIcon data-icon="inline-start" />
           Reset tree
         </Button>
-      </div>
+      </div>}
 
       <div className="pointer-events-none absolute bottom-3 left-4">
         <Text variant="footnote" tone="tertiary">
-          Click a node to allocate or remove it · Drag to move · Scroll to zoom
+          {onResult && "Click a node to allocate or remove it · "}Drag to move · Scroll to zoom
         </Text>
       </div>
     </div>

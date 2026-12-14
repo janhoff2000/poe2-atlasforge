@@ -114,6 +114,41 @@ async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Res
     calculate(&engine, move |engine| engine.load_file(&path)).await
 }
 
+#[tauri::command]
+async fn compare(engine: State<'_, EngineHandle>, view: String, edit: atlasforge_core::CompareEdit) -> Result<(atlasforge_core::Comparison, Option<CalcResult>), String> {
+    use atlasforge_core::CompareEdit::*;
+    run(&engine, move |engine| {
+        let started = Instant::now();
+        let changed = match &edit {
+            CopyTree { .. } | UndoTreeCopy | CopyItem { .. } | CopyConfig | Config { other: false, .. } | Calc { other: false, .. } => true,
+            Choose { id, .. } => id.starts_with("primary"),
+            _ => false,
+        };
+        let data = engine.compare(&view, edit)?;
+        Ok((data, changed.then(|| CalcResult::since(engine, started)).transpose()?))
+    }).await
+}
+
+#[tauri::command]
+async fn build_url(engine: State<'_, EngineHandle>, link: String) -> Result<String, String> {
+    run(&engine, move |engine| engine.build_url(&link)).await
+}
+
+#[tauri::command]
+async fn comparison_tree(engine: State<'_, EngineHandle>) -> Result<TreeLayout, String> {
+    run(&engine, |engine| engine.comparison_tree()).await
+}
+
+#[tauri::command]
+async fn comparison_search(engine: State<'_, EngineHandle>, query: String) -> Result<Vec<u32>, String> {
+    run(&engine, move |engine| engine.comparison_search(&query)).await
+}
+
+#[tauri::command]
+async fn trade_search(engine: State<'_, EngineHandle>, slot: String, league: String, status: u32, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
+    run(&engine, move |engine| engine.trade_search(&slot, &league, status, &filters)).await
+}
+
 /// The passive tree of the current build's tree version, laid out as PoB draws it.
 #[tauri::command]
 async fn tree_layout(engine: State<'_, EngineHandle>) -> Result<TreeLayout, String> {
@@ -390,6 +425,11 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             load_build,
             saved_builds,
             open_saved_build,
+            compare,
+            build_url,
+            comparison_tree,
+            comparison_search,
+            trade_search,
             tree_layout,
             node_preview,
             toggle_node,

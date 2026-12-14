@@ -143,6 +143,7 @@ export class TreeRenderer {
   private textures = new Map<string, WebGLTexture>();
   private requested = new Set<string>();
   private repeating = new Set<string>();
+  private comparison?: TreeAllocation;
   private allocation: TreeAllocation | null = null;
   private allocated = new Map<number, number>();
   private visible = new Set<number>();
@@ -179,7 +180,8 @@ export class TreeRenderer {
   }
 
   /** Rebuilds the tree for a build's allocation; PoB's look only changes when that does. */
-  setAllocation(allocation: TreeAllocation | null) {
+  setAllocation(allocation: TreeAllocation | null, overlay?: TreeAllocation) {
+    this.comparison = overlay;
     this.allocation = allocation;
     this.setPreview(null, null);
     this.hoverId = null;
@@ -256,6 +258,19 @@ export class TreeRenderer {
     this.chosenIcons = new Map(
       (allocation?.nodes ?? []).flatMap((n) => (n.chosen?.icon && layout.sprites[n.chosen.icon] ? [[n.id, n.chosen.icon] as const] : [])),
     );
+    const compareTints = new Map<number, Tint>();
+    if (this.comparison) {
+      const currentOnly: Tint = [1, 0.21, 0.24, 1];
+      const otherOnly: Tint = [0.2, 1, 0.46, 1];
+      for (const id of this.allocated.keys()) compareTints.set(id, currentOnly);
+      for (const node of this.comparison.nodes) {
+        if (this.allocated.has(node.id)) compareTints.delete(node.id);
+        else {
+          compareTints.set(node.id, otherOnly);
+          this.allocated.set(node.id, node.weapon_set);
+        }
+      }
+    }
     const unlocked = (ids: number[]) => ids.every((id) => this.allocated.has(id));
     this.visible = new Set(layout.nodes.filter((n) => unlocked(n.unlock)).map((n) => n.id));
 
@@ -276,10 +291,10 @@ export class TreeRenderer {
       const file = layout.images[connector.art + state];
       if (!quad || !file) continue;
       const weaponSet = active && !connector.ascendancy ? a || b || 0 : 0;
-      batch.quad(Layer.Connector, file, quad, connector.uv, WEAPON_SET_TINT[weaponSet] ?? WHITE);
+      batch.quad(Layer.Connector, file, quad, connector.uv, (active && (compareTints.get(connector.a) ?? compareTints.get(connector.b))) || (WEAPON_SET_TINT[weaponSet] ?? WHITE));
     }
     for (const node of layout.nodes) {
-      if (this.visible.has(node.id)) addNode(batch, this.shown(node), this.allocated.get(node.id), false, null);
+      if (this.visible.has(node.id)) addNode(batch, this.shown(node), this.allocated.get(node.id), false, null, compareTints.get(node.id));
     }
 
     const { vertices, ranges } = batch.finish();
@@ -417,11 +432,12 @@ function addNode(
   weaponSet: number | undefined,
   hovered: boolean,
   mark: "path" | "dependent" | null,
+  comparison?: Tint,
 ) {
   const allocated = weaponSet !== undefined;
   const lit = allocated || hovered;
   const frame = node.frames?.[lit ? "alloc" : mark === "path" ? "path" : "unalloc"] ?? null;
-  const frameTint = mark === "dependent" ? DEPENDENT : allocated ? (WEAPON_SET_TINT[weaponSet] ?? WHITE) : WHITE;
+  const frameTint = comparison ?? (mark === "dependent" ? DEPENDENT : allocated ? (WEAPON_SET_TINT[weaponSet] ?? WHITE) : WHITE);
   const { x, y } = node;
   if (node.effect && !hovered) batch.sprite(Layer.Glow, node.effect, x, y, node.effect_size, allocated ? WHITE : FAINT);
   switch (node.kind) {
@@ -434,7 +450,7 @@ function addNode(
       batch.sprite(Layer.Icon, frame, x, y, node.frame_size, mark === "dependent" ? DEPENDENT : WHITE);
       return;
   }
-  batch.sprite(Layer.Icon, node.icon, x, y, node.icon_size, lit ? WHITE : HALF_GRAY);
+  batch.sprite(Layer.Icon, node.icon, x, y, node.icon_size, comparison ?? (lit ? WHITE : HALF_GRAY));
   batch.sprite(Layer.Frame, frame, x, y, node.frame_size, frameTint);
 }
 

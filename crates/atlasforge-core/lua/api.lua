@@ -60,6 +60,18 @@ function af_new_build()
 	build.itemsTab:ResetUndo()
 end
 
+function af_build_url(link)
+	for _, site in ipairs(buildSites.websiteList) do
+		if link:match(site.matchURL) then
+			local id = link:match(site.regexURL)
+			if id and id:match("^[%w_%-]+$") then
+				return "https://" .. site.downloadURL:gsub("%%1", id)
+			end
+		end
+	end
+	error("Unsupported build link. Paste a PoB build code instead.")
+end
+
 function af_load_xml(xmlText, name)
 	loadBuildFromXML(xmlText, name or "Imported build")
 	requireCalculated()
@@ -145,6 +157,7 @@ local function calcDetails(tab, cell)
 end
 
 local function calcControls(tab, change, value)
+	local build = tab.build
 	local section = tab.sectionList[1]
 	section.controls.showMinion.state = tab.input.showMinion
 	section:updateFunc()
@@ -218,9 +231,9 @@ function af_edit_calcs(change, value)
 	af_recalc()
 end
 
-function af_calculations()
+function af_calculations(owner)
 	requireCalculated()
-	local tab = build.calcsTab
+	local tab = (owner or build).calcsTab
 	local actor = tab.input.showMinion and tab.calcsEnv.minion or tab.calcsEnv.player
 	local result = { controls = calcControls(tab), sections = {} }
 	for _, section in ipairs(tab.sectionList) do
@@ -431,8 +444,14 @@ end
 -- same way. Positions and sizes are tree units (y down). Sprites are regions of sheets and
 -- images are whole files, both in TreeData/<version>/. Connectors are PoB's textured link
 -- quads, one per line state.
-function af_tree()
+local function treeOwner(other)
+	if other then return assert(build.compareTab:GetActiveCompare(), "No comparison selected") end
+	return build
+end
+
+function af_tree(other)
 	requireCalculated()
+	local build = treeOwner(other)
 	local tree = build.spec.tree
 	local result = {
 		version = tree.treeVersion,
@@ -543,15 +562,15 @@ end
 
 -- Which nodes the current build has allocated. `weapon_set` is PoE2's weapon-set passive
 -- points: 0 for the shared tree, 1 or 2 for nodes that only count with that weapon set.
-function af_allocation()
+function af_allocation(owner)
 	requireCalculated()
-	local spec = build.spec
+	local spec = (owner or build).spec
 	local result = {
 		version = spec.tree.treeVersion,
 		class_id = spec.curClassId,
 		ascendancy = spec.curAscendClassBaseName ~= "None" and spec.curAscendClassBaseName or nil,
 		nodes = { },
-		points = passivePoints(),
+		points = not owner and passivePoints() or nil,
 		can_undo = spec.undo[2] ~= nil,
 		can_redo = spec.redo[1] ~= nil,
 	}
@@ -999,9 +1018,9 @@ local function configField(tab, control, option, section, group)
 	}
 end
 
-function af_configuration()
+function af_configuration(owner)
 	requireCalculated()
-	local tab = build.configTab
+	local tab = (owner or build).configTab
 	local active = tab.activeConfigSetId
 	local sets, fields, modifiers = {}, {}, {}
 	for _, id in ipairs(tab.configSetOrderList) do
@@ -1095,9 +1114,9 @@ function af_configuration_preview(id, value)
 	return allStatChanges(base, output)
 end
 
-function af_edit_configuration(edit)
+function af_edit_configuration(edit, owner)
 	requireCalculated()
-	local tab = build.configTab
+	local tab = (owner or build).configTab
 	local active = tab.activeConfigSetId
 	local groups = tab.configSets[active].customModsList
 	local action = edit.action
@@ -1142,7 +1161,7 @@ function af_edit_configuration(edit)
 		end
 		tab:BuildModList()
 	end
-	recalculateSettled()
+	if owner then owner:Rebuild() else recalculateSettled() end
 end
 
 -- The words of a tree search as PassiveTreeView splits them: "quoted phrases" stay whole, the
@@ -1163,8 +1182,9 @@ end
 -- The nodes PoB's tree search highlights for `query`: every word must appear in the node's
 -- name, a stat line, a modifier's name, its type or its ascendancy (PassiveTreeView
 -- DoesNodeMatchSearchParams).
-function af_search_nodes(query)
+function af_search_nodes(query, other)
 	requireCalculated()
+	local build = treeOwner(other)
 	local viewer = build.treeTab.viewer
 	local words = searchWords(query or "")
 	local ids = { }
@@ -2687,4 +2707,354 @@ function af_craft_item(draft)
 	itemsTab:AddUndoState()
 	recalculateSettled()
 	return { changed = true, item = item.id }
+end
+
+local function withEnvironment(method, globals, ...)
+	local env = getfenv(method)
+	setfenv(method, setmetatable(globals, { __index = env }))
+	local ok, err = pcall(method, ...)
+	setfenv(method, env)
+	if not ok then error(err) end
+end
+
+local function recordComparison(method, write, ...)
+	withEnvironment(method, { DrawString = write }, ...)
+end
+
+local function summaryActor(owner)
+	local env = owner.calcsTab.mainEnv
+	local minion = env.player.mainSkill and env.player.mainSkill.minion and env.minion
+	return minion or env.player, minion and minion.output or owner.calcsTab.mainOutput, minion
+end
+
+local function compareSummary(tab, entry, rows)
+	local a, left, am = summaryActor(build)
+	local b, right, bm = summaryActor(entry)
+	local stats = (am or bm) and build.minionDisplayStats or build.displayStats
+	local previous
+	recordComparison(tab.DrawStatList, function(column, y, _, _, _, text)
+		local value = stripColors(text)
+		if column == 1 then
+			table.insert(rows, { label = value, color = hexColor(text), heading = previous and y > previous + 17 })
+			previous = y
+		elseif column == 2 then
+			rows[#rows].left = value
+		elseif column == 3 then
+			rows[#rows].right = value
+		else
+			rows[#rows].difference = value
+			rows[#rows].gain = text:sub(1, #colorCodes.POSITIVE) == colorCodes.POSITIVE
+		end
+	end, tab, 0, stats, left, right, a, b, 1, 4, 2, 3)
+end
+
+local function compareSkills(tab, entry, rows)
+	local first, split, lines = nil, nil, {}
+	recordComparison(tab.DrawSkills, function(x, y, _, size, _, text)
+		if not first then first = x return end
+		if not split then split = (first + x) / 2 return end
+		if not lines[y] then
+			lines[y] = { label = "", left = "", right = "", heading = size == 18 }
+			table.insert(rows, lines[y])
+		end
+		local side = x < split and "left" or "right"
+		lines[y][side] = stripColors(text)
+		lines[y][side .. "_color"] = hexColor(text:match("%^x%x%x%x%x%x%x.*(%^x%x%x%x%x%x%x)") or text)
+	end, tab, { x = 0, y = 0, width = 4096, height = 4096 }, entry)
+end
+
+local tradeHelpers = LoadModule("Classes/TradeHelpers")
+
+local function compareItems(tab, entry, rows)
+	local slots = { "Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap" }
+	if build.itemsTab:GetWeaponSetCount() == 3 or entry.itemsTab:GetWeaponSetCount() == 3 then
+		table.insert(slots, "Weapon 1 Set 3")
+		table.insert(slots, "Weapon 2 Set 3")
+	end
+	for _, name in ipairs({ "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2" }) do table.insert(slots, name) end
+	if tab:ShouldShowRing3(entry) then table.insert(slots, "Ring 3") end
+	if tab:ShouldShowProsperosCoins(entry) then
+		table.insert(slots, "Prospero's Coin 1")
+		table.insert(slots, "Prospero's Coin 2")
+	end
+	local function equipped(owner, name)
+		local slot = owner.itemsTab.slots[name]
+		return slot and owner.itemsTab.items[slot.selItemId]
+	end
+	local function details(item, other)
+		if not item then return "" end
+		local lines = {}
+		recordComparison(tab.DrawItemExpanded, function(_, _, _, _, _, text)
+			table.insert(lines, stripColors(text))
+		end, tab, item, 0, 0, 2048, tradeHelpers.buildModMap(other))
+		return table.concat(lines, "\n")
+	end
+	local function add(label, slot, a, b)
+		table.insert(rows, {
+			label = label, slot = b and slot, left = details(a, b), right = details(b, a),
+			left_color = a and hexColor(colorCodes[a.rarity]), right_color = b and hexColor(colorCodes[b.rarity]),
+			difference = a and (b and (a.raw == b.raw and "Match" or "Different") or "Extra") or (b and "Missing" or "Empty"),
+		})
+	end
+	for _, name in ipairs({ "Belt", "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3" }) do table.insert(slots, name) end
+	for _, name in ipairs(slots) do add(name, name, equipped(build, name), equipped(entry, name)) end
+	for _, group in ipairs({ tab:GetJewelComparisonSlots(entry), tab:GetItemJewelComparisonSlots(entry) }) do
+		for _, j in ipairs(group) do add(stripColors(j.label), j.cSlotName or j.slotName, j.pItem, j.cItem) end
+	end
+end
+
+local function compareControls(tab, entry, change)
+	local editing = change ~= nil
+	tab:UpdateSetSelectors(entry)
+	local result = {}
+	local function add(id, label, list, selected, apply)
+		if editing then
+			if change and id == change.id then
+				local index = tonumber(change.value)
+				if list then assert(list[index], "Invalid selection") end
+				apply(index)
+				change = nil
+				return
+			end
+			return
+		end
+		local options = {}
+		for i, option in ipairs(list or {}) do
+			options[i] = stripColors(type(option) == "table" and (option.label or option.title or "Default") or option)
+		end
+		table.insert(result, { id = id, label = label, options = options, value = tostring(selected or "") })
+	end
+	local function version(owner, id)
+		local selected
+		for i, option in ipairs(tab.treeVersionDropdownList) do
+			if option.value == owner.spec.treeVersion then selected = i end
+		end
+		add(id, "Tree version", tab.treeVersionDropdownList, selected, function(i)
+			local target = tab.treeVersionDropdownList[i].value
+			local class = main:LoadTree(target).classes[owner.spec.curClassId]
+			assert(class and class.name == owner.spec.curClassName, owner.spec.curClassName .. " is unavailable in this tree version")
+			owner.treeTab:ConvertToVersion(target, false, false, true)
+			owner.buildFlag = true
+		end)
+	end
+	version(build, "primaryVersion")
+	version(entry, "compareVersion")
+	add("primaryTree", "Tree set", build.treeTab:GetSpecList(), build.treeTab.activeSpec, function(i) build.treeTab:SetActiveSpec(i) end)
+	local function primarySet(id, label, owner, key, activate)
+		local list, selected = {}, 1
+		for i, setId in ipairs(owner[key .. "SetOrderList"]) do
+			list[i] = owner[key .. "Sets"][setId].title or "Default"
+			if owner["active" .. key:gsub("^.", string.upper) .. "SetId"] == setId then selected = i end
+		end
+		add(id, label, list, selected, function(i) activate(owner, owner[key .. "SetOrderList"][i]) end)
+	end
+	primarySet("primaryItems", "Item set", build.itemsTab, "item", build.itemsTab.SetActiveItemSet)
+	primarySet("primaryConfig", "Config set", build.configTab, "config", build.configTab.SetActiveConfigSet)
+	for _, field in ipairs({
+		{ "compareSpecSelect", "Tree set" }, { "compareSkillSetSelect", "Skill set" },
+		{ "compareItemSetSelect", "Item set" }, { "compareConfigSetSelect", "Config set" },
+		{ "cmpSocketGroup", "Skill" }, { "cmpMainSkill", "Active skill" }, { "cmpStatSet", "Stat set" },
+		{ "cmpSkillPart", "Part" }, { "cmpStageCount", "Stages" }, { "cmpMineCount", "Mines" },
+		{ "cmpMinion", "Minion" }, { "cmpMinionSkill", "Minion skill" }, { "cmpMinionSkillStatSet", "Minion stats" },
+	}) do
+		local control = tab.controls[field[1]]
+		if control:IsShown() then
+			add(field[1], field[2], control.list, control.selIndex or control.buf, function(index)
+				if control.list then control:SetSel(index)
+				else
+					assert(change.value:match("^%d*$") and #change.value <= 9, "Invalid count")
+					control.changeFunc(change.value)
+				end
+			end)
+		end
+	end
+	assert(not change, "Option unavailable")
+	return result
+end
+
+local function powerReport(tab, entry, edit, rows)
+	local metric = assert(tab.controls.comparePowerStatSelect.list[edit.metric], "Unknown metric")
+	assert(metric.stat, "Select a metric")
+	local categories = {}
+	for _, key in ipairs(edit.categories) do categories[key] = true end
+	local task = coroutine.create(tab.ComparePowerBuilder)
+	repeat
+		local ok, err = coroutine.resume(task, tab, entry, metric, categories)
+		if not ok then error(err) end
+	until coroutine.status(task) == "dead"
+	local results = tab.comparePowerResults or {}
+	table.sort(results, function(a, b) return a.impact > b.impact end)
+	for _, item in ipairs(results) do
+		table.insert(rows, {
+			label = item.category, left = stripColors(item.name), right = stripColors(item.combinedImpactStr or item.impactStr),
+			difference = item.perPointStr and stripColors(item.perPointStr), color = hexColor(item.categoryColor),
+		})
+	end
+end
+
+local function treeCopyState(spec)
+	local state = {}
+	spec:Save(state)
+	if spec == build.spec then
+		for _, slot in pairs(build.itemsTab.slots) do
+			if slot.nodeId and (slot.selItemId or 0) > 0 then state[slot.nodeId .. ":jewel"] = slot.selItemId end
+		end
+	end
+	return state
+end
+
+local function lastTreeCopy(tab)
+	local history = tab.treeCopies
+	local copy = history and history[#history]
+	local specs = build.treeTab.specList
+	if not copy or specs[#specs] ~= copy.spec or specs[copy.previousIndex] ~= copy.previous then return end
+	local state = treeCopyState(copy.spec)
+	if tableDeepEquals(state, copy.state) and tableDeepEquals(copy.state, state) then return copy end
+end
+
+local function syncTreeList(tree)
+	tree.modFlag = true
+	local selector = build.itemsTab.controls.specSelect
+	selector:SetList(tree:GetSpecList())
+	selector.selIndex = tree.activeSpec
+	build:SyncLoadouts()
+end
+
+local function undoTreeCopy(tab)
+	local copy = assert(lastTreeCopy(tab), "The copied tree has changed. Select your previous tree under Active tree.")
+	local tree = build.treeTab
+	if build.spec == copy.spec then tree:SetActiveSpec(copy.previousIndex) end
+	table.remove(tree.specList)
+	table.remove(tab.treeCopies)
+	syncTreeList(tree)
+	recalculateSettled()
+end
+
+function af_compare(view, edit)
+	requireCalculated()
+	local tab = build.compareTab
+	local action = edit.action
+	if action == "import" then
+		assert(tab:ImportBuild(edit.code, edit.name), "Could not import this comparison")
+	elseif action == "select" then
+		assert(tab.compareEntries[edit.index], "Unknown comparison")
+		tab.activeCompareIndex = edit.index
+	elseif action == "remove" then
+		tab:RemoveBuild(tab.activeCompareIndex)
+	end
+	local result = { names = {}, active = tab.activeCompareIndex, controls = {}, rows = {}, metrics = {}, configs = {}, calcs = {} }
+	for i, other in ipairs(tab.compareEntries) do result.names[i] = other.label end
+	local entry = tab:GetActiveCompare()
+	if not entry then return result end
+	if action == "choose" then
+		compareControls(tab, entry, edit)
+		if edit.id:match("^primary") then recalculateSettled() end
+	elseif action == "copyTree" then
+		local tree = build.treeTab
+		local copy = { previousIndex = tree.activeSpec, previous = build.spec }
+		local count = #tree.specList
+		local used = {}
+		for _, spec in ipairs(tree.specList) do used[spec.title or "Default"] = true end
+		tab:CopyCompareSpecToPrimary(false)
+		assert(#tree.specList == count + 1, "Could not copy the compared tree")
+		copy.spec = tree.specList[count + 1]
+		local title = copy.spec.title
+		local number = 1
+		while used[copy.spec.title] do
+			number = number + 1
+			copy.spec.title = title .. " " .. number
+		end
+		if edit.activate then tree:SetActiveSpec(count + 1, true) end
+		syncTreeList(tree)
+		recalculateSettled()
+		copy.state = treeCopyState(copy.spec)
+		tab.treeCopies = tab.treeCopies or {}
+		table.insert(tab.treeCopies, copy)
+	elseif action == "undoTreeCopy" then
+		undoTreeCopy(tab)
+	elseif action == "copyConfig" then
+		tab:CopyCompareConfig()
+		recalculateSettled()
+	elseif action == "copyItem" then
+		tab:CopyCompareItemToPrimary(edit.slot, entry, edit.equip)
+		recalculateSettled()
+	elseif action == "config" then
+		af_edit_configuration({ action = "set", id = edit.id, value = edit.value }, edit.other and entry or nil)
+	elseif action == "calc" then
+		if edit.other then
+			calcControls(entry.calcsTab, edit.id, edit.value)
+			entry:Rebuild()
+		else af_edit_calcs(edit.id, edit.value) end
+	end
+	if entry.buildFlag then entry:Rebuild() end
+	if view == "Tree" then
+		local copy = lastTreeCopy(tab)
+		if copy then result.undo_tree_copy = copy.spec.title end
+	end
+	result.controls = compareControls(tab, entry)
+	if view == "Summary" then
+		for i, option in ipairs(tab.controls.comparePowerStatSelect.list) do result.metrics[i] = stripColors(option.label) end
+		if action == "power" then powerReport(tab, entry, edit, result.rows)
+		else compareSummary(tab, entry, result.rows) end
+	elseif view == "Tree" then result.allocation = af_allocation(entry)
+	elseif view == "Items" then compareItems(tab, entry, result.rows)
+	elseif view == "Skills" then compareSkills(tab, entry, result.rows)
+	elseif view == "Calcs" then result.calcs = { af_calculations(), af_calculations(entry) }
+	elseif view == "Config" then result.configs = { af_configuration(), af_configuration(entry) }
+	end
+	return result
+end
+
+local buySimilar = LoadModule("Classes/CompareBuySimilar")
+
+function af_trade_search(slotName, league, status, filters)
+	local tab = treeOwner(true).itemsTab
+	local slot = assert(tab.slots[slotName], "Unknown slot")
+	local item = assert(tab.items[slot.selItemId], "Empty slot")
+	local result = { filters = {}, statuses = {}, url = "" }
+	local controls
+	local requests = { FetchLeagues = function(_, _, callback) callback({ league }) end }
+	local context = { itemsTab = { tradeQuery = { tradeQueryRequests = requests } } }
+	local function capture(_, _, _, _, popup) controls = popup end
+	withEnvironment(buySimilar.openPopup, {
+		main = setmetatable({ OpenPopup = capture }, { __index = main }),
+		Copy = function(url) result.url = url end,
+		OpenURL = function() end,
+	}, item, slotName, context)
+	local values = {}
+	for _, field in ipairs(filters) do values[field.id] = field end
+	local function field(id)
+		local check = controls[id .. "Check"]
+		local min, max = controls[id .. "Min"], controls[id .. "Max"]
+		local value = values[id]
+		local enabled = not check or check:IsEnabled()
+		if value and enabled then
+			if check then check.state = value.checked end
+			if min then
+				min.buf = tonumber(value.min) and value.min or ""
+				max.buf = tonumber(value.max) and value.max or ""
+			end
+		end
+		table.insert(result.filters, {
+			id = id, label = stripColors(controls[id .. "Label"].label), enabled = not not enabled,
+			checked = not check or not not check.state, min = min and min.buf, max = max and max.buf,
+		})
+	end
+	if controls.baseTypeCheck then field("baseType") end
+	if controls.ilvlMin then field("ilvl") end
+	for _, prefix in ipairs({ "def", "mod" }) do
+		local i = 1
+		while controls[prefix .. i .. "Check"] do
+			field(prefix .. i)
+			i = i + 1
+		end
+	end
+	controls.leagueDrop:SetList({ league })
+	controls.leagueDrop.selIndex = 1
+	result.statuses = controls.listedDrop.list
+	assert(result.statuses[status], "Unknown trade status")
+	controls.listedDrop.selIndex = status
+	controls.leagueDrop.selFunc(1, league)
+	controls.search.onClick()
+	return result
 end

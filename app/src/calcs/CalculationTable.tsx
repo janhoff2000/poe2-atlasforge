@@ -11,7 +11,7 @@ import { labelColor } from "@/lib/label-color";
 import type { CalcCell, CalcSection } from "@/engine";
 import { cn } from "@/lib/utils";
 
-function Breakdown({ cell }: { cell: CalcCell }) {
+function Breakdown({ cell, other }: { cell: CalcCell; other?: boolean }) {
   return (
     <VStack gap="md" className="min-w-0 select-text">
       {cell.details.map((detail, i) => (
@@ -35,7 +35,7 @@ function Breakdown({ cell }: { cell: CalcCell }) {
                   const content = <Text as="span" variant="caption1" style={{ color: labelColor(source.color) }}>{source.text}</Text>;
                   return (
                     <td key={k}>
-                      {source.item ? <ItemHover item={{ id: source.item }}>{content}</ItemHover>
+                      {source.item && !other ? <ItemHover item={{ id: source.item }}>{content}</ItemHover>
                         : <HelpTooltip hint={source.hint ?? undefined}>{content}</HelpTooltip>}
                     </td>
                   );
@@ -50,7 +50,7 @@ function Breakdown({ cell }: { cell: CalcCell }) {
   );
 }
 
-function Value({ cell, label }: { cell: CalcCell; label: string }) {
+export function Value({ cell, label, other }: { cell: CalcCell; label: string; other?: boolean }) {
   if (!cell.details.length) return cell.value;
   return (
     <Dialog>
@@ -65,7 +65,7 @@ function Value({ cell, label }: { cell: CalcCell; label: string }) {
         </TooltipTrigger>
         <TooltipContent bare collisionPadding={12} className="pointer-events-none max-h-[45vh] max-w-[min(42rem,80vw)] overflow-hidden rounded-lg border bg-popover shadow-xl">
           <VStack gap="none" padding="md">
-            <Breakdown cell={cell} />
+            <Breakdown cell={cell} other={other} />
           </VStack>
         </TooltipContent>
       </Tooltip>
@@ -74,7 +74,7 @@ function Value({ cell, label }: { cell: CalcCell; label: string }) {
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>{cell.value}</DialogDescription>
         </DialogHeader>
-        <Breakdown cell={cell} />
+        <Breakdown cell={cell} other={other} />
       </DialogContent>
     </Dialog>
   );

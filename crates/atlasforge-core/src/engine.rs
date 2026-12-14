@@ -219,6 +219,39 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn build_url(&self, link: &str) -> Result<String> {
+        self.call("af_build_url", link)
+    }
+
+    pub fn comparison_tree(&self) -> Result<TreeLayout> {
+        let value: Value = self.call("af_tree", true)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn comparison_search(&self, query: &str) -> Result<Vec<u32>> {
+        let value: Value = self.call("af_search_nodes", (query, true))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn trade_search(&self, slot: &str, league: &str, status: u32, filters: &[crate::TradeFilter]) -> Result<crate::TradeSearch> {
+        let value: Value = self.call("af_trade_search", (slot, league, status, self.lua.to_value(filters)?))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn compare(&mut self, view: &str, edit: crate::CompareEdit) -> Result<crate::Comparison> {
+        let edit = match edit {
+            crate::CompareEdit::Saved { path, name } => crate::CompareEdit::Import {
+                code: std::fs::read_to_string(path)?, name,
+            },
+            crate::CompareEdit::Import { code, name } => crate::CompareEdit::Import {
+                code: codec::decode_build_code(&code)?, name,
+            },
+            other => other,
+        };
+        let value: Value = self.call("af_compare", (view, self.lua.to_value(&edit)?))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn configuration(&mut self) -> Result<crate::Configuration> {
         let value: Value = self.call("af_configuration", ())?;
         Ok(self.lua.from_value(value)?)

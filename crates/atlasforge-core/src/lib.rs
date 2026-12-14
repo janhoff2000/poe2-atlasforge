@@ -9,6 +9,8 @@
 mod calcs;
 pub use calcs::*;
 mod codec;
+mod compare;
+pub use compare::*;
 mod configuration;
 pub use configuration::*;
 mod crafting;

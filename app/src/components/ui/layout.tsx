@@ -43,6 +43,7 @@ export type BoxElement =
   | 'ol'
   | 'li'
   | 'form'
+  | 'label'
 
 type BoxOwnProps = {
   /** The HTML element. Default `div`. Use `ul`/`ol` for lists, `nav`, `main`, `header` for page regions. */

@@ -69,13 +69,15 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  comparisonTree,
+  comparisonSearch,
+  tradeSearch,
   newBuild,
   calculations,
   editCalcs,
   configuration,
   configurationPreview,
   editConfiguration,
-  loadBuild,
   savedBuilds,
   openSavedBuild,
   treeLayout,
@@ -142,3 +144,29 @@ export const SORT_FIELDS: { field: string; label: string }[] = [
   { field: "TotalPoisonDPS", label: "Poison DPS" },
   { field: "TotalEHP", label: "Effective Hit Pool" },
 ];
+
+export type Comparison = bindings.Comparison_Serialize;
+export type CompareEdit = bindings.CompareEdit;
+export type CompareRow = bindings.CompareRow_Serialize;
+
+export function describeBuild(build: SavedBuild): string {
+  return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
+}
+
+async function resolveCode(input: string) {
+  const code = input.trim();
+  if (!code.startsWith("https://")) return code;
+  const url = await commands.buildUrl(code.split(/[?#]/)[0]);
+  const response = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(15000) })
+    .catch((err: unknown) => { throw new Error("Could not download the build. Paste the PoB code directly. " + String(err)); });
+  if (!response.ok) throw new Error("The build site returned " + response.status + ". Paste the PoB code directly.");
+  return response.text();
+}
+
+export async function loadBuild(code: string) {
+  return commands.loadBuild(await resolveCode(code));
+}
+
+export async function compare(view: string, edit: CompareEdit) {
+  return commands.compare(view, edit.action === "import" ? { ...edit, code: await resolveCode(edit.code) } : edit);
+}

@@ -16,6 +16,7 @@ import {
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
 import { ConfigurationView } from "./ConfigurationView";
+import { CompareView } from "./compare/CompareView";
 import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ import {
   type PointCount,
   DisplayStat,
   formatStat,
+  describeBuild,
   loadBuild,
   newBuild,
   openSavedBuild,
@@ -211,6 +213,8 @@ export default function App() {
                 <SkillsView result={result} about={screen.about} onResult={setResult} />
               ) : screen.id === "configuration" ? (
                 <ConfigurationView result={result} onResult={setResult} />
+              ) : screen.id === "compare" && result ? (
+                <CompareView result={result} layout={layout} name={buildName ?? "Current build"} onResult={setResult} />
               ) : screen.id === "items" ? (
                 <ItemsView result={result} onResult={setResult} />
               ) : (
@@ -554,10 +558,6 @@ function ImportView({
 }
 
 /** "Level 92 Knight", as PoB's build list says it: the ascendancy if there is one, else the class. */
-function describeBuild(build: SavedBuild): string {
-  return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
-}
-
 function groupByFolder(builds: SavedBuild[]): [string, SavedBuild[]][] {
   const folders = new Map<string, SavedBuild[]>();
   for (const build of builds) {
@@ -611,8 +611,7 @@ function CodeDialog({
         <DialogHeader>
           <DialogTitle>Paste a build code</DialogTitle>
           <DialogDescription>
-            In Path of Building, open the build, go to Import/Export Build, click Generate and then Copy. Codes shared
-            in build guides work too, and so does the text of a saved build file.
+            In Path of Building, open the build, go to Import/Export Build, click Generate and then Copy. You can also paste a shared PoB link or the text of a saved build file.
           </DialogDescription>
         </DialogHeader>
         <Textarea

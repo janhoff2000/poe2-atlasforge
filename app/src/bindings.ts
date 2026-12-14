@@ -14,6 +14,11 @@ export const commands = {
 	savedBuilds: (options?: InvokeOptions) => __TAURI_INVOKE<SavedBuilds_Serialize>("saved_builds", undefined, options),
 	/** Opens a build file saved by Path of Building. */
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
+	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
+	buildUrl: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("build_url", { link }, options),
+	comparisonTree: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("comparison_tree", undefined, options),
+	comparisonSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("comparison_search", { query }, options),
+	tradeSearch: (slot: string, league: string, status: number, filters: TradeFilter_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<TradeSearch_Serialize>("trade_search", { slot, league, status, filters }, options),
 	/** The passive tree of the current build's tree version, laid out as PoB draws it. */
 	treeLayout: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("tree_layout", undefined, options),
 	/** What hovering a passive node shows: its path and the stat changes it brings. */
@@ -404,6 +409,69 @@ export type ColorRun = {
 	text: string,
 	/**  `#rrggbb`. */
 	color: string,
+};
+
+export type CompareControl = {
+	id: string,
+	label: string,
+	value: string,
+	options: string[],
+};
+
+export type CompareEdit = { action: "read" } | { action: "import"; code: string; name: string } | { action: "saved"; path: string; name: string } | { action: "select"; index: number } | { action: "remove" } | { action: "choose"; id: string; value: string } | { action: "config"; other: boolean; id: string; value: string } | { action: "calc"; other: boolean; id: string; value: string } | { action: "copyConfig" } | { action: "copyItem"; slot: string; equip: boolean } | { action: "copyTree"; activate: boolean } | { action: "undoTreeCopy" } | { action: "power"; metric: number; categories: string[] };
+
+export type CompareRow = CompareRow_Serialize | CompareRow_Deserialize;
+
+export type CompareRow_Deserialize = {
+	label: string,
+	left: string,
+	right: string,
+	difference?: string | null,
+	gain?: boolean | null,
+	color?: string | null,
+	left_color?: string | null,
+	right_color?: string | null,
+	slot?: string | null,
+	heading?: boolean | null,
+};
+
+export type CompareRow_Serialize = {
+	label: string,
+	left: string,
+	right: string,
+	difference: string | null,
+	gain: boolean | null,
+	color: string | null,
+	left_color: string | null,
+	right_color: string | null,
+	slot: string | null,
+	heading: boolean | null,
+};
+
+export type Comparison = Comparison_Serialize | Comparison_Deserialize;
+
+export type Comparison_Deserialize = {
+	undo_tree_copy?: string | null,
+	names: string[],
+	active: number,
+	controls: CompareControl[],
+	rows: CompareRow_Deserialize[],
+	metrics: string[],
+	allocation?: TreeAllocation_Deserialize | null,
+	calcs: Calculations_Deserialize[],
+	configs: Configuration[],
+};
+
+export type Comparison_Serialize = {
+	undo_tree_copy: string | null,
+	names: string[],
+	active: number,
+	controls: CompareControl[],
+	rows: CompareRow_Serialize[],
+	metrics: string[],
+	allocation: TreeAllocation_Serialize | null,
+	calcs: Calculations_Serialize[],
+	configs: Configuration[],
 };
 
 export type ConfigEdit = { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
@@ -1678,6 +1746,40 @@ striped: boolean;
 indented: boolean; runs: ColorRun[] } | 
 /**  A line with no text, which PoB writes for space. */
 { kind: "blank"; size: number } | { kind: "separator"; size: number };
+
+export type TradeFilter = TradeFilter_Serialize | TradeFilter_Deserialize;
+
+export type TradeFilter_Deserialize = {
+	id: string,
+	label: string,
+	checked: boolean,
+	enabled: boolean,
+	min?: string | null,
+	max?: string | null,
+};
+
+export type TradeFilter_Serialize = {
+	id: string,
+	label: string,
+	checked: boolean,
+	enabled: boolean,
+	min: string | null,
+	max: string | null,
+};
+
+export type TradeSearch = TradeSearch_Serialize | TradeSearch_Deserialize;
+
+export type TradeSearch_Deserialize = {
+	statuses: string[],
+	filters: TradeFilter_Deserialize[],
+	url: string,
+};
+
+export type TradeSearch_Serialize = {
+	statuses: string[],
+	filters: TradeFilter_Serialize[],
+	url: string,
+};
 
 /**  The nodes the current build has allocated (`af_allocation` in lua/api.lua). */
 export type TreeAllocation = TreeAllocation_Serialize | TreeAllocation_Deserialize;
