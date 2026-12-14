@@ -229,8 +229,7 @@ export default function App() {
 
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
-      <Sidebar current={screen.id} available={availableScreens} onNavigate={navigate} onNewBuild={startNewBuild}>
-        <UpdateNotice busy={status.kind === "busy"} />
+      <Sidebar current={screen.id} available={availableScreens} onNavigate={navigate} onNewBuild={startNewBuild} busy={status.kind === "busy"}>
         {result ? (
           <button type="button" disabled={!canEdit} onClick={() => setCharacterMode("class")}
             aria-haspopup="dialog" title="Change class or ascendancy"
@@ -392,19 +391,21 @@ export default function App() {
 
 function Sidebar({
   children,
+  busy,
   current,
   available,
   onNavigate,
   onNewBuild,
 }: {
   children: ReactNode;
+  busy: boolean;
   current: string;
   available: Screen[];
   onNavigate: (id: string) => void;
   onNewBuild: () => void;
 }) {
   return (
-    <VStack as="nav" aria-label="Screens" gap="lg" paddingX="xs" paddingY="sm" className="w-56 shrink-0 overflow-y-auto">
+    <VStack as="nav" aria-label="Screens" gap="lg" paddingX="xs" paddingY="sm" className="w-56 shrink-0">
       {/* No Search button yet: until search covers nodes, items and settings it would only
           repeat this sidebar. Ctrl+K still opens it for keyboard users. */}
       <HStack paddingX="sm">
@@ -413,40 +414,41 @@ function Sidebar({
         </Text>
       </HStack>
 
-      {screenGroups.map((group) => (
-        <VStack as="ul" gap="xs" key={group[0].id}>
-          {group.map((s) => (
-            <li key={s.id}>
+      <VStack fill gap="lg" className="min-h-0 overflow-y-auto">
+        {screenGroups.map((group) => (
+          <VStack as="ul" gap="xs" key={group[0].id}>
+            {group.map((s) => (
+              <li key={s.id}>
                 <NavItem icon={s.icon} disabled={!available.includes(s)} active={s.id === current} onClick={() => onNavigate(s.id)}>
+                  {s.label}
+                </NavItem>
+              </li>
+            ))}
+          </VStack>
+        ))}
+
+        <Spacer />
+
+        <VStack as="ul" gap="xs">
+          {buildScreens.map((s) => (
+            <li key={s.id}>
+              <NavItem icon={s.icon} disabled={!available.includes(s)} active={current === s.id} onClick={() => onNavigate(s.id)}>
                 {s.label}
               </NavItem>
             </li>
           ))}
-        </VStack>
-      ))}
-
-      <Spacer />
-
-      <VStack as="ul" gap="xs">
-        {buildScreens.map((s) => (
-          <li key={s.id}>
-            <NavItem icon={s.icon} disabled={!available.includes(s)} active={current === s.id} onClick={() => onNavigate(s.id)}>
-              {s.label}
+          {available.includes(homeScreen) && <li>
+            <NavItem icon={FilePlus2} onClick={onNewBuild}>
+              New build
             </NavItem>
-          </li>
-        ))}
-        {available.includes(homeScreen) && <li>
-          <NavItem icon={FilePlus2} onClick={onNewBuild}>
-            New build
-          </NavItem>
-        </li>}
-      </VStack>
-      {children && (
-        <VStack gap="sm" className="shrink-0">
-          <hr />
-          {children}
+          </li>}
         </VStack>
-      )}
+      </VStack>
+      <VStack gap="sm" className="shrink-0">
+        <UpdateNotice busy={busy} />
+        <hr />
+        {children}
+      </VStack>
     </VStack>
   );
 }
