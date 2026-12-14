@@ -8,6 +8,7 @@ import {
   FileOutput,
   FolderOpen,
   GitCompareArrows,
+  House,
   Network,
   NotebookPen,
   RotateCw,
@@ -15,6 +16,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  UserRoundPlus,
   ScanSearch,
 } from "lucide-react";
 import { OptimizeView, type SearchMode } from "./OptimizeView";
@@ -46,6 +48,7 @@ import { Text } from "@/components/ui/text";
 import { StatList } from "@/calcs/StatList";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemsView } from "@/items/ItemsView";
+import { HomeView } from "./HomeView";
 import { SkillsView } from "@/skills/SkillsView";
 import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
 import { SkillProvider } from "@/skills/SkillData";
@@ -59,7 +62,7 @@ import {
   editTree,
   describeBuild,
   loadBuild,
-  newBuild,
+  latestTreeLayout,
   openSavedBuild,
   recycleBuild,
   SavedBuild,
@@ -72,6 +75,7 @@ import {
 import { PassiveTreeView } from "@/tree/PassiveTreeView";
 import { ClassPortrait, usePreloadClassPortraits } from "@/ClassPortrait";
 import { CharacterDialog, type CharacterMode } from "@/CharacterDialog";
+import { useEngine } from "@/use-engine";
 
 type Status =
   | { kind: "busy"; message: string }
@@ -86,9 +90,12 @@ type Screen = {
   about: string;
 };
 
-// The same screens as PoB's tabs, in the same order, so PoB players find everything.
+const homeScreen: Screen = {
+  id: "home", label: "Home", icon: House, about: "Review your gear, skills and passives together.",
+};
 const screenGroups: Screen[][] = [
   [
+    homeScreen,
     { id: "tree", label: "Tree", icon: Network, about: "Spend passive points and see what each node changes." },
     { id: "skills", label: "Skills", icon: SkillOrb, about: "Choose a skill gem, then add support gems to change how it works." },
     { id: "items", label: "Items", icon: Shirt, about: "" },
@@ -121,12 +128,13 @@ const allScreens = [...screenGroups.flat(), ...buildScreens];
 
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
-  const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
-  const [screenId, setScreenId] = useState(openScreen.id);
+  const [status, setStatus] = useState<Status>({ kind: "ready" });
+  const [destination, setDestination] = useState<{ id: string; slot?: string; group?: number }>(openScreen);
+  const screenId = destination.id;
   const [searchMode, setSearchMode] = useState<SearchMode>("Both");
   function navigate(id: string, mode: SearchMode = "Both") {
     if (id === "optimize") setSearchMode(mode);
-    setScreenId(id);
+    setDestination({ id });
   }
   const [buildId, setBuildId] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -135,24 +143,24 @@ export default function App() {
   const [saved, setSaved] = useState<BuildLibrary[] | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [layout, setLayout] = useState<TreeLayout | null>(null);
-  usePreloadClassPortraits(layout);
+  const creating = characterMode === "create";
+  const latest = useEngine(creating ? latestTreeLayout : null, [creating]);
+  const dialogLayout = creating ? latest.value : layout;
+  usePreloadClassPortraits(dialogLayout);
 
-  async function run(message: string, action: () => Promise<CalcResult>, then?: () => void) {
+  async function run(message: string, action: () => Promise<CalcResult>) {
     setStatus({ kind: "busy", message });
     try {
       setResult(await action());
       setBuildId(id => id + 1);
       setStatus({ kind: "ready" });
-      then?.();
+      setDestination(homeScreen);
+      setCharacterMode(null);
+      setCodeOpen(false);
     } catch (err) {
       setStatus({ kind: "error", message: String(err) });
     }
   }
-
-  // The first call waits for the engine to finish booting.
-  useEffect(() => {
-    run("Starting the engine…", newBuild);
-  }, []);
 
   // Ctrl+K opens the command palette from anywhere, as in Linear.
   useEffect(() => {
@@ -183,23 +191,25 @@ export default function App() {
   // The layout only changes with the tree version, and it is large, so fetch it once per version.
   const treeVersion = result?.allocation.version;
   useEffect(() => {
-    if (treeVersion && layout?.version !== treeVersion) {
-      treeLayout()
-        .then(setLayout)
-        .catch((err) => setStatus({ kind: "error", message: String(err) }));
+    if (!treeVersion || layout?.version === treeVersion) return;
+    if (latest.value?.version === treeVersion) {
+      setLayout(latest.value);
+      return;
     }
-  }, [treeVersion]);
+    let active = true;
+    treeLayout()
+      .then(data => { if (active) setLayout(data); })
+      .catch(err => { if (active) setStatus({ kind: "error", message: String(err) }); });
+    return () => { active = false; };
+  }, [treeVersion, layout, latest.value]);
 
-  const screen = allScreens.find((s) => s.id === screenId) ?? openScreen;
-  const displayName = result?.build_name ?? "Unnamed build";
+  const availableScreens = result ? allScreens : [openScreen];
+  const screen = availableScreens.find((s) => s.id === screenId) ?? openScreen;
   const startNewBuild = () => setCharacterMode("create");
   const canEdit = status.kind !== "busy" && layout != null && layout.version === treeVersion;
   async function applyCharacter(name: string, choice: ClassArt, ascendancy: string | null) {
     if (characterMode === "create") {
-      return run("Creating a new build…", () => createBuild(name || choice.name, choice.id, ascendancy), () => {
-        setCharacterMode(null);
-        setScreenId("tree");
-      });
+      return run("Creating a new build…", () => createBuild(name || choice.name, choice.id, ascendancy));
     }
     setStatus({ kind: "busy", message: "Updating character…" });
     try {
@@ -212,37 +222,42 @@ export default function App() {
     }
   }
   const openBuild = (build: SavedBuild) =>
-    run(`Opening ${build.name}…`, () => openSavedBuild(build.path), () => {
-      setScreenId("tree");
-    });
+    run(`Opening ${build.name}…`, () => openSavedBuild(build.path));
   const loadCode = (code: string) =>
-    run("Loading the build…", () => loadBuild(code), () => {
-      setCodeOpen(false);
-      setScreenId("tree");
-    });
+    run("Loading the build…", () => loadBuild(code));
 
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
-      <Sidebar current={screen.id} onNavigate={navigate} onNewBuild={startNewBuild}>
-        {result && (
+      <Sidebar current={screen.id} available={availableScreens} onNavigate={navigate} onNewBuild={startNewBuild}>
+        {result ? (
           <button type="button" disabled={!canEdit} onClick={() => setCharacterMode("class")}
             aria-haspopup="dialog" title="Change class or ascendancy"
             className="rounded-md outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring">
-            <BuildProfile name={displayName} result={result} layout={layout} />
+            <BuildProfile name={result.build_name} result={result} layout={layout} />
+          </button>
+        ) : (
+          <button type="button" disabled={status.kind === "busy"} onClick={startNewBuild} aria-haspopup="dialog"
+            className="rounded-md outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring">
+            <HStack gap="sm" padding="sm">
+              <HStack gap="none" justify="center" className="size-9 rounded-full border border-dashed border-muted-foreground/60">
+                <UserRoundPlus aria-hidden className="size-5 text-muted-foreground" />
+              </HStack>
+              <Text variant="headline">Create build</Text>
+            </HStack>
           </button>
         )}
       </Sidebar>
 
       <VStack as="main" fill aria-label={screen.label} className="overflow-hidden rounded-lg border bg-card">
-        <BuildHeader
+        {result && <BuildHeader
           onOptimize={canEdit && (screen.id === "tree" || screen.id === "skills")
             ? () => navigate("optimize", screen.id === "tree" ? "Passives" : "Supports") : undefined}
           onAscendancy={canEdit ? () => setCharacterMode("ascendancy") : undefined}
-          buildName={displayName}
+          buildName={result.build_name}
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
-        />
-        <SkillProvider result={result}>
+        />}
+        <SkillProvider key={buildId} result={result}>
           <HStack fill align="stretch" className="min-h-0">
             <VStack fill className="min-h-0 min-w-0">
               <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
@@ -254,36 +269,41 @@ export default function App() {
                   status={status}
                   onOpen={openBuild}
                   onRefresh={refreshSaved}
-                  onReset={blank => {
-                    setResult(blank);
+                  onReset={() => {
+                    setResult(null);
+                    setDestination(openScreen);
+                    setStatus({ kind: "ready" });
                     setBuildId(id => id + 1);
                   }}
                   onPasteCode={() => setCodeOpen(true)}
                 />
-              ) : screen.id === exportScreen.id ? (
-                result && status.kind !== "busy" ? <ExportView key={buildId} name={displayName} result={result} /> :
-                  <Text role="status">{status.kind === "ready" ? "Open a build first." : status.message}</Text>
+              ) : !result ? null : screen.id === exportScreen.id ? (
+                status.kind !== "busy" ? <ExportView key={buildId} name={result.build_name} result={result} /> :
+                  <Text role="status">{status.message}</Text>
+              ) : screen.id === homeScreen.id ? (
+                <HomeView result={result} layout={layout} about={screen.about} onOpen={setDestination}
+                  points={result.allocation.points && <PointsCounter points={result.allocation.points} />} />
               ) : screen.id === "tree" ? (
-                layout ? (
-                  <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} onResult={setResult} />
+                layout?.version === result.allocation.version ? (
+                  <PassiveTreeView layout={layout} allocation={result.allocation} onResult={setResult} />
                 ) : (
                   <NotBuiltYet screen={screen} note="Loading the tree…" />
                 )
               ) : screen.id === "skills" ? (
-                <SkillsView result={result} about={screen.about} onResult={setResult} />
+                <SkillsView result={result} about={screen.about} onResult={setResult} initialGroup={destination.group} />
               ) : screen.id === "configuration" ? (
                 <ConfigurationView result={result} onResult={setResult} />
-              ) : screen.id === "optimize" && result ? (
+              ) : screen.id === "optimize" ? (
                 <OptimizeView key={buildId} result={result} layout={layout} about={screen.about} initial={searchMode} onResult={setResult} />
-              ) : screen.id === "compare" && result ? (
-                <CompareView result={result} layout={layout} name={displayName} onResult={setResult} />
+              ) : screen.id === "compare" ? (
+                <CompareView result={result} layout={layout} name={result.build_name} onResult={setResult} />
               ) : screen.id === "items" ? (
-                <ItemsView result={result} onResult={setResult} />
+                <ItemsView result={result} onResult={setResult} initialSlot={destination.slot} />
               ) : (
                 <NotBuiltYet screen={screen} />
               )}
             </VStack>
-            <StatColumn key={buildId} result={result} status={status} onResult={setResult} />
+            {result && <StatColumn key={buildId} result={result} status={status} onResult={setResult} />}
           </HStack>
         </SkillProvider>
       </VStack>
@@ -294,7 +314,7 @@ export default function App() {
           <CommandList>
             <CommandEmpty>Nothing matches.</CommandEmpty>
             <CommandGroup heading="Go to">
-              {allScreens.map((s) => (
+              {availableScreens.map((s) => (
                 <CommandItem
                   key={s.id}
                   onSelect={() => {
@@ -357,9 +377,9 @@ export default function App() {
         <CharacterDialog
           mode={characterMode}
           current={result?.allocation ?? null}
-          layout={layout}
+          layout={dialogLayout}
           busy={status.kind === "busy"}
-          error={status.kind === "error" ? status.message : null}
+          error={creating && latest.error ? latest.error : status.kind === "error" ? status.message : null}
           onClose={() => setCharacterMode(null)}
           onApply={applyCharacter}
         />
@@ -371,16 +391,18 @@ export default function App() {
 function Sidebar({
   children,
   current,
+  available,
   onNavigate,
   onNewBuild,
 }: {
   children: ReactNode;
   current: string;
+  available: Screen[];
   onNavigate: (id: string) => void;
   onNewBuild: () => void;
 }) {
   return (
-    <VStack as="nav" aria-label="Screens" gap="lg" paddingX="xs" paddingY="sm" className="w-56 shrink-0">
+    <VStack as="nav" aria-label="Screens" gap="lg" paddingX="xs" paddingY="sm" className="w-56 shrink-0 overflow-y-auto">
       {/* No Search button yet: until search covers nodes, items and settings it would only
           repeat this sidebar. Ctrl+K still opens it for keyboard users. */}
       <HStack paddingX="sm">
@@ -393,7 +415,7 @@ function Sidebar({
         <VStack as="ul" gap="xs" key={group[0].id}>
           {group.map((s) => (
             <li key={s.id}>
-              <NavItem icon={s.icon} active={s.id === current} onClick={() => onNavigate(s.id)}>
+                <NavItem icon={s.icon} disabled={!available.includes(s)} active={s.id === current} onClick={() => onNavigate(s.id)}>
                 {s.label}
               </NavItem>
             </li>
@@ -406,16 +428,16 @@ function Sidebar({
       <VStack as="ul" gap="xs">
         {buildScreens.map((s) => (
           <li key={s.id}>
-            <NavItem icon={s.icon} active={current === s.id} onClick={() => onNavigate(s.id)}>
+            <NavItem icon={s.icon} disabled={!available.includes(s)} active={current === s.id} onClick={() => onNavigate(s.id)}>
               {s.label}
             </NavItem>
           </li>
         ))}
-        <li>
+        {available.includes(homeScreen) && <li>
           <NavItem icon={FilePlus2} onClick={onNewBuild}>
             New build
           </NavItem>
-        </li>
+        </li>}
       </VStack>
       {children && (
         <VStack gap="sm" className="shrink-0">
@@ -463,9 +485,9 @@ function BuildHeader({
 }) {
   const character = result?.stats.character;
   return (
-    <Stack as="header" axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "start", lg: "center" }}
-      justify={{ base: "center", lg: "between" }} gap="sm" paddingX="lg" paddingY="sm" className="min-h-12 shrink-0 border-b">
-      <HStack gap="sm" className="min-w-0 max-w-full">
+    <Stack as="header" axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "stretch", lg: "center" }}
+      justify={{ base: "center", lg: "between" }} gap="sm" padding="sm" className="min-h-12 shrink-0 border-b">
+      <HStack gap="sm" paddingX="md" className="min-w-0 max-w-full">
         <Text variant="headline" as="h1" lines={1} title={buildName}>
           {buildName}
         </Text>
@@ -481,9 +503,9 @@ function BuildHeader({
           </HStack>
         )}
       </HStack>
-      {(points || onOptimize) && <HStack gap="sm" wrap>
+      {(points || onOptimize) && <HStack gap="sm" justify="end" wrap>
         {points && <PointsCounter points={points} />}
-        {onOptimize && <Button size="sm" variant="outline" onClick={onOptimize}><ScanSearch />Optimize</Button>}
+        {onOptimize && <Button variant="outline" onClick={onOptimize}><ScanSearch />Optimize</Button>}
       </HStack>}
     </Stack>
   );
@@ -495,7 +517,7 @@ function PointsCounter({ points }: { points: PassivePoints }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <HStack gap="md" tabIndex={0} aria-label="Passive points" className="cursor-default rounded-sm">
+        <HStack gap="md" wrap tabIndex={0} aria-label="Passive points" className="cursor-default rounded-sm">
           <PointPool label="Passives" counts={[passives]} />
           {sets.length > 0 && <PointPool label="Weapon sets" counts={sets} />}
           <PointPool label="Ascendancy" counts={[points.ascendancy]} />
@@ -562,7 +584,7 @@ type DeleteTarget = { source: string; build: SavedBuild };
 function DeleteBuildDialog({ target, onClose, onDeleted }: {
   target: DeleteTarget;
   onClose: () => void;
-  onDeleted: (blank: CalcResult | null) => void;
+  onDeleted: (closed: boolean) => void;
 }) {
   const { build, source } = target;
   const [pending, setPending] = useState(false);
@@ -615,7 +637,7 @@ function OpenBuildView({
   status: Status;
   onOpen: (build: SavedBuild) => void;
   onRefresh: () => void;
-  onReset: (blank: CalcResult) => void;
+  onReset: () => void;
   onPasteCode: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -716,8 +738,8 @@ function OpenBuildView({
             </VStack>
           )}
           {deleting && (
-            <DeleteBuildDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={blank => {
-              if (blank) onReset(blank);
+            <DeleteBuildDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={closed => {
+              if (closed) onReset();
               setDeleting(null);
               onRefresh();
             }} />

@@ -49,10 +49,12 @@ import { SpiritBalance } from "./SpiritBalance";
  * build; the stat column shows one of them.
  */
 export function SkillsView({
+  initialGroup,
   result,
   about,
   onResult,
 }: {
+  initialGroup?: number;
   /** The build as last calculated; the skills are read again whenever it changes. */
   result: CalcResult | null;
   /** What the screen is for, in a sentence. */
@@ -61,7 +63,7 @@ export function SkillsView({
 }) {
   const { value: skills, error: skillsError, set: setSkills } = useSkills();
   const [picker, setPicker] = useState<PickerTarget | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialGroup ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preferredWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
   const workspace = useRef<HTMLElement>(null);

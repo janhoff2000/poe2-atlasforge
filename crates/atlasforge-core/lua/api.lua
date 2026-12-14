@@ -630,10 +630,9 @@ local function treeOwner(other)
 	return build
 end
 
-function af_tree(other)
-	requireCalculated()
-	local build = treeOwner(other)
-	local tree = build.spec.tree
+function af_tree(other, latest)
+	if not latest then requireCalculated() end
+	local tree = latest and __mainObject__.main.tree[latestTreeVersion] or treeOwner(other).spec.tree
 	local result = {
 		version = tree.treeVersion,
 		nodes = { },

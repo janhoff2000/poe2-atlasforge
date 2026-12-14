@@ -52,7 +52,7 @@ import { useEngine } from "@/use-engine";
 import { Comparison, ItemHover, ItemTooltipView } from "./ItemTooltip";
 
 // Eight cells per axis, with room for slot gaps, panel borders, controls and the paste hint.
-const CELL = "clamp(32px, min((100cqw - 122px) / 8, (100cqh - 326px) / 8), 128px)";
+const CELL = "var(--equipment-cell, clamp(32px, min((100cqw - 122px) / 8, (100cqh - 326px) / 8), 128px))";
 const GAP = 8;
 const span = (cells: number, extra = 0) => `calc(${cells} * ${CELL} + ${(cells - 1) * GAP + extra}px)`;
 
@@ -83,15 +83,17 @@ const shapeOf = (slot: ItemSlot) => SLOT_SHAPES[slot.place] ?? OTHER_SHAPE;
  * selected slot's item, and the build's other items that fit the slot with what each would change.
  */
 export function ItemsView({
+  initialSlot,
   result,
   onResult,
 }: {
+  initialSlot?: string;
   /** The build as last calculated; the items are read again whenever it changes. */
   result: CalcResult | null;
   onResult: (result: CalcResult) => void;
 }) {
   const { value: items, error, set: setItems } = useEngine(fetchItems, [result]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(initialSlot ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [inventory, setInventory] = useState(false);
   const [draft, setDraft] = useState<ItemSource | null>(null);
@@ -252,7 +254,7 @@ function slotPlace(name: string): string {
 }
 
 /** The equipped gear where the game's inventory puts it, then the flasks and charms under it. */
-function PaperDoll({ items, selected, onSelect }: { items: Items; selected: string | null; onSelect: (slot: string) => void }) {
+export function PaperDoll({ items, selected, onSelect }: { items: Items; selected: string | null; onSelect: (slot: string) => void }) {
   const at = (place: string) => items.slots.find((slot) => slot.place === place && !slot.parent && slot.node === null);
   const cell = (place: string) => {
     const slot = at(place);

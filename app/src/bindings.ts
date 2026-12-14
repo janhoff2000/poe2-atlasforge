@@ -10,8 +10,7 @@ export const commands = {
 	setCharacterLevel: (level: number, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("set_character_level", { level }, options),
 	cancelSearch: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_search", { token }, options),
 	applyOptimization: (searchId: number, index: number, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("apply_optimization", { searchId, index }, options),
-	/** Starts a fresh level-1 character. The first call also waits for the engine to boot. */
-	newBuild: (options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("new_build", undefined, options),
+	latestTreeLayout: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("latest_tree_layout", undefined, options),
 	createBuild: (name: string, classId: number, ascendancy: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("create_build", { name, classId, ascendancy }, options),
 	/** Loads a PoB build code or build XML. */
 	loadBuild: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("load_build", { code }, options),
@@ -23,7 +22,7 @@ export const commands = {
 	openPlannerFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_planner_folder", { path }, options),
 	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
-	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("recycle_build", { path, modified }, options),
+	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("recycle_build", { path, modified }, options),
 	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
 	party: (edit: PartyEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Party, CalcResult_Serialize | null]>("party", { edit }, options),
 	partyExports: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("party_exports", { code }, options),

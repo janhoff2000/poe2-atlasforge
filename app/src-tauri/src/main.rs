@@ -130,10 +130,9 @@ async fn apply_optimization(engine: State<'_, EngineHandle>, search_id: u32, ind
     calculate(&engine, move |engine| engine.apply_optimization(search_id, index)).await
 }
 
-/// Starts a fresh level-1 character. The first call also waits for the engine to boot.
 #[tauri::command]
-async fn new_build(engine: State<'_, EngineHandle>) -> Result<CalcResult, String> {
-    open_document(&engine, DocumentSource::Blank).await
+async fn latest_tree_layout(engine: State<'_, EngineHandle>) -> Result<TreeLayout, String> {
+    run(&engine, |engine| engine.latest_tree_layout()).await
 }
 
 #[tauri::command]
@@ -158,16 +157,13 @@ async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Res
 }
 
 #[tauri::command]
-async fn recycle_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: Option<u64>) -> Result<Option<CalcResult>, String> {
+async fn recycle_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: Option<u64>) -> Result<bool, String> {
     run(&engine, move |engine| {
         let libraries = atlasforge_core::build_libraries()?;
         let file = libraries.iter().find_map(|library| library.listed_file(&path, modified))
             .ok_or_else(|| atlasforge_core::Error::Io("The build changed or moved. Refresh the list and try again.".into()))?;
         trash::delete(file).map_err(|error| atlasforge_core::Error::Io(error.to_string()))?;
-        if !engine.is_open_document(file) { return Ok(None) }
-        let started = Instant::now();
-        engine.open_document(DocumentSource::Blank)?;
-        CalcResult::read(engine, started).map(Some)
+        Ok(engine.close_if_open(file))
     }).await
 }
 
@@ -499,7 +495,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             set_character_level,
             cancel_search,
             apply_optimization,
-            new_build,
+            latest_tree_layout,
             create_build,
             load_build,
             export::export_options,

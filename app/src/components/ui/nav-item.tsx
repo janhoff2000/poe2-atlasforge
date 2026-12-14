@@ -23,6 +23,7 @@ function NavItem({
         "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium outline-none",
         "text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
         "focus-visible:ring-2 focus-visible:ring-ring/60",
+        "disabled:pointer-events-none disabled:opacity-40",
         active && "bg-sidebar-accent text-sidebar-accent-foreground",
         className
       )}

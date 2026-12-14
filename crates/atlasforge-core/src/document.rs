@@ -202,6 +202,14 @@ impl Engine {
         self.document.as_ref().and_then(|d| d.path.as_deref()) == Some(path)
     }
 
+    pub fn close_if_open(&mut self, path: &Path) -> bool {
+        if !self.is_open_document(path) {
+            return false;
+        }
+        self.document = None;
+        true
+    }
+
     pub fn autosave(&mut self) -> Result<()> {
         let result = self.snapshot_xml().and_then(|xml| {
             let doc = self
@@ -238,9 +246,10 @@ mod tests {
         };
         let libraries = || [library(&root)];
         let mut e = Engine::new(&EngineConfig::default()).unwrap();
-        e.open_in(DocumentSource::Blank, &libraries()).unwrap();
+        let layout = e.latest_tree_layout().unwrap();
+        assert!(e.document_name().is_err());
         assert!(libraries()[0].builds.is_empty());
-        let class_id = e.tree_allocation().unwrap().class_id;
+        let class_id = layout.classes.iter().find(|class| class.name == "Ranger").unwrap().id;
         let create = || DocumentSource::Create {
             name: "First".into(),
             class_id,
@@ -283,6 +292,11 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), initial);
         fs::remove_file(&path).unwrap();
         e.set_level(83).unwrap();
+        assert!(e.autosave().is_err());
+        assert!(!path.exists());
+        assert!(!e.close_if_open(&root.join("First (2).xml")));
+        assert!(e.close_if_open(&path));
+        assert!(e.document_name().is_err());
         assert!(e.autosave().is_err());
         assert!(!path.exists());
         e.open_in(

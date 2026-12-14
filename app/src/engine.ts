@@ -86,7 +86,7 @@ export const {
   comparisonTree,
   comparisonSearch,
   tradeSearch,
-  newBuild,
+  latestTreeLayout,
   createBuild,
   calculations,
   editCalcs,

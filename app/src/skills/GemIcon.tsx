@@ -27,12 +27,15 @@ export function GemIcon({ gem, size }: { gem: GemArt | null; size: keyof typeof 
   );
 }
 
+export function groupGem(group: SocketGroup, skill?: number) {
+  const source = skill === undefined ? null : group.skills[skill]?.gem;
+  return source == null ? group.gems.find(g => !g.support) ?? group.gems[0] : group.gems[source];
+}
+
 export function GroupIcon({ group, skill, size = "xs" }: {
   group: SocketGroup; skill?: number; size?: keyof typeof ICON_SIZES;
 }) {
-  const source = skill === undefined ? null : group.skills[skill]?.gem;
-  const gem = source == null ? group.gems.find(g => !g.support) ?? group.gems[0] : group.gems[source];
-  return <GemIcon gem={gem ?? null} size={size} />;
+  return <GemIcon gem={groupGem(group, skill) ?? null} size={size} />;
 }
 
 export function SkillOption({ group, skill, name }: {

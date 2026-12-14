@@ -21,7 +21,8 @@ export function GemHover({ gem, art, children }: { gem: GemRef | null; art: GemA
   return (
     <Tooltip open={hovered && (tooltip !== null || error !== null)} onOpenChange={setHovered} delayDuration={250}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent bare={tooltip !== null} side="right" align="start" collisionPadding={8}>
+      <TooltipContent bare={tooltip !== null} side="right" align="start" collisionPadding={8}
+        className="max-h-[var(--radix-tooltip-content-available-height)] overflow-y-auto overscroll-contain">
         {tooltip ? <GemTooltipView tooltip={tooltip} art={art} /> : <Text variant="caption1" className="text-loss">{error}</Text>}
       </TooltipContent>
     </Tooltip>
