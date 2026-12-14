@@ -75,6 +75,8 @@ export function PassiveTreeView({
   allocation,
   onResult,
   overlay,
+  focusIds,
+  onPickNode,
   other,
 }: {
   layout: TreeLayout;
@@ -82,6 +84,8 @@ export function PassiveTreeView({
   /** The build after a click changed the tree. */
   onResult?: (result: CalcResult) => void;
   overlay?: TreeAllocation;
+  focusIds?: Set<number>;
+  onPickNode?: (id: number) => void;
   other?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -105,6 +109,7 @@ export function PassiveTreeView({
   const editRef = useRef<(action: TreeEdit) => void>(() => {});
   const [hover, setHover] = useState<Hover | null>(null);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
+  const usePobTooltip = Boolean(onResult || onPickNode);
   const shownPreview = hover && !picker && preview?.id === hover.node.id ? preview : null;
   const tooltipShownRef = useRef(false);
   tooltipShownRef.current = shownPreview !== null;
@@ -182,7 +187,8 @@ export function PassiveTreeView({
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      const dialog = e.target instanceof Element && e.target.closest('[role="dialog"]');
+      if (dialog && dialog !== containerRef.current?.closest('[role="dialog"]')) return;
       if (!other && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         searchRef.current?.focus();
@@ -248,7 +254,7 @@ export function PassiveTreeView({
     rendererRef.current?.setPreview(null, null);
     setPreview(null);
     requestDraw();
-    if (id !== null && onResult) previewTimerRef.current = window.setTimeout(requestPreview, PREVIEW_DELAY_MS);
+    if (id !== null && usePobTooltip) previewTimerRef.current = window.setTimeout(requestPreview, PREVIEW_DELAY_MS);
   }
 
   /** Asks the engine for the hovered node's preview, one request at a time, so they never pile up. */
@@ -263,7 +269,7 @@ export function PassiveTreeView({
     nodePreview(id)
       .then((data) => {
         if (hoverIdRef.current !== id) return;
-        rendererRef.current?.setPreview(id, data);
+        if (onResult) rendererRef.current?.setPreview(id, data);
         setPreview({ id, data });
         requestDraw();
       })
@@ -282,12 +288,15 @@ export function PassiveTreeView({
     if (manualCamera.current || !width || !height || !layout.nodes.length) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const node of layout.nodes) {
+      if (focusIds?.size && !focusIds.has(node.id)) continue;
       minX = Math.min(minX, node.x);
       maxX = Math.max(maxX, node.x);
       minY = Math.min(minY, node.y);
       maxY = Math.max(maxY, node.y);
     }
-    const zoom = Math.min(width / (maxX - minX), height / (maxY - minY)) * 0.95;
+    if (!Number.isFinite(minX)) return;
+    const padding = focusIds?.size ? 900 : 0;
+    const zoom = Math.min(width / (maxX - minX + padding), height / (maxY - minY + padding)) * 0.95;
     cameraRef.current = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom };
   }
 
@@ -357,6 +366,10 @@ export function PassiveTreeView({
 
   /** PoB's clicks: left allocates or removes, right changes the choice of an allocated node. */
   async function clickNode(node: TreeNode, button: number, x: number, y: number) {
+    if (onPickNode && button === 0) {
+      onPickNode(node.id);
+      return;
+    }
     if (!onResult) return;
     if (clickBusyRef.current || (button !== 0 && button !== 2)) return;
     const allocated = allocation?.nodes.some((n) => n.id === node.id) ?? false;
@@ -472,7 +485,7 @@ export function PassiveTreeView({
         }}
       />
 
-      {hover && !onResult && (
+      {hover && !usePobTooltip && (
         <div className="pointer-events-none absolute bottom-10 left-3 max-w-[90%] rounded-lg border bg-popover p-3 shadow-lg">
           <Text variant="subheadline" weight="medium">{hover.node.name}</Text>
           {hover.node.stats.map((stat, index) => <Text key={index} variant="footnote" tone="secondary">{stat}</Text>)}
@@ -483,7 +496,7 @@ export function PassiveTreeView({
         <NodeTooltip
           tooltip={shownPreview.data.tooltip}
           hints={[
-            ...(allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? ["Right-click to change your choice"] : []),
+            ...(onResult && allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? ["Right-click to change your choice"] : []),
             ...(pinned ? [] : ["Hold Alt to keep this open and scroll it"]),
           ]}
           pinned={pinned}

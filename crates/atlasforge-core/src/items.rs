@@ -134,6 +134,7 @@ pub struct ItemComparison {
 }
 
 /// A change on the Items tab, as PoB's controls make it.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]

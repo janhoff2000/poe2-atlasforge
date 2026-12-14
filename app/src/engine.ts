@@ -10,6 +10,8 @@ export type PlannerExport = bindings.PlannerExport;
 export type Attribute = bindings.Attribute;
 export type BuildStats = bindings.BuildStats_Serialize;
 export type CalcResult = bindings.CalcResult_Serialize;
+export type SearchRequest = bindings.SearchRequest_Deserialize;
+export type SearchResult = bindings.SearchResult;
 export type Calculations = bindings.Calculations_Serialize;
 export type CalcSection = bindings.CalcSection_Serialize;
 export type CalcCell = bindings.CalcCell_Serialize;
@@ -71,6 +73,10 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  optimize,
+  setCharacterLevel,
+  cancelSearch,
+  applyOptimization,
   exportOptions,
   exportCode,
   shareCode,

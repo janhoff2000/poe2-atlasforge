@@ -35,6 +35,7 @@ pub struct ConfigField {
     pub for_build: bool,
 }
 
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -44,11 +45,14 @@ pub struct ModifierGroup {
     pub text: String,
 }
 
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum ConfigEdit {
+    PointBudget { budget: crate::PointBudget },
+    AutomaticPoints,
     Set { id: String, value: String },
     Activate { id: u32 },
     Create { title: String },

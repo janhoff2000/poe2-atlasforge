@@ -15,7 +15,9 @@ import {
   SlidersHorizontal,
   Trash2,
   Users,
+  ScanSearch,
 } from "lucide-react";
+import { OptimizeView, type SearchMode } from "./OptimizeView";
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
 import { calculatorsLabel } from "./calcs/label";
@@ -100,6 +102,7 @@ const screenGroups: Screen[][] = [
   ],
   [
     { id: "compare", label: "Compare", icon: GitCompareArrows, about: "Put another build next to this one and compare the numbers." },
+    { id: "optimize", label: "Optimize", icon: ScanSearch, about: "Compare passive paths and support gems for the stats you care about." },
     { id: "party", label: "Party", icon: Users, about: "Add the auras and buffs your party members give you." },
   ],
 ];
@@ -122,11 +125,15 @@ export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "busy", message: "Starting the engine…" });
   const [screenId, setScreenId] = useState(openScreen.id);
+  const [searchMode, setSearchMode] = useState<SearchMode>("Both");
+  function navigate(id: string, mode: SearchMode = "Both") {
+    if (id === "optimize") setSearchMode(mode);
+    setScreenId(id);
+  }
   const [buildId, setBuildId] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [characterMode, setCharacterMode] = useState<CharacterMode | null>(null);
-  const [buildName, setBuildName] = useState<string | null>("Unnamed build");
   const [saved, setSaved] = useState<BuildLibrary[] | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [layout, setLayout] = useState<TreeLayout | null>(null);
@@ -186,14 +193,13 @@ export default function App() {
   }, [treeVersion]);
 
   const screen = allScreens.find((s) => s.id === screenId) ?? openScreen;
-  const displayName = buildName ?? result?.stats.character.class_name ?? "Unnamed build";
+  const displayName = result?.build_name ?? "Unnamed build";
   const startNewBuild = () => setCharacterMode("create");
   const canEdit = status.kind !== "busy" && layout != null && layout.version === treeVersion;
   async function applyCharacter(name: string, choice: ClassArt, ascendancy: string | null) {
     if (characterMode === "create") {
       return run("Creating a new build…", () => createBuild(name || choice.name, choice.id, ascendancy), () => {
         setCharacterMode(null);
-        setBuildName(name || null);
         setScreenId("tree");
       });
     }
@@ -209,19 +215,17 @@ export default function App() {
   }
   const openBuild = (build: SavedBuild) =>
     run(`Opening ${build.name}…`, () => openSavedBuild(build.path), () => {
-      setBuildName(build.name);
       setScreenId("tree");
     });
   const loadCode = (code: string) =>
     run("Loading the build…", () => loadBuild(code), () => {
       setCodeOpen(false);
-      setBuildName("Imported build");
       setScreenId("tree");
     });
 
   return (
     <HStack align="stretch" gap="xs" padding="xs" className="h-screen bg-background text-foreground">
-      <Sidebar current={screen.id} onNavigate={setScreenId} onNewBuild={startNewBuild}>
+      <Sidebar current={screen.id} onNavigate={navigate} onNewBuild={startNewBuild}>
         {result && (
           <button type="button" disabled={!canEdit} onClick={() => setCharacterMode("class")}
             aria-haspopup="dialog" title="Change class or ascendancy"
@@ -233,6 +237,8 @@ export default function App() {
 
       <VStack as="main" fill aria-label={screen.label} className="overflow-hidden rounded-lg border bg-card">
         <BuildHeader
+          onOptimize={canEdit && (screen.id === "tree" || screen.id === "skills")
+            ? () => navigate("optimize", screen.id === "tree" ? "Passives" : "Supports") : undefined}
           onAscendancy={canEdit ? () => setCharacterMode("ascendancy") : undefined}
           buildName={displayName}
           result={result}
@@ -250,6 +256,10 @@ export default function App() {
                   status={status}
                   onOpen={openBuild}
                   onRefresh={refreshSaved}
+                  onReset={blank => {
+                    setResult(blank);
+                    setBuildId(id => id + 1);
+                  }}
                   onPasteCode={() => setCodeOpen(true)}
                 />
               ) : screen.id === exportScreen.id ? (
@@ -265,6 +275,8 @@ export default function App() {
                 <SkillsView result={result} about={screen.about} onResult={setResult} />
               ) : screen.id === "configuration" ? (
                 <ConfigurationView result={result} onResult={setResult} />
+              ) : screen.id === "optimize" && result ? (
+                <OptimizeView key={buildId} result={result} layout={layout} about={screen.about} initial={searchMode} onResult={setResult} />
               ) : screen.id === "compare" && result ? (
                 <CompareView result={result} layout={layout} name={displayName} onResult={setResult} />
               ) : screen.id === "items" ? (
@@ -288,7 +300,7 @@ export default function App() {
                 <CommandItem
                   key={s.id}
                   onSelect={() => {
-                    setScreenId(s.id);
+                    navigate(s.id);
                     setPaletteOpen(false);
                   }}
                 >
@@ -439,12 +451,14 @@ function BuildProfile({ name, result, layout }: { name: string; result: CalcResu
  * PoB's points counter too.
  */
 function BuildHeader({
+  onOptimize,
   onAscendancy,
   buildName,
   result,
   points,
 }: {
   onAscendancy?: () => void;
+  onOptimize?: () => void;
   buildName: string;
   result: CalcResult | null;
   points: PassivePoints | null;
@@ -469,27 +483,29 @@ function BuildHeader({
           </HStack>
         )}
       </HStack>
-      {points && <PointsCounter points={points} />}
+      {(points || onOptimize) && <HStack gap="sm" wrap>
+        {points && <PointsCounter points={points} />}
+        {onOptimize && <Button size="sm" variant="outline" onClick={onOptimize}><ScanSearch />Optimize</Button>}
+      </HStack>}
     </Stack>
   );
 }
 
-/**
- * PoB's points counter: points spent of those a level-100 character has, per pool. Like PoB, it
- * never stops you from spending more; it turns red and the tooltip says what is over.
- */
 function PointsCounter({ points }: { points: PassivePoints }) {
+  const passives = points.manual_budget ? { ...points.passives, max: points.level_limit } : points.passives;
+  const sets = points.manual_budget ? points.weapon_sets.map(set => ({ ...set, max: points.set_limit })) : points.weapon_sets;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <HStack gap="md" tabIndex={0} aria-label="Passive points" className="cursor-default rounded-sm">
-          <PointPool label="Passives" counts={[points.passives]} />
-          {points.weapon_sets.length > 0 && <PointPool label="Weapon sets" counts={points.weapon_sets} />}
+          <PointPool label="Passives" counts={[passives]} />
+          {sets.length > 0 && <PointPool label="Weapon sets" counts={sets} />}
           <PointPool label="Ascendancy" counts={[points.ascendancy]} />
         </HStack>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end" className="max-w-xs">
         <VStack gap="xs" className="min-w-44">
+          <Text variant="footnote">{points.manual_budget ? "Manual limits from Configuration" : "PoB level-100 planning limits"}</Text>
           {points.required_level != null && <PointsDetail label="Required level" value={String(points.required_level)} />}
           {points.progress && <PointsDetail label="Progress" value={points.progress} />}
           <PointsDetail
@@ -548,7 +564,7 @@ type DeleteTarget = { source: string; build: SavedBuild };
 function DeleteBuildDialog({ target, onClose, onDeleted }: {
   target: DeleteTarget;
   onClose: () => void;
-  onDeleted: () => void;
+  onDeleted: (blank: CalcResult | null) => void;
 }) {
   const { build, source } = target;
   const [pending, setPending] = useState(false);
@@ -558,8 +574,7 @@ function DeleteBuildDialog({ target, onClose, onDeleted }: {
     setPending(true);
     setError(null);
     try {
-      await recycleBuild(build.path, build.modified);
-      onDeleted();
+      onDeleted(await recycleBuild(build.path, build.modified));
     } catch (err) {
       setError(String(err));
       setPending(false);
@@ -594,6 +609,7 @@ function OpenBuildView({
   status,
   onOpen,
   onRefresh,
+  onReset,
   onPasteCode,
 }: {
   saved: BuildLibrary[] | null;
@@ -601,6 +617,7 @@ function OpenBuildView({
   status: Status;
   onOpen: (build: SavedBuild) => void;
   onRefresh: () => void;
+  onReset: (blank: CalcResult) => void;
   onPasteCode: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -701,7 +718,8 @@ function OpenBuildView({
             </VStack>
           )}
           {deleting && (
-            <DeleteBuildDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={() => {
+            <DeleteBuildDialog target={deleting} onClose={() => setDeleting(null)} onDeleted={blank => {
+              if (blank) onReset(blank);
               setDeleting(null);
               onRefresh();
             }} />

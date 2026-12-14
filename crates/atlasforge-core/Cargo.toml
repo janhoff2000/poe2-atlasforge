@@ -10,10 +10,12 @@ license.workspace = true
 # vendored LuaJIT must be at least luajit-src 210.7.3 (mlua 0.12+).
 mlua = { version = "0.12", features = ["luajit", "vendored", "serialize"] }
 serde.workspace = true
+schemars = { version = "1", optional = true }
 thiserror.workspace = true
 flate2 = "1"
 base64 = "0.22"
 dirs = "6"
+tempfile = "3"
 specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
 
 [features]

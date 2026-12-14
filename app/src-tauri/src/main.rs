@@ -5,9 +5,11 @@ mod gem_icons;
 mod export;
 
 use gem_icons::IconError;
+use atlasforge_core::DocumentSource;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
+use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
 use atlasforge_core::{
     Attribute, BuildLibrary, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview,
@@ -20,6 +22,7 @@ use tauri::State;
 /// What every calculating command returns to the UI.
 #[derive(Serialize, specta::Type)]
 struct CalcResult {
+    build_name: String,
     stats: BuildStats,
     /// Allocated passive nodes, so the tree redraws with every change.
     allocation: TreeAllocation,
@@ -37,10 +40,14 @@ struct NodeClick {
 }
 
 impl CalcResult {
-    /// The build as it is after an action that began at `started`.
-    fn since(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
+    fn after_edit(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
+        engine.autosave()?;
+        Self::read(engine, started)
+    }
+
+    fn read(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-        Ok(CalcResult { stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+        Ok(CalcResult { build_name: engine.document_name()?, stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
     }
 }
 
@@ -71,26 +78,73 @@ where
     run(engine, move |engine| {
         let started = Instant::now();
         action(engine)?;
-        CalcResult::since(engine, started)
+        CalcResult::after_edit(engine, started)
     })
     .await
+}
+
+async fn open_document(engine: &EngineHandle, source: DocumentSource) -> Result<CalcResult, String> {
+    run(engine, move |engine| {
+        let started = Instant::now();
+        engine.open_document(source)?;
+        CalcResult::read(engine, started)
+    }).await
+}
+
+#[derive(Default)]
+struct SearchState(Mutex<Option<(String, Arc<AtomicBool>)>>);
+
+#[tauri::command]
+async fn optimize(engine: State<'_, EngineHandle>, search: State<'_, SearchState>, token: String, request: atlasforge_core::SearchRequest) -> Result<atlasforge_core::SearchResult, String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut current = search.0.lock().map_err(|e| e.to_string())?;
+        if let Some((_, previous)) = current.replace((token.clone(), cancel.clone())) {
+            previous.store(true, Ordering::Relaxed);
+        }
+    }
+    let result = run(&engine, move |engine| engine.optimize(&request, cancel)).await;
+    let mut current = search.0.lock().map_err(|e| e.to_string())?;
+    if current.as_ref().is_some_and(|(id, _)| id == &token) {
+        current.take();
+    }
+    result
+}
+
+#[tauri::command]
+fn cancel_search(search: State<'_, SearchState>, token: String) -> Result<(), String> {
+    let current = search.0.lock().map_err(|e| e.to_string())?;
+    if let Some((_, cancel)) = current.as_ref().filter(|(id, _)| id == &token) {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_character_level(engine: State<'_, EngineHandle>, level: u32) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.set_level(level)).await
+}
+
+#[tauri::command]
+async fn apply_optimization(engine: State<'_, EngineHandle>, search_id: u32, index: u32) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.apply_optimization(search_id, index)).await
 }
 
 /// Starts a fresh level-1 character. The first call also waits for the engine to boot.
 #[tauri::command]
 async fn new_build(engine: State<'_, EngineHandle>) -> Result<CalcResult, String> {
-    calculate(&engine, |engine| engine.new_build()).await
+    open_document(&engine, DocumentSource::Blank).await
 }
 
 #[tauri::command]
 async fn create_build(engine: State<'_, EngineHandle>, name: String, class_id: u32, ascendancy: Option<String>) -> Result<CalcResult, String> {
-    calculate(&engine, move |engine| engine.create_build(&name, class_id, ascendancy.as_deref())).await
+    open_document(&engine, DocumentSource::Create { name, class_id, ascendancy }).await
 }
 
 /// Loads a PoB build code or build XML.
 #[tauri::command]
 async fn load_build(engine: State<'_, EngineHandle>, code: String) -> Result<CalcResult, String> {
-    calculate(&engine, move |engine| engine.load_build_code(&code)).await
+    open_document(&engine, DocumentSource::Import(code)).await
 }
 
 #[tauri::command]
@@ -100,16 +154,20 @@ async fn build_libraries() -> Result<Vec<BuildLibrary>, String> {
 
 #[tauri::command]
 async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Result<CalcResult, String> {
-    calculate(&engine, move |engine| engine.load_file(&path)).await
+    open_document(&engine, DocumentSource::Open(path)).await
 }
 
 #[tauri::command]
-async fn recycle_build(path: PathBuf, modified: Option<u64>) -> Result<(), String> {
-    blocking(move || {
+async fn recycle_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: Option<u64>) -> Result<Option<CalcResult>, String> {
+    run(&engine, move |engine| {
         let libraries = atlasforge_core::build_libraries()?;
         let file = libraries.iter().find_map(|library| library.listed_file(&path, modified))
             .ok_or_else(|| atlasforge_core::Error::Io("The build changed or moved. Refresh the list and try again.".into()))?;
-        trash::delete(file).map_err(|error| atlasforge_core::Error::Io(error.to_string()))
+        trash::delete(file).map_err(|error| atlasforge_core::Error::Io(error.to_string()))?;
+        if !engine.is_open_document(file) { return Ok(None) }
+        let started = Instant::now();
+        engine.open_document(DocumentSource::Blank)?;
+        CalcResult::read(engine, started).map(Some)
     }).await
 }
 
@@ -124,7 +182,7 @@ async fn compare(engine: State<'_, EngineHandle>, view: String, edit: atlasforge
             _ => false,
         };
         let data = engine.compare(&view, edit)?;
-        Ok((data, changed.then(|| CalcResult::since(engine, started)).transpose()?))
+        Ok((data, changed.then(|| CalcResult::after_edit(engine, started)).transpose()?))
     }).await
 }
 
@@ -175,7 +233,7 @@ async fn toggle_node(
             Some(attribute) => engine.toggle_node_with_attribute(id, attribute)?,
             None => engine.toggle_node(id, choice)?,
         };
-        let result = if toggle.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        let result = if toggle.changed { Some(CalcResult::after_edit(engine, started)?) } else { None };
         Ok(NodeClick { result, choices: toggle.choices, message: toggle.message })
     })
     .await
@@ -200,9 +258,9 @@ async fn party(engine: State<'_, EngineHandle>, edit: atlasforge_core::PartyEdit
     use atlasforge_core::PartyEdit;
     run(&engine, move |engine| {
         let started = Instant::now();
-        let changed = !matches!(edit, PartyEdit::Read | PartyEdit::Options { .. });
+        let changed = !matches!(edit, PartyEdit::Read);
         let data = engine.party(edit)?;
-        Ok((data, changed.then(|| CalcResult::since(engine, started)).transpose()?))
+        Ok((data, changed.then(|| CalcResult::after_edit(engine, started)).transpose()?))
     }).await
 }
 
@@ -251,8 +309,8 @@ async fn gem_options(engine: State<'_, EngineHandle>) -> Result<GemOptions, Stri
 
 /// Changes PoB's Gem Options, and returns them as PoB keeps them.
 #[tauri::command]
-async fn set_gem_options(engine: State<'_, EngineHandle>, options: GemOptions) -> Result<GemOptions, String> {
-    run(&engine, move |engine| engine.set_gem_options(&options)).await
+async fn set_gem_options(engine: State<'_, EngineHandle>, options: GemOptions) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.set_gem_options(&options).map(|_| ())).await
 }
 
 /// What each gem would do to the sort stat if it were added to a group.
@@ -273,7 +331,7 @@ async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result
     run(&engine, move |engine| {
         let started = Instant::now();
         let change = engine.edit_skills(&edit)?;
-        let result = if change.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        let result = if change.changed { Some(CalcResult::after_edit(engine, started)?) } else { None };
         Ok(SkillsChange { result, skills: engine.skills()?, message: change.message })
     })
     .await
@@ -336,7 +394,7 @@ async fn edit_items(engine: State<'_, EngineHandle>, edit: ItemEdit) -> Result<I
     run(&engine, move |engine| {
         let started = Instant::now();
         let change = engine.edit_items(&edit)?;
-        let result = if change.changed { Some(CalcResult::since(engine, started)?) } else { None };
+        let result = if change.changed { Some(CalcResult::after_edit(engine, started)?) } else { None };
         Ok(ItemsChange { result, items: engine.items()?, message: change.message, added: change.item })
     })
     .await
@@ -363,7 +421,7 @@ async fn edit_tree(engine: State<'_, EngineHandle>, action: TreeEdit) -> Result<
             TreeEdit::Redo => engine.redo_tree()?,
             TreeEdit::Class { id, ascendancy } => engine.change_class(id, ascendancy.as_deref())?,
         };
-        if changed { CalcResult::since(engine, started).map(Some) } else { Ok(None) }
+        if changed { CalcResult::after_edit(engine, started).map(Some) } else { Ok(None) }
     })
     .await
 }
@@ -437,6 +495,10 @@ fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            optimize,
+            set_character_level,
+            cancel_search,
+            apply_optimization,
             new_build,
             create_build,
             load_build,
@@ -495,6 +557,7 @@ fn main() {
 
     tauri::Builder::default()
         .manage(engine)
+        .manage(SearchState::default())
         .register_asynchronous_uri_scheme_protocol("pob", move |_ctx, request, responder| {
             let pob_src = pob_src.clone();
             let path = request.uri().path().to_owned();

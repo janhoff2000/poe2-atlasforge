@@ -125,6 +125,7 @@ pub struct Gem {
 
 /// A gem PoB's gem picker offers.
 /// A gem's corruption, as PoB's Corrupt field offers it.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
@@ -201,6 +202,7 @@ pub struct GemInfo {
 
 /// PoB's Gem Options: how the gem pickers list gems and what a newly added gem starts with. Saved
 /// with the build.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -218,6 +220,7 @@ pub struct GemOptions {
 }
 
 /// The level a newly added gem starts at.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
@@ -232,6 +235,7 @@ pub enum DefaultGemLevel {
 }
 
 /// Which supports the gem picker offers.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, rename_all = "snake_case")]
@@ -244,6 +248,7 @@ pub enum SupportFilter {
 
 /// A gem to show PoB's tooltip for: one in a socket group (positions from 0), or any gem by id as
 /// the gem picker would add it.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, untagged)]
@@ -350,6 +355,7 @@ pub struct RankedGem {
 }
 
 /// A change on the Skills tab, as PoB's controls make it.
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]

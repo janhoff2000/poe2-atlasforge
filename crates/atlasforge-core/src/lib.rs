@@ -7,6 +7,8 @@
 //!   (the desktop UI, the MCP server) should use.
 
 mod calcs;
+mod document;
+pub use document::{create_build_file, update_build_file, DocumentSource};
 pub use calcs::*;
 mod codec;
 mod compare;
@@ -24,6 +26,8 @@ pub use export::*;
 mod error;
 mod handle;
 mod items;
+mod optimizer;
+pub use optimizer::*;
 mod saved_builds;
 mod skills;
 mod stats;

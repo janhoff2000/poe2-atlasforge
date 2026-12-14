@@ -202,6 +202,14 @@ pub struct TreeAllocation {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PassivePoints {
+    pub manual_budget: Option<crate::PointBudget>,
+    pub passive_ceiling: u32,
+    pub level_limit: u32,
+    pub available: u32,
+    pub set_available: u32,
+    pub joint_available: u32,
+    pub set_limit: u32,
+    pub active_weapon_set: u32,
     pub passives: PointCount,
     /// PoE2's weapon-set passive points, one count per weapon set.
     pub weapon_sets: Vec<PointCount>,

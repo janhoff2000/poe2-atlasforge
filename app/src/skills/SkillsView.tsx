@@ -85,8 +85,11 @@ export function SkillsView({
   function changeOptions(next: GemOptions) {
     setOptions(next);
     setGemOptions(next)
-      .then(setOptions)
-      .catch((err) => setNotice(String(err)));
+      .then(onResult)
+      .catch((err) => {
+        if (options) setOptions(options);
+        setNotice(String(err));
+      });
   }
 
   const groups = skills?.groups ?? [];

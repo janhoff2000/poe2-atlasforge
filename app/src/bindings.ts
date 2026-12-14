@@ -6,6 +6,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	optimize: (token: string, request: SearchRequest_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult_Serialize>("optimize", { token, request }, options),
+	setCharacterLevel: (level: number, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("set_character_level", { level }, options),
+	cancelSearch: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_search", { token }, options),
+	applyOptimization: (searchId: number, index: number, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("apply_optimization", { searchId, index }, options),
 	/** Starts a fresh level-1 character. The first call also waits for the engine to boot. */
 	newBuild: (options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("new_build", undefined, options),
 	createBuild: (name: string, classId: number, ascendancy: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("create_build", { name, classId, ascendancy }, options),
@@ -19,7 +23,7 @@ export const commands = {
 	openPlannerFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_planner_folder", { path }, options),
 	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
-	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recycle_build", { path, modified }, options),
+	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("recycle_build", { path, modified }, options),
 	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
 	party: (edit: PartyEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Party, CalcResult_Serialize | null]>("party", { edit }, options),
 	partyExports: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("party_exports", { code }, options),
@@ -59,7 +63,7 @@ export const commands = {
 	/** PoB's Gem Options. */
 	gemOptions: (options?: InvokeOptions) => __TAURI_INVOKE<GemOptions>("gem_options", undefined, options),
 	/** Changes PoB's Gem Options, and returns them as PoB keeps them. */
-	setGemOptions: (options: GemOptions, _options?: InvokeOptions) => __TAURI_INVOKE<GemOptions>("set_gem_options", { options }, _options),
+	setGemOptions: (options: GemOptions, _options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("set_gem_options", { options }, _options),
 	/** What each gem would do to the sort stat if it were added to a group. */
 	rankGems: (group: number | null, supports: boolean, options?: InvokeOptions) => __TAURI_INVOKE<GemRanking_Serialize>("rank_gems", { group, supports }, options),
 	/** PoB's tooltip for a gem in a socket group, or for any gem as the gem picker would add it. */
@@ -268,6 +272,7 @@ export type CalcResult = CalcResult_Serialize | CalcResult_Deserialize;
 
 /**  What every calculating command returns to the UI. */
 export type CalcResult_Deserialize = {
+	build_name: string,
 	stats: BuildStats_Deserialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
 	allocation: TreeAllocation_Deserialize,
@@ -277,6 +282,7 @@ export type CalcResult_Deserialize = {
 
 /**  What every calculating command returns to the UI. */
 export type CalcResult_Serialize = {
+	build_name: string,
 	stats: BuildStats_Serialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
 	allocation: TreeAllocation_Serialize,
@@ -498,7 +504,7 @@ export type Comparison_Serialize = {
 	configs: Configuration[],
 };
 
-export type ConfigEdit = { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
+export type ConfigEdit = { action: "pointBudget"; budget: PointBudget } | { action: "automaticPoints" } | { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
 
 export type ConfigField = {
 	id: string,
@@ -861,6 +867,11 @@ export type Gem_Serialize = {
 	corruption: Corruption,
 	/**  PoB offers [`Gem::corruption`]: gems that grant a skill, except skills from items. */
 	corruptible: boolean,
+};
+
+export type Goal = {
+	stat: string,
+	weight: number,
 };
 
 /**
@@ -1467,11 +1478,26 @@ export type PartyGroup = {
 	summary: string,
 };
 
+export type PassivePick = {
+	weapon_set: number,
+	id: number,
+	name: string,
+	stats: string[],
+};
+
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
 export type PassivePoints = PassivePoints_Serialize | PassivePoints_Deserialize;
 
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
 export type PassivePoints_Deserialize = {
+	manual_budget?: PointBudget | null,
+	passive_ceiling: number,
+	level_limit: number,
+	available: number,
+	set_available: number,
+	joint_available: number,
+	set_limit: number,
+	active_weapon_set: number,
 	passives: PointCount_Deserialize,
 	/**  PoE2's weapon-set passive points, one count per weapon set. */
 	weapon_sets: PointCount_Deserialize[],
@@ -1488,6 +1514,14 @@ export type PassivePoints_Deserialize = {
 
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
 export type PassivePoints_Serialize = {
+	manual_budget: PointBudget | null,
+	passive_ceiling: number,
+	level_limit: number,
+	available: number,
+	set_available: number,
+	joint_available: number,
+	set_limit: number,
+	active_weapon_set: number,
 	passives: PointCount_Serialize,
 	/**  PoE2's weapon-set passive points, one count per weapon set. */
 	weapon_sets: PointCount_Serialize[],
@@ -1502,6 +1536,15 @@ export type PassivePoints_Serialize = {
 	warnings: string[],
 };
 
+export type Plan = {
+	refunded: PassivePick[],
+	point_cost: number,
+	values: number[],
+	score: number,
+	nodes: PassivePick[],
+	gems: SupportPick[],
+};
+
 export type PlannerExport = {
 	name: string,
 	author: string,
@@ -1512,6 +1555,11 @@ export type PlannerExport = {
 	item: number,
 	path: string,
 	all: boolean,
+};
+
+export type PointBudget = {
+	passives: number,
+	per_weapon_set: number,
 };
 
 export type PointCount = PointCount_Serialize | PointCount_Deserialize;
@@ -1583,6 +1631,76 @@ export type SavedBuild_Serialize = {
 	/**  Last change, in seconds since the Unix epoch. */
 	modified: number | null,
 };
+
+export type SearchRequest = SearchRequest_Serialize | SearchRequest_Deserialize;
+
+export type SearchRequest_Deserialize = {
+	strategy?: SearchStrategy | null,
+	locked_nodes?: number[] | null,
+	locked_branches?: number[] | null,
+	locked_supports?: number[] | null,
+	goals: Goal[],
+	weapon_set?: number | null,
+	other_group?: number | null,
+	points: number,
+	supports: number,
+	replace_supports: boolean,
+	time_ms: number,
+	exhaustive?: boolean | null,
+	support_ids?: string[] | null,
+};
+
+export type SearchRequest_Serialize = {
+	strategy?: SearchStrategy,
+	locked_nodes?: number[],
+	locked_branches?: number[],
+	locked_supports?: number[],
+	goals: Goal[],
+	weapon_set?: number,
+	other_group?: number,
+	points: number,
+	supports: number,
+	replace_supports: boolean,
+	time_ms: number,
+	exhaustive?: boolean,
+	support_ids?: string[],
+};
+
+export type SearchResult = SearchResult_Serialize | SearchResult_Deserialize;
+
+export type SearchResult_Deserialize = {
+	other_weapon_set?: number | null,
+	active_weapon_set: number,
+	weapon_set: number,
+	point_limit: number,
+	search_id: number,
+	baseline: number[],
+	tested: number,
+	elapsed_ms: number,
+	exhaustive: boolean,
+	cancelled: boolean,
+	candidates: number,
+	removed: string[],
+	plans: Plan[],
+};
+
+export type SearchResult_Serialize = {
+	other_weapon_set: number | null,
+	active_weapon_set: number,
+	weapon_set: number,
+	point_limit: number,
+	search_id: number,
+	baseline: number[],
+	tested: number,
+	elapsed_ms: number,
+	exhaustive: boolean,
+	cancelled: boolean,
+	candidates: number,
+	removed: string[],
+	plans: Plan[],
+};
+
+export type SearchStrategy = "extend" | "refine" | "rebuild";
 
 /**  A change on the Skills tab, as PoB's controls make it. */
 export type SkillEdit = SkillEdit_Serialize | SkillEdit_Deserialize;
@@ -1793,6 +1911,11 @@ export type StatChange_Serialize = {
 export type SupportFilter = "all" | "lineage" | 
 /**  Every support except lineage ones. */
 "normal";
+
+export type SupportPick = {
+	id: string,
+	name: string,
+};
 
 export type TooltipLine = { kind: "text"; 
 /**  PoB's font size in pixels. */

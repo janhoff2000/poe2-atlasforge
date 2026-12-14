@@ -11,14 +11,139 @@ a modern, fast desktop app built on the calculation engine of
 ```
 app/                  Desktop app: Tauri (Rust) + React/TypeScript UI
 crates/atlasforge-core  Rust: runs PoB's Lua engine headless (via mlua/LuaJIT)
+crates/atlasforge-mcp   Local stdio server for AI assistants
 engine/pob2/          Git submodule: PathOfBuilding-PoE2, unmodified
 tests/reference/      Builds saved by PoB, used to check our numbers match
 ```
 
 Atlasforge does not re-implement Path of Exile 2's mechanics. It embeds Path of
 Building's engine unchanged, so every upstream fix and new league mechanic
-arrives with a submodule update. Atlasforge adds a new interface, and later
-build optimization and an MCP server for AI assistants.
+arrives with a submodule update. The desktop app and MCP server use the same Rust engine.
+
+## Saving builds
+
+Creating a character or importing a code immediately saves an XML file in
+`Documents\Atlasforge\Builds`. Edits to Atlasforge builds autosave there. Repeated names
+get a number, such as `Warrior (2)`. The blank startup character gets a file on its first edit.
+Editing a Path of Building save creates an Atlasforge copy on the first change.
+Use **Open Build** to reopen a file or move it to the Recycle Bin.
+
+## Optimizing a build
+
+Open **Optimize** from the sidebar, Tree or Skills. Pick the main skill in **Stats for**
+and set up the fight in Configuration. Choose up to three numeric PoB outputs. For
+example, balance Combined DPS, effective hit pool and area radius when the skill
+has an area. Radius measures coverage. PoB's damage figure depends on the configured
+fight and hit count.
+
+The optimizer ranks changes by summing each weight times the change divided by the
+larger of 1 and the absolute starting value. Minimize reverses the sign. The search
+tries ordinary connected passive paths from the current allocation, including their
+travel cost, plus compatible main-group supports. It can combine separate branches
+and counts shared nodes once. Attribute travel follows PoB's current default.
+Choose a passive strategy under **Search scope**.
+
+| Strategy | Point budget | What changes |
+| --- | --- | --- |
+| Extend | Maximum additional points | Keeps all current allocations. |
+| Refine | Maximum nodes to refund | PoB scores eligible branches by the relative change per refunded node. The search tries replacements for the weakest branches within the budget. |
+| Rebuild | Full available budget at the current level | Replans the selected allocation in a single search, including existing points that can be refunded. |
+
+Use **Configuration → Passive point budget → Manual** to enter your total passive
+points and the maximum per weapon set, including spent points. The same editor is
+available under **Optimize → Configure points**. Weapon set points count toward
+the total. If you have 50 total and have spent 46, Extend can spend up to 4 more
+shared points. Lowering a limit leaves the tree intact. Choose **PoB estimate**
+to clear the override. Atlasforge saves the totals with the character in an
+Atlasforge-specific XML section. Other editors may discard it when resaving.
+
+Under Refine or Rebuild, open **Choose passives**. Opening the picker leaves
+your selection unchanged. **Single node** protects one allocated node. For a
+subtree, choose **Branch** and click the first allocated node after the fork.
+Green shows the root and every allocated node PoB identifies as dependent on it.
+Nodes with a second route may stay unlocked. Confirm the highlighted selection
+with **Lock** or cancel to keep your previous selection. Paths to protected
+nodes stay connected. Locks last while Optimize is open. Class,
+ascendancy, equipment and active skills always stay fixed. Sockets, special choices
+and jewel jumps stay protected. Enable **Replace removable supports** to choose
+individual supports to keep. The support count excludes protected gems.
+
+Previews compare against the original build. Green marks additions and red marks
+refunds. Review the list for changes to a node's weapon set. Only plans improving
+the weighted score are offered. Large searches try full-budget combinations early
+and may leave points unused. Refine chooses a refund set heuristically, so it
+cannot certify the best possible rerouting across all refund choices.
+
+Choose shared points, specialize the main skill's weapon set or choose **Both sets**.
+For both sets, choose a second enabled skill on the opposite set. The same goals are
+scored separately for each skill, giving their relative changes equal weight. The
+search compares shared paths with branches specific to sets 1 and 2. A plan with
+two shared nodes and three new nodes per set can cost just five points. Existing
+allocations stay in place. Support edits affect the entire main skill group.
+
+Small searches can enumerate every combination in the eligible pool. Larger ones
+use beam search, keeping high-scoring paths and alternatives from different branches.
+The time budget limits candidate evaluation. Setup and the last calculation can add
+time. Choose a budget from one second to one hour. **Try every eligible combination**
+starts with guided search for up to 35% of the budget, capped at 10 seconds. It then
+checks the remaining combinations until completion, cancellation or timeout.
+Both phases share results, so PoB scores each combination at most once per search.
+The pool uses PoB paths and compatible default-level support gems.
+It excludes conflicts with kept supports, incompatible gem families and excess
+Lineage copies. The search checks Spirit and support requirements in PoB.
+Results show the number tested and whether the search was exhaustive. Completion
+applies only to this pool and the selected goals at the current level. Preview
+the proposed nodes on the tree and check socket availability, requirements and level
+before applying. PoB recalculates on apply, including changes to automatic level.
+
+The MCP tool `optimize_build` accepts the same goals and budgets. It returns a
+separate winning draft when it finds an improvement. Its `support_ids` option can
+limit the search to specific gems. Set `strategy` to `extend` (default), `refine`
+or `rebuild`. Supply `points` as the addition or refund limit, or 0 for Rebuild
+where the engine determines the budget. Pass `locked_nodes` and `locked_branches`
+as allocated passive ID arrays and `locked_supports` as zero-based positions in
+the main group's full gem list. Include locks on each call. The plan's `refunded`
+and `nodes` list the changes. Pass `other_group` as a zero-based group index
+for joint passives and omit `weapon_set`. Baseline and result values contain all
+main skill goals followed by the goals for the second skill. Set `exhaustive` to
+true for enumeration and check `search.exhaustive` for completion. Allow for client
+timeouts when setting `time_ms` (250 to 3600000).
+
+## Using an AI assistant
+
+From the repository root, build the server and register it once with Codex.
+
+```powershell
+cargo build --release -p atlasforge-mcp
+New-Item -ItemType Directory -Force .\target\mcp | Out-Null
+Copy-Item .\target\release\atlasforge-mcp.exe .\target\mcp\atlasforge-mcp.exe
+codex mcp add atlasforge -- (Resolve-Path .\target\mcp\atlasforge-mcp.exe).Path
+codex mcp get atlasforge
+```
+
+The separate copy keeps Windows from locking Cargo's executable during builds.
+After rebuilding, close clients using the server and repeat the copy to update it.
+For another MCP client, choose stdio and supply the absolute path to the executable.
+Keep the PoB checkout in place or set `ATLASFORGE_ENGINE_DIR` to its absolute path.
+Start a new chat with the server enabled. Try asking it to
+
+- “Open my Warrior, find out why I die so quickly and compare two defensive upgrades at the same level.”
+- “Make an unarmed Warrior. Check which skills work, plan the tree, choose supports and gear, then ask me to save it.”
+- “Compare this ring against both equipped rings. Tell me what I would lose.” Paste the in-game item text with the question.
+
+The client can read both build libraries and send tool results to its model provider.
+The server runs locally and needs no model API key. It works on snapshots, so reopen
+a save in the assistant to pick up later desktop edits. Each edit produces a draft
+that lasts for the connection. Ask to **update the original** to apply a batch of
+changes in place. The Windows prompt identifies the exact Atlasforge or Path of
+Building file. If it changed since the assistant opened it, the update stops.
+Reopen the build in the desktop app after approval to load the edits.
+For new builds or an explicit **save a copy** request, approving the prompt creates
+an `AI - …` file. Refresh the desktop build list to open it.
+
+PoB calculates the comparisons. The model chooses what to try and may miss constraints.
+Review the main skill, item requirements, points, Spirit and configuration before using a build.
+Run `codex mcp remove atlasforge` to disconnect it.
 
 ## Getting started (Windows)
 

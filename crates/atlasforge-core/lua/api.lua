@@ -124,6 +124,11 @@ function af_share_site(label)
 	error("Unknown sharing site")
 end
 
+function af_snapshot()
+	requireCalculated()
+	return assert(build:SaveDB("code"))
+end
+
 function af_export_xml(support)
 	requireCalculated()
 	local control = build.importTab.controls.enablePartyExportBuffs
@@ -133,10 +138,10 @@ function af_export_xml(support)
 		control.changeFunc(state)
 		af_recalc()
 	end
-	if previous == support then return assert(build:SaveDB("code")) end
+	if previous == support then return af_snapshot() end
 	local ok, xml = pcall(function()
 		setSupport(support)
-		return assert(build:SaveDB("code"))
+		return af_snapshot()
 	end)
 	setSupport(previous)
 	assert(ok, xml)
@@ -178,9 +183,32 @@ function af_planner_files(request)
 	return files
 end
 
+local function configurePointBudget(owner, budget)
+	if not budget then
+		owner.savers.AtlasforgePointBudget = nil
+		return
+	end
+	owner.savers.AtlasforgePointBudget = {
+		budget = budget,
+		Save = function(self, node)
+			node.attrib = { passives = tostring(self.budget.passives), perWeaponSet = tostring(self.budget.per_weapon_set) }
+		end,
+	}
+end
+
 function af_load_xml(xmlText, name)
 	loadBuildFromXML(xmlText, name or "Imported build")
 	requireCalculated()
+	for _, section in ipairs(build.xmlSectionList) do
+		if section.elem == "AtlasforgePointBudget" then
+			local function read(key)
+				local value = tonumber(section.attrib and section.attrib[key])
+				assert(value and value >= 0 and value <= 4294967295 and value % 1 == 0, "Invalid saved point budget")
+				return value
+			end
+			configurePointBudget(build, { passives = read("passives"), per_weapon_set = read("perWeaponSet") })
+		end
+	end
 	settleWeaponSets()
 	build.skillsTab:ResetUndo()
 	build.itemsTab:ResetUndo()
@@ -629,6 +657,37 @@ function af_tree(other)
 	return result
 end
 
+local function levelBudget(maximum)
+	-- Ask PoB for the inverse of its required-level estimate without changing the live level.
+	local low, high, count = 0, maximum, 0
+	local display = {}
+	local probe = setmetatable({
+		characterLevelAutoMode = false,
+		controls = { pointDisplay = display, warnings = { lines = {} } },
+		spec = { CountAllocNodes = function() return count, 0, 0, 0, 0, 0, 0 end },
+	}, { __index = build })
+	while low < high do
+		count = math.ceil((low + high) / 2)
+		probe:EstimatePlayerProgress()
+		local required = assert(tonumber(stripColors(display.req):match("Required Level: (%d+)")), "Missing PoB level estimate")
+		if required <= build.characterLevel then low = count else high = count - 1 end
+	end
+	count = low
+	probe:EstimatePlayerProgress()
+	local act = tonumber(probe.Act:match("Act (%d+)")) or build.maxActs
+	local bonus = build.calcsTab.mainOutput.PassivePointsToWeaponSetPoints or 0
+	return low, build.acts[act].questPoints + bonus
+end
+
+local function pointAvailability(points, mode)
+	local left = points.level_limit - points.passives.used
+	if mode == 0 then return math.max(0, left) end
+	local set = assert(points.weapon_sets[mode], "Weapon set unavailable")
+	local highest = 0
+	for _, other in ipairs(points.weapon_sets) do highest = math.max(highest, other.used) end
+	return math.max(0, math.min(points.set_limit - set.used, left + highest - set.used))
+end
+
 -- PoB's points counter from its top bar (Build:EstimatePlayerProgress), read from the text PoB
 -- shows rather than worked out again: "used / max" for passives, each weapon set and the
 -- ascendancy, and the tooltip's estimate of level and progress.
@@ -655,7 +714,19 @@ local function passivePoints()
 	for _, line in ipairs(build.controls.warnings and build.controls.warnings.lines or { }) do
 		table.insert(warnings, stripColors(line))
 	end
-	return {
+	local levelLimit, setLimit = levelBudget(counts[1].max)
+	local ceiling = math.max(0, counts[1].max - (100 - build.characterLevel))
+	local settings = build.savers.AtlasforgePointBudget
+	if settings then
+		levelLimit = math.min(settings.budget.passives, ceiling)
+		setLimit = math.min(settings.budget.per_weapon_set, weaponSets[1].max, levelLimit)
+	end
+	local points = {
+		manual_budget = settings and settings.budget,
+		passive_ceiling = ceiling,
+		active_weapon_set = build.calcsTab.mainEnv.weaponSet,
+		level_limit = levelLimit,
+		set_limit = setLimit,
 		passives = counts[1],
 		weapon_sets = weaponSets,
 		ascendancy = counts[#counts],
@@ -664,6 +735,10 @@ local function passivePoints()
 		extra_points = tonumber(req:match("Extra Skillpoints: (%-?%d+)")) or 0,
 		warnings = warnings,
 	}
+	points.available = pointAvailability(points, 0)
+	points.set_available = pointAvailability(points, points.active_weapon_set)
+	points.joint_available = math.max(points.available, pointAvailability(points, 1), pointAvailability(points, 2))
+	return points
 end
 
 -- Which nodes the current build has allocated. `weapon_set` is PoE2's weapon-set passive
@@ -999,6 +1074,13 @@ local function recalculateSettled()
 	settleWeaponSets()
 end
 
+function af_set_level(level)
+	requireCalculated()
+	assert(level >= 1 and level <= 100, "Level must be between 1 and 100")
+	build.controls.characterLevel:SetText(tostring(level), true)
+	recalculateSettled()
+end
+
 function af_change_class(classId, name)
 	requireCalculated()
 	local spec = build.spec
@@ -1226,7 +1308,15 @@ function af_edit_configuration(edit, owner)
 	local active = tab.activeConfigSetId
 	local groups = tab.configSets[active].customModsList
 	local action = edit.action
-	if action == "set" then
+	if action == "pointBudget" or action == "automaticPoints" then
+		if edit.budget then
+			local points = assert(passivePoints(), "Point counts unavailable")
+			assert(edit.budget.passives <= points.passive_ceiling, "Passive total exceeds the maximum for this level")
+			assert(edit.budget.per_weapon_set <= points.weapon_sets[1].max, "Weapon set total exceeds PoB's maximum")
+		end
+		configurePointBudget(owner or build, edit.budget)
+		return
+	elseif action == "set" then
 		local value, choice = prepareConfigValue(tab.varControls, edit.id, edit.value)
 		local control = tab.varControls[edit.id]
 		if choice then
@@ -3264,4 +3354,486 @@ function af_party(edit)
 		groups = groups, destination = select.list[select.selIndex], append = c.appendNotReplace.state,
 		advanced = c.ShowAdvanceTools.state, disabled = not not tab.afDisabled,
 	}
+end
+
+local function optimizerTree(request, points, mode, marginal, cancelled)
+	local source = build.spec
+	local locked = {}
+	for _, id in ipairs(request.locked_nodes or {}) do
+		assert(source.allocNodes[id], "Passive lock is no longer allocated")
+		locked[id] = true
+	end
+	for _, id in ipairs(request.locked_branches or {}) do
+		local root = assert(source.allocNodes[id], "Branch lock is no longer allocated")
+		locked[id] = true
+		for _, dep in ipairs(root.depends) do locked[dep.id] = true end
+	end
+	if not request.strategy or request.strategy == "extend" then return source, {}, {} end
+	local rebuild = request.strategy == "rebuild"
+	local spec = new("PassiveSpec"):PassiveSpec(build, source.treeVersion)
+	spec.jewels = copyTable(source.jewels)
+	spec:RestoreUndoState(source:CreateUndoState())
+	spec:BuildClusterJewelGraphs()
+	spec.attributeIndex = source.attributeIndex
+	for id, node in pairs(source.allocNodes) do
+		assert(spec.allocNodes[id], "Could not reproduce the current tree safely")
+		local set = node.allocMode or 0
+		if node.ascendancyName or node.type == "ClassStart" or node.type == "AscendClassStart"
+			or node.isFreeAllocate or node.isMultipleChoice or node.isMultipleChoiceOption or node.isMultipleChoiceVariant
+			or node.variantRequirement or node.type == "Mastery" or node.type == "Socket" or node.containJewelSocket
+			or #node.intuitiveLeapLikesAffecting > 0 or node.isGrantedPassive or not spec.tree.nodes[id]
+			or node.grantedSkills and next(node.grantedSkills)
+			or (request.other_group and set > 2 or not request.other_group and set ~= mode) then
+			locked[id] = true
+		end
+	end
+	local function removable(node, limit)
+		if not node.alloc or locked[node.id] or #node.depends > limit then return false end
+		for _, dep in ipairs(node.depends) do
+			if locked[dep.id] then return false end
+		end
+		return true
+	end
+	local choices = {}
+	local limit = rebuild and math.huge or request.points
+	for id, node in pairs(spec.allocNodes) do
+		if cancelled() then break end
+		if removable(node, limit) then
+			local removal = {}
+			for _, dep in ipairs(node.depends) do
+				local original = source.allocNodes[dep.id]
+				if original then removal[original] = true end
+			end
+			local rank = rebuild and #node.depends or marginal(removal) / #node.depends
+			choices[#choices + 1] = { id = id, rank = rank }
+		end
+	end
+	table.sort(choices, function(a, b)
+		if a.rank ~= b.rank then return a.rank > b.rank end
+		return a.id < b.id
+	end)
+	for _, choice in ipairs(choices) do
+		if limit == 0 or cancelled() then break end
+		local node = spec.nodes[choice.id]
+		if removable(node, limit) then
+			limit = limit - #node.depends
+			spec:DeallocNode(node)
+		end
+	end
+	local removed, ids = {}, {}
+	local previous, current = 0, 0
+	for _, set in ipairs(points.weapon_sets) do previous = math.max(previous, set.used) end
+	for id, node in pairs(source.allocNodes) do
+		if not spec.allocNodes[id] then
+			assert(not locked[id], "A protected passive would be disconnected")
+			removed[node] = true
+			ids[#ids + 1] = id
+			local set = points.weapon_sets[node.allocMode]
+			if set then set.used = set.used - 1 else points.passives.used = points.passives.used - 1 end
+		end
+	end
+	table.sort(ids)
+	assert(rebuild or #ids <= request.points, "Refund would exceed the selected limit")
+	for _, set in ipairs(points.weapon_sets) do current = math.max(current, set.used) end
+	points.passives.used = points.passives.used + current - previous
+	if rebuild then request.points = points.level_limit end
+	return spec, removed, ids
+end
+
+local function optimizerPaths(spec, points, mode)
+	local paths = {}
+	if points == 0 then return paths end
+	local shadow = setmetatable({ hashOverrides = {}, allocMode = mode }, { __index = spec })
+	local copies = {}
+	local function pathFor(node)
+		if node.alloc or not node.path or node.ascendancyName or node.pathDist > points then return end
+		if mode > 0 and isGlobalNode(node) then return end
+		local path
+		if mode == 0 and node.pathRoot and (node.pathRoot.allocMode or 0) ~= 0 then
+			path = spec:GetAllocationPath(node, 0)
+		else
+			path = shadow:GetEffectiveAllocationPath(node)
+		end
+		if not path or #path == 0 or #path > points then return end
+		local result = {}
+		for i = #path, 1, -1 do
+			local step = path[i]
+			if isGlobalNode(step) and (mode > 0 or connectedToWeaponSetNodes(step)) then return end
+			if step.alloc or step.ascendancyName or step.isFreeAllocate or step.isMultipleChoiceOption
+				or step.isMultipleChoiceVariant or step.variantRequirement or step.isMultipleChoice
+				or step.type == "Mastery" or step.type == "Socket" or step.type == "ClassStart"
+				or #step.intuitiveLeapLikesAffecting > 0 then return end
+			if step.isAttribute then
+				if not shadow.hashOverrides[step.id] then
+					shadow:SwitchAttributeNode(step.id, spec.attributeIndex or 1)
+				end
+				step = shadow.hashOverrides[step.id]
+				if not step then return end
+			end
+			if mode > 0 then
+				copies[step.id] = copies[step.id] or setmetatable({ allocMode = mode, grantedSkills = {} }, { __index = step })
+				step = copies[step.id]
+			end
+			result[#result + 1] = step
+		end
+		return result
+	end
+	for _, node in pairs(spec.nodes) do
+		local path = pathFor(node)
+		if path then
+			local notable = node.type == "Notable" or node.type == "Keystone"
+			paths[#paths + 1] = { path = path, id = node.id, notable = notable, mode = mode }
+		end
+	end
+	table.sort(paths, function(a, b)
+		if a.notable ~= b.notable then return a.notable end
+		if #a.path ~= #b.path then return #a.path < #b.path end
+		return a.id < b.id
+	end)
+	local ranks = {}
+	for _, action in ipairs(paths) do
+		local root = action.path[1].id
+		ranks[root] = (ranks[root] or 0) + 1
+		action.rank = ranks[root]
+	end
+	table.sort(paths, function(a, b)
+		if a.rank ~= b.rank then return a.rank < b.rank end
+		if #a.path ~= #b.path then return #a.path < #b.path end
+		return a.id < b.id
+	end)
+	return paths
+end
+
+local function jointPaths(spec, request, points, available)
+	local sets = points.weapon_sets
+	local highest = 0
+	for _, set in ipairs(sets) do highest = math.max(highest, set.used) end
+	local limit = math.min(request.points, math.max(0, available))
+	local shared = optimizerPaths(spec, limit, 0)
+	local lookup, paths = {}, {}
+	for _, action in ipairs(shared) do lookup[action.id] = action.path end
+	local pools = { shared }
+	local depth = 0
+	for mode = 1, 2 do
+		local set = sets[mode]
+		local count = math.min(request.points, limit + highest - set.used)
+		depth = depth + count
+		local pool = optimizerPaths(spec, count, mode)
+		for _, action in ipairs(pool) do
+			local route = lookup[action.id]
+			if route then
+				action.shared, action.prefix = route, 0
+				for i, node in ipairs(action.path) do
+					if not route[i] or route[i].id ~= node.id then break end
+					action.prefix = i
+				end
+			end
+		end
+		pools[#pools + 1] = pool
+	end
+	for i = 1, math.max(#shared, #pools[2], #pools[3]) do
+		for _, pool in ipairs(pools) do
+			if pool[i] then paths[#paths + 1] = pool[i] end
+		end
+	end
+	request.joint = { sets[1], sets[2], highest = highest, depth = depth }
+	request.points = limit
+	return paths
+end
+
+local function optimizerSupports(request)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local keep, removed, candidates, existing = {}, {}, {}, {}
+	if request.supports == 0 then return nil, keep, removed, candidates end
+	assert(group and group.enabled and not group.noSupports and group.displaySkillList, "Choose an enabled main skill that takes supports")
+	local slots, released, locked = 0, {}, {}
+	for _, index in ipairs(request.locked_supports or {}) do
+		local gem = assert(group.gemList[index + 1], "Locked gem slot no longer exists")
+		local effect = gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)
+		assert(effect and effect.support, "Only support gems can be locked by slot")
+		locked[index + 1] = true
+	end
+	for i, gem in ipairs(group.gemList) do
+		local effect = gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)
+		if effect and effect.support and request.replace_supports and not locked[i] and not generatedGem(group, i) then
+			removed[#removed + 1] = gem.nameSpec or effect.name
+			if gem.enabled and gem.gemData then
+				local name = gem.gemData.name
+				released[name] = (released[name] or 0) + 1
+			end
+		else
+			keep[#keep + 1] = gem
+			if effect and effect.support then
+				existing[#existing + 1] = effect
+				slots = slots + 1
+			end
+		end
+	end
+	assert(slots + request.supports <= 5, "Select fewer supports or replace the current supports")
+	local function conflicts(a, b)
+		if a == b or a.plusVersionOf == b.id or b.plusVersionOf == a.id then return true end
+		for _, x in ipairs(a.gemFamily or {}) do
+			for _, y in ipairs(b.gemFamily or {}) do
+				if x == y then return true end
+			end
+		end
+		return false
+	end
+	build.skillsTab:UpdateGlobalGemCountAssignments()
+	local lineageLimit = build.calcsTab.mainEnv.modDB:Sum("BASE", nil, "MaxLineageCount")
+	local allow = {}
+	for _, id in ipairs(request.support_ids or {}) do allow[id] = true end
+	local function eligible(id, effect)
+		if not effect.support or effect.legacy or effect.fromItem or effect.fromTree or effect.hideFromSideBar then return false end
+		if next(allow) and not allow[id] then return false end
+		if effect.isLineage then
+			local name = build.data.gems[id].name
+			local assigned = GlobalGemAssignments[name]
+			if (assigned and assigned.count or 0) - (released[name] or 0) >= lineageLimit then return false end
+		end
+		for _, used in ipairs(existing) do
+			if conflicts(used, effect) then return false end
+		end
+		for _, skill in ipairs(group.displaySkillList) do
+			if calcLib.canGrantedEffectSupportActiveSkill(effect, skill) then return true end
+		end
+	end
+	for id, data in pairs(build.data.gems) do
+		local effect = data.grantedEffect
+		if eligible(id, effect) then
+			local gem = gemAtDefaults(id)
+			local level = effect.levels and effect.levels[gem.level]
+			if not level or (level.levelRequirement or 0) <= build.characterLevel then
+				local candidate = { id = id, name = data.name, effect = effect, conflicts = { [id] = true } }
+				for _, other in ipairs(candidates) do
+					if conflicts(effect, other.effect) then
+						candidate.conflicts[other.id], other.conflicts[id] = true, true
+					end
+				end
+				candidates[#candidates + 1] = candidate
+			end
+		end
+	end
+	table.sort(candidates, function(a, b) return a.id < b.id end)
+	return group, keep, removed, candidates
+end
+
+function af_optimization_values(request, null)
+	local values = {}
+	local function append(output)
+		for _, goal in ipairs(request.goals) do
+			local value = output[goal.stat]
+			values[#values + 1] = isFinite(value) and value or null
+		end
+	end
+	append(build.calcsTab.mainOutput)
+	if request.other_group then
+		local calc = build.calcsTab:GetMiscCalculator()
+		append(calc({ weaponSet = 3 - build.calcsTab.mainEnv.weaponSet, mainSocketGroup = request.other_group + 1 }, true))
+	end
+	return values
+end
+
+function af_optimize(request, search, cancelled, searchId)
+	requireCalculated()
+	local start = __af_get_time()
+	assert(request.supports <= 5 and (request.strategy == "rebuild" or request.points + request.supports > 0), "Choose a passive budget or up to 5 supports")
+	assert(request.strategy ~= "refine" or request.points > 0, "Choose a refund limit")
+	assert(request.time_ms >= 250 and request.time_ms <= 3600000, "Use a time budget of 250 ms to one hour")
+	assert(#request.goals >= 1 and #request.goals <= 3, "Choose one to three goals")
+	local baseline, used, full, ehp = {}, {}, false, false
+	local direct = { Life = true, EnergyShield = true, Mana = true, Armour = true, Evasion = true,
+		AverageDamage = true, TotalDot = true, AreaOfEffectRadiusMetres = true, AreaOfEffectMod = true }
+	local output = build.calcsTab.mainOutput
+	for i, goal in ipairs(request.goals) do
+		local key = goal.stat
+		assert(isFinite(output[key]), "No value for " .. key .. " on this build")
+		assert(not used[key] and isFinite(goal.weight) and goal.weight ~= 0 and math.abs(goal.weight) <= 100, "Use distinct goals with nonzero weights up to 100")
+		used[key], baseline[i] = true, output[key]
+		full = full or key == "FullDPS" or key == "FullDotDPS"
+		ehp = ehp or not (direct[key] or key:match("DPS$") or key:match("Resist$"))
+	end
+	local points = assert(passivePoints(), "Point counts unavailable")
+	for _, set in ipairs(points.weapon_sets) do set.max = points.set_limit end
+	local mode = request.weapon_set or 0
+	local paths, otherSet, otherIndex
+	if request.other_group then
+		assert(mode == 0 and (request.points > 0 or request.strategy == "rebuild"), "For both sets, choose a point budget and omit weapon_set")
+		assert(points.active_weapon_set <= 2 and points.weapon_sets[2], "Select a skill in set 1 or 2")
+		otherSet, otherIndex = 3 - points.active_weapon_set, request.other_group + 1
+		local function checkSkill(index, set)
+			local skill = build.skillsTab.socketGroupList[index]
+			assert(skill and skill.enabled and skill.displaySkillList and #skill.displaySkillList > 0
+				and skill["set" .. set] ~= false and build.skillsTab:IsSocketGroupWeaponSetValid(skill, set),
+				"Choose an enabled, usable skill for weapon set " .. set)
+		end
+		checkSkill(build.mainSocketGroup, points.active_weapon_set)
+		checkSkill(otherIndex, otherSet)
+	end
+	if mode > 0 then assert(mode == points.active_weapon_set, "Select a main skill using the requested weapon set first") end
+	local group, keep, removed, supports = optimizerSupports(request)
+	local calc = build.calcsTab:GetMiscCalculator()
+	local goalCount, otherOutput = #request.goals
+	if otherSet then
+		otherOutput = calc({ weaponSet = otherSet, mainSocketGroup = otherIndex }, full, nil, not ehp)
+		for i = 1, goalCount do
+			local goal = request.goals[i]
+			local value = otherOutput[goal.stat]
+			assert(isFinite(value), "No value for " .. goal.stat .. " on weapon set " .. otherSet)
+			baseline[goalCount + i] = value
+			request.goals[goalCount + i] = goal
+		end
+	end
+	local function marginal(removal)
+		local main = calc({ removeNodes = removal }, full, nil, not ehp)
+		local other = otherSet and calc({ weaponSet = otherSet, mainSocketGroup = otherIndex, removeNodes = removal }, full, nil, not ehp)
+		local score = 0
+		for i, goal in ipairs(request.goals) do
+			local value = (i > goalCount and other or main)[goal.stat]
+			if not isFinite(value) then return -math.huge end
+			score = score + goal.weight * (value - baseline[i]) / math.max(1, math.abs(baseline[i]))
+		end
+		return score
+	end
+	local tree, removal, refunds = optimizerTree(request, points, mode, marginal, cancelled)
+	local planning = request.strategy == "rebuild" or request.points > 0
+	if planning and points.passives.used > points.level_limit then
+		error("Retained nodes exceed the passive budget. Check Configuration, allow more refunds or release locks.")
+	end
+	if planning then
+		for _, set in ipairs(points.weapon_sets) do
+			assert(set.used <= set.max, "Retained weapon set nodes exceed the budget. Check Configuration or replan both sets.")
+		end
+	end
+	local available = pointAvailability(points, mode)
+	if otherSet then
+		paths = jointPaths(tree, request, points, available)
+	else
+		request.points = math.min(request.points, math.max(0, available))
+		paths = optimizerPaths(tree, request.points, mode)
+	end
+	local actions = {}
+	for i = 1, math.max(#paths, #supports) do
+		if paths[i] then actions[#actions + 1] = paths[i] end
+		if supports[i] then actions[#actions + 1] = supports[i] end
+	end
+	local fast = { nodeAlloc = true, skipEHP = not ehp }
+	local original = group and group.gemList
+	local function gemList(plan, preview)
+		local list = { unpack(keep) }
+		for _, gem in ipairs(plan.gems) do
+			local instance = gemAtDefaults(gem.id)
+			-- PoB counts support colours from supportEffect, populated only in MAIN.
+			if preview then instance.supportEffect = { grantedEffect = gem.effect } end
+			list[#list + 1] = instance
+		end
+		return list
+	end
+	local attributes = { "Str", "Dex", "Int" }
+	local function feasible(result, base)
+		if (result.SpiritUnreserved or 0) < math.min(0, base.SpiritUnreserved or 0) then return false end
+		for _, attr in ipairs(attributes) do
+			local key = "Req" .. attr
+			local source = result[key .. "Item"]
+			if source and source.source == "Support Gems" and
+				result[key] - (result[attr] or 0) > math.max(0, (base[key] or 0) - (base[attr] or 0)) then
+				return false
+			end
+		end
+		return true
+	end
+	local function calculate(plan)
+		local override
+		if #plan.nodes > 0 or #refunds > 0 then
+			override = { addNodes = {}, removeNodes = removal }
+			for _, node in ipairs(plan.nodes) do override.addNodes[node] = true end
+		end
+		if group then group.gemList = gemList(plan, true) end
+		local result = calc(override, full, not override and fast or nil, not ehp)
+		local other
+		local valid = feasible(result, output)
+		if valid and otherSet then
+			other = calc({ weaponSet = otherSet, mainSocketGroup = otherIndex, addNodes = override and override.addNodes, removeNodes = removal }, full, nil, not ehp)
+			valid = feasible(other, otherOutput)
+		end
+		if group then group.gemList = original end
+		if not valid then return false end
+		local values = {}
+		for i, goal in ipairs(request.goals) do
+			local v = (i > goalCount and other or result)[goal.stat]
+			if not isFinite(v) then return end
+			values[i] = v
+		end
+		return values
+	end
+	local ok, report, best = pcall(search, request, baseline, actions, calculate, cancelled, __af_get_time)
+	if group then group.gemList = original end
+	assert(ok, report)
+	if request.strategy == "refine" and #refunds > 0 then report.exhaustive = false end
+	report.search_id, report.removed, report.plans = searchId, removed, {}
+	report.other_weapon_set = otherSet
+	report.active_weapon_set, report.weapon_set, report.point_limit = points.active_weapon_set, mode, request.points
+	local function describe(node)
+		local stats = {}
+		for _, text in ipairs(node.sd or {}) do stats[#stats + 1] = stripColors(text) end
+		return { id = node.id, weapon_set = node.allocMode or 0, name = node.dn or node.name or tostring(node.id), stats = stats }
+	end
+	for i, plan in ipairs(best) do
+		local row = { score = plan.score, values = plan.values, point_cost = plan.cost - #plan.gems, nodes = {}, gems = {}, refunded = {} }
+		local unchanged = {}
+		for _, node in ipairs(plan.nodes) do
+			local old = build.spec.allocNodes[node.id]
+			if old and old.allocMode == (node.allocMode or 0) and old.dn == node.dn then
+				unchanged[node.id] = true
+			else
+				row.nodes[#row.nodes + 1] = describe(node)
+			end
+		end
+		for _, id in ipairs(refunds) do
+			if not unchanged[id] then row.refunded[#row.refunded + 1] = describe(build.spec.allocNodes[id]) end
+		end
+		for _, gem in ipairs(plan.gems) do
+			row.gems[#row.gems + 1] = { id = gem.id, name = gem.name }
+		end
+		report.plans[i] = row
+	end
+	report.elapsed_ms = math.floor(__af_get_time() - start)
+	local spec = build.spec
+	return report, function(index)
+		local plan = assert(best[index + 1], "Unknown search result")
+		assert(spec == build.spec and (not group or group == build.skillsTab.socketGroupList[build.mainSocketGroup]), "Build changed. Search again.")
+		if #plan.nodes > 0 or #refunds > 0 then
+			local before = spec:CountAllocNodes()
+			local savedMode = spec.allocMode
+			local applied, reason = pcall(function()
+				if #refunds > 0 then
+					for _, id in ipairs(refunds) do
+						spec.hashOverrides[id] = nil
+						spec:DeallocSingleNode(spec.nodes[id])
+					end
+					spec:BuildAllDependsAndPaths()
+					for id in pairs(tree.allocNodes) do assert(spec.allocNodes[id], "Protected passive disconnected") end
+				end
+				for _, pick in ipairs(plan.nodes) do
+					local mode = pick.allocMode or 0
+					spec.allocMode = mode
+					local node = spec.nodes[pick.id]
+					local path = spec:GetAllocationPath(node, mode)
+					assert(not node.alloc and path and #path == 1, "Passive path changed. Search again.")
+					spec:AllocNode(node, path)
+					assert(node.alloc and node.allocMode == mode, "Could not allocate this weapon set path")
+				end
+			end)
+			spec.allocMode = savedMode
+			assert(applied, reason)
+			assert(spec:CountAllocNodes() == before - #refunds + #plan.nodes, "Unexpected point cost")
+			spec:AddUndoState()
+		end
+		if group and (#plan.gems > 0 or #removed > 0) then
+			group.gemList = gemList(plan)
+			build.skillsTab:ProcessSocketGroup(group)
+			build.skillsTab:AddUndoState()
+		end
+		recalculateSettled()
+	end
 end

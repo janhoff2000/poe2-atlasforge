@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 use mlua::{FromLuaMulti, Function, IntoLuaMulti, Lua, LuaOptions, LuaSerdeExt, StdLib, Value};
 
@@ -55,6 +56,9 @@ pub fn default_user_dir() -> PathBuf {
 /// engine per process, and absolute paths everywhere else.
 pub struct Engine {
     lua: Lua,
+    search_id: u32,
+    preview: Option<(String, Function)>,
+    pub(crate) document: Option<crate::document::Document>,
 }
 
 impl Engine {
@@ -101,6 +105,11 @@ impl Engine {
         let lua = unsafe { Lua::unsafe_new_with(StdLib::ALL, LuaOptions::default()) };
 
         let globals = lua.globals();
+        globals.set("print", lua.create_function(|_, values: mlua::Variadic<Value>| {
+            let parts = values.iter().map(Value::to_string).collect::<mlua::Result<Vec<_>>>()?;
+            eprintln!("{}", parts.join("\t"));
+            Ok(())
+        })?)?;
         globals.set("__af_src_dir", lua_path(&src_dir))?;
         globals.set("__af_runtime_lua_dir", lua_path(&engine_dir.join("runtime").join("lua")))?;
         globals.set("__af_user_path", format!("{}/", lua_path(&user_dir)))?;
@@ -129,20 +138,23 @@ impl Engine {
         lua.load(BOOT).set_name("@atlasforge/boot.lua").exec()?;
         lua.load(API).set_name("@atlasforge/api.lua").exec()?;
 
-        Ok(Self { lua })
+        Ok(Self { lua, document: None, search_id: 0, preview: None })
     }
 
     /// Replaces the current build with an empty level-1 character.
     pub fn new_build(&mut self) -> Result<()> {
+        self.preview = None;
         self.call("af_new_build", ())
     }
 
     pub fn create_build(&mut self, name: &str, class_id: u32, ascendancy: Option<&str>) -> Result<()> {
+        self.preview = None;
         self.call("af_new_build", (name, class_id, ascendancy))
     }
 
     /// Loads build XML (as saved by PoB) and calculates it.
     pub fn load_xml(&mut self, xml: &str, name: &str) -> Result<()> {
+        self.preview = None;
         self.call("af_load_xml", (xml, name))
     }
 
@@ -197,6 +209,48 @@ impl Engine {
     pub fn toggle_node_with_attribute(&mut self, id: u32, attribute: Attribute) -> Result<NodeToggle> {
         let value: Value = self.call("af_toggle_node", (id, attribute.name()))?;
         Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn optimize(&mut self, request: &crate::SearchRequest, cancel: Arc<AtomicBool>) -> Result<crate::SearchResult> {
+        self.preview = None;
+        self.search_id = self.search_id.wrapping_add(1);
+        let cancelled = self.lua.create_function(move |_, ()| Ok(cancel.load(Ordering::Relaxed)))?;
+        let search: Function = self.lua.load(include_str!("../lua/search.lua")).set_name("@atlasforge/search.lua").eval()?;
+        let (result, apply): (Value, Function) = self.call("af_optimize", (self.lua.to_value(request)?, search, cancelled, self.search_id))?;
+        let report: crate::SearchResult = self.lua.from_value(result)?;
+        if !report.plans.is_empty() {
+            self.preview = Some((self.snapshot_xml()?, apply));
+        }
+        Ok(report)
+    }
+
+    pub fn optimization_values(&self, request: &crate::SearchRequest) -> Result<Vec<Option<f64>>> {
+        let value: Value = self.call("af_optimization_values", (self.lua.to_value(request)?, self.lua.null()))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn apply_optimization(&mut self, search_id: u32, index: u32) -> Result<()> {
+        let stale = || Error::Lua("Build or search changed. Run Optimize again.".into());
+        if self.search_id != search_id { return Err(stale()) }
+        let (xml, apply) = self.preview.take().ok_or_else(stale)?;
+        if xml != self.snapshot_xml()? { return Err(stale()) }
+        if let Err(error) = apply.call::<()>(index) {
+            if self.document.is_some() {
+                self.restore_document()?;
+            } else {
+                self.load_xml(&xml, "Draft")?;
+            }
+            return Err(error.into())
+        }
+        Ok(())
+    }
+
+    pub fn snapshot_xml(&self) -> Result<String> {
+        self.call("af_snapshot", ())
+    }
+
+    pub fn set_level(&mut self, level: u32) -> Result<()> {
+        self.call("af_set_level", level)
     }
 
     pub fn change_class(&mut self, class_id: u32, ascendancy: Option<&str>) -> Result<bool> {

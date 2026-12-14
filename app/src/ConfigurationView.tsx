@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { configuration, configurationPreview, editConfiguration, type CalcResult, type ConfigEdit, type ConfigField, type Configuration } from "@/engine";
+import { configuration, configurationPreview, editConfiguration, type CalcResult, type ConfigEdit, type ConfigField, type Configuration, type PassivePoints } from "@/engine";
 import { Changes } from "@/tree/NodeTooltip";
 import { useEngine } from "@/use-engine";
 
@@ -169,6 +169,47 @@ function Modifiers({ data, busy, edit }: Editor & { data: Configuration }) {
 
 const custom = "Custom Modifiers";
 const all = "All sections";
+const budgetSection = "Passive point budget";
+
+export function PointBudgetSettings({ points, busy, edit }: Editor & { points: PassivePoints }) {
+  const manual = points.manual_budget;
+  const totals = { passives: points.level_limit, per_weapon_set: points.set_limit };
+  const over = points.passives.used > points.level_limit || points.weapon_sets.some(set => set.used > points.set_limit);
+  return <VStack gap="sm" padding="md" className="border-t">
+    <HStack gap="sm" justify="between" wrap>
+      <Text weight="medium" variant="subheadline">Quest progress</Text>
+      <SegmentedControl label="Point budget source" options={["PoB estimate", "Manual"]} value={manual ? 1 : 0}
+        optionHint={option => option === "Manual" ? "Use your actual totals across all configuration sets for this build."
+          : "Estimate quest rewards from your character level. Selecting this clears your manual totals."}
+        onChange={i => { if (!busy) edit(i ? { action: "pointBudget", budget: totals } : { action: "automaticPoints" }); }} />
+    </HStack>
+    <Text variant="footnote" tone="secondary">{manual
+      ? "Enter totals including points already spent. These limits autosave with this build and apply to every configuration set."
+      : "PoB estimates quest rewards from your level. Choose Manual if you earned a different number of points."}</Text>
+    <HStack justify="between" gap="sm" wrap>
+      <VStack gap="xs">
+        <Text variant="subheadline">Total passive points</Text>
+        <Text variant="footnote" tone="secondary">{points.passives.used} used · {points.available} unspent</Text>
+      </VStack>
+      {manual ? <NumberStepper label="Total passive points" min={0} max={points.passive_ceiling} maxLength={3}
+        strictMax disabled={busy} value={manual.passives} onCommit={passives => edit({ action: "pointBudget", budget: { ...manual, passives } })} />
+        : <Text>{points.level_limit}</Text>}
+    </HStack>
+    <HStack justify="between" gap="sm" wrap>
+      <VStack gap="xs">
+        <Text variant="subheadline">Weapon set points per set</Text>
+        <Text variant="footnote" tone="secondary">{points.weapon_sets.map((s, i) => `Set ${i + 1} · ${s.used} used`).join("   ")}</Text>
+      </VStack>
+      {manual ? <NumberStepper label="Weapon set points per set" min={0} max={points.weapon_sets[0]?.max} maxLength={3}
+        strictMax disabled={busy} value={manual.per_weapon_set} onCommit={per_weapon_set => edit({ action: "pointBudget", budget: { ...manual, per_weapon_set } })} />
+        : <Text>{points.set_limit}</Text>}
+    </HStack>
+    <Text variant="footnote" tone="secondary">Weapon set points are part of your passive total. Spending 4 in set 1 and 3 in set 2 costs 4 points overall.</Text>
+    {manual && (manual.passives !== points.level_limit || manual.per_weapon_set !== points.set_limit) &&
+      <Text variant="footnote" tone="secondary">Current limits allow {points.level_limit} total and {points.set_limit} per set.</Text>}
+    {over && <Text variant="footnote" className="text-loss">Your tree exceeds this budget. Existing nodes stay allocated until you change them or apply a new plan.</Text>}
+  </VStack>;
+}
 
 function SettingsRows({ rows, edit, busy }: Editor & { rows: ConfigField[] }) {
   const blocks: ConfigField[][] = [];
@@ -215,7 +256,8 @@ export function ConfigurationView({ result, onResult }: {
   }
 
   const fields = data?.fields ?? [];
-  const sections = [...new Set(fields.map(field => field.section)), custom];
+  const points = result?.allocation.points;
+  const sections = [...(points?.passive_ceiling != null ? [budgetSection] : []), ...new Set(fields.map(field => field.section)), custom];
   const current = sections.includes(section) ? section : all;
   const terms = query.toLowerCase().trim().split(/\s+/);
   const matches = (...parts: string[]) => {
@@ -227,7 +269,8 @@ export function ConfigurationView({ result, onResult }: {
   const relevant = matching.filter(f => f.for_build);
   const visible = showAll ? matching : relevant;
   const groups = sections.filter(name => (current === all || name === current) &&
-    (name === custom ? data?.modifiers.some(m => (!changedOnly || m.text.trim()) && matches(custom, m.title, m.text))
+    (name === budgetSection ? (!changedOnly || !!points?.manual_budget) && matches(budgetSection, "quest rewards progress weapon set points manual total")
+      : name === custom ? data?.modifiers.some(m => (!changedOnly || m.text.trim()) && matches(custom, m.title, m.text))
       : visible.some(f => f.section === name)));
 
   return <VStack gap="none" fill className="min-h-0">
@@ -274,6 +317,7 @@ export function ConfigurationView({ result, onResult }: {
           return <Disclosure key={name} title={name} className="rounded-lg border bg-card"
             open={!collapsed.includes(name)} onOpenChange={open => setCollapsed(open ? collapsed.filter(s => s !== name) : [...collapsed, name])}>
             {name === custom && data && <Modifiers data={data} busy={busy} edit={edit} />}
+            {name === budgetSection && points && <PointBudgetSettings points={points} busy={busy} edit={edit} />}
             {rows.length > 0 && <SettingsRows rows={rows} edit={edit} busy={busy} />}
           </Disclosure>;
         })}
