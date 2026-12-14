@@ -3,8 +3,9 @@ import { TriangleAlert } from "lucide-react";
 import { HStack, VStack } from "@/components/ui/layout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
-import { type CalcResult, editSkills, type SkillEdit, type SocketGroup, skills as fetchSkills } from "@/engine";
-import { useEngine } from "@/use-engine";
+import { type CalcResult, editSkills, type SkillEdit, type SocketGroup } from "@/engine";
+import { useSkills } from "./SkillData";
+import { SkillOption } from "./GemIcon";
 import { SkillVariants } from "./SkillVariants";
 import { SkillUnavailable } from "./SkillUnavailable";
 
@@ -13,7 +14,7 @@ import { SkillUnavailable } from "./SkillUnavailable";
  * for, which of its skills when it grants several, and why PoB turned it off.
  */
 export function StatsSkillPicker({ result, onResult }: { result: CalcResult | null; onResult: (result: CalcResult) => void }) {
-  const { value: skills, error: loadError, set: setSkills } = useEngine(result ? fetchSkills : null, [result]);
+  const { value: skills, error: loadError, set: setSkills } = useSkills();
   const [editError, setEditError] = useState<string | null>(null);
   const busyRef = useRef(false);
 
@@ -72,8 +73,8 @@ export function StatsSkillPicker({ result, onResult }: { result: CalcResult | nu
           </SelectTrigger>
           <SelectContent>
             {group.skills.map((skill, i) => (
-              <SelectItem key={i} value={String(i)}>
-                {skill.name}
+              <SelectItem key={i} value={String(i)} textValue={skill.name}>
+                <SkillOption group={group} skill={i} name={skill.name} />
               </SelectItem>
             ))}
           </SelectContent>
@@ -101,7 +102,7 @@ function GroupName({ group }: { group: SocketGroup }) {
   const notes = [label, !group.enabled && "off"].filter(Boolean).join(" · ");
   return (
     <>
-      {name}
+      <SkillOption group={group} name={name} />
       {notes && (
         <Text as="span" variant="caption1" tone="tertiary">
           {notes}

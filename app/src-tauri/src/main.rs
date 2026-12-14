@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use atlasforge_core::{
     list_saved_builds, Attribute, pob_build_dir, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview, SavedBuild,
-    SkillEdit, Skills, TreeAllocation, TreeLayout,
+    Calculations, SkillEdit, Skills, TreeAllocation, TreeLayout,
 };
 use serde::{Deserialize, Serialize};
 use tauri::http::{header, Response};
@@ -154,6 +154,16 @@ struct SkillsChange {
     result: Option<CalcResult>,
     skills: Skills,
     message: Option<String>,
+}
+
+#[tauri::command]
+async fn calculations(engine: State<'_, EngineHandle>) -> Result<Calculations, String> {
+    run(&engine, Engine::calculations).await
+}
+
+#[tauri::command]
+async fn edit_calcs(engine: State<'_, EngineHandle>, field: String, value: String) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.edit_calcs(&field, &value)).await
 }
 
 /// The Skills tab's socket groups and main skill.
@@ -371,6 +381,8 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             node_choices,
             search_nodes,
             edit_tree,
+            calculations,
+            edit_calcs,
             skills,
             gem_list,
             edit_skills,

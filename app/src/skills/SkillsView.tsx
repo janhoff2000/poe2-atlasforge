@@ -32,13 +32,13 @@ import {
   setGemOptions,
   type GroupSkill,
   type SkillEdit,
-  skills as fetchSkills,
   type SocketGroup,
 } from "@/engine";
 import { NodeHover } from "@/tree/NodeTooltip";
 import { isTyping } from "@/lib/keyboard";
 import { useEngine } from "@/use-engine";
-import { GemIcon } from "./GemIcon";
+import { GemIcon, GroupIcon } from "./GemIcon";
+import { useSkills } from "./SkillData";
 import { GemPicker, type PickerTarget } from "./GemPicker";
 import { SkillGemIllustration } from "./SkillOrb";
 import { SpiritBalance } from "./SpiritBalance";
@@ -59,7 +59,7 @@ export function SkillsView({
   about: string;
   onResult: (result: CalcResult) => void;
 }) {
-  const { value: skills, error: skillsError, set: setSkills } = useEngine(fetchSkills, [result]);
+  const { value: skills, error: skillsError, set: setSkills } = useSkills();
   const [picker, setPicker] = useState<PickerTarget | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,7 +97,7 @@ export function SkillsView({
   const groupRow = ({ group: g, index: i }: { group: SocketGroup; index: number }) => (
     <li key={i}>
       <ListRow
-        leading={<GroupIcon group={g} />}
+        leading={<GroupIcon group={g} size="sm" />}
         title={<SkillNames group={g} />}
         subtitle={<GroupSummary group={g} />}
         aria-current={i === shown ? "true" : undefined}
@@ -831,11 +831,6 @@ function PassiveName({ id, name }: { id: number; name: string }) {
       </Text>
     </NodeHover>
   );
-}
-
-function GroupIcon({ group }: { group: SocketGroup }) {
-  const skill = group.gems.find((gem) => !gem.support) ?? group.gems[0];
-  return <GemIcon gem={skill ?? null} size="sm" />;
 }
 
 const ROMAN = ["I", "II", "III"];

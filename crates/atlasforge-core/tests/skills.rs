@@ -153,6 +153,43 @@ fn editing_skills_works_as_in_pob() {
     assert_eq!(restored.groups[group as usize].label, "Clear", "undo brings a deleted group back");
 }
 
+fn inspect_group(engine: &mut Engine, group: u32) -> atlasforge_core::Calculations {
+    let view = engine.calculations().unwrap();
+    let selected = view.controls.iter().find(|field| field.id == "mainSocketGroup").unwrap();
+    let value = (group + 1).to_string();
+    if selected.value == value {
+        view
+    } else {
+        engine.edit_calcs("mainSocketGroup", &value).unwrap();
+        engine.calculations().unwrap()
+    }
+}
+
+#[test]
+fn calcs_can_inspect_minions() {
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    let gem = engine.gem_list().unwrap().into_iter().find(|gem| gem.name == "Skeletal Sniper").unwrap();
+    edit(&mut engine, SkillEdit::NewGroup);
+    let group = engine.skills().unwrap().groups.len() as u32 - 1;
+    edit(&mut engine, SkillEdit::AddGem { group, gem_id: gem.id });
+    inspect_group(&mut engine, group);
+    engine.edit_calcs("showMinion", "true").unwrap();
+    let minion = engine.calculations().unwrap();
+    assert!(minion.controls.iter().any(|field| field.id == "mainSkillMinionSkill"));
+    assert!(minion.sections.iter().any(|section| section.id == "HitDamage"));
+    engine.edit_calcs("showMinion", "false").unwrap();
+    edit(&mut engine, SkillEdit::RemoveGem { group, gem: 0 });
+    let spectre = engine.gem_list().unwrap().into_iter().find(|gem| gem.name == "Summon Spectre").unwrap();
+    edit(&mut engine, SkillEdit::AddGem { group, gem_id: spectre.id });
+    let view = inspect_group(&mut engine, group);
+    let library = view.controls.iter().find(|field| field.id == "mainSkillMinionLibrary").unwrap();
+    let choice = library.library.iter().find(|option| !option.selected && option.recommended).unwrap();
+    engine.edit_calcs(&library.id, &choice.id).unwrap();
+    let updated = engine.calculations().unwrap();
+    assert!(updated.controls.iter().any(|field| field.library.iter().any(|entry| entry.id == choice.id && entry.selected)));
+}
+
 #[test]
 fn choosing_a_skills_stat_set_changes_the_stats_as_in_pob() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
@@ -176,6 +213,11 @@ fn choosing_a_skills_stat_set_changes_the_stats_as_in_pob() {
     let damage = |engine: &mut Engine| engine.stats().expect("stats").output.get("AverageDamage").copied().unwrap_or(0.0);
     let first = damage(&mut engine);
     assert!(first > 0.0);
+    inspect_group(&mut engine, group);
+    engine.edit_calcs("statSet", "2").unwrap();
+    let variant = engine.calculations().unwrap();
+    assert!(variant.controls.iter().any(|field| field.id == "statSet" && field.value == "2"));
+    assert_eq!(damage(&mut engine), first);
 
     edit(&mut engine, SkillEdit::StatSet { group, skill: 0, index: 1 });
     assert_eq!(skill(&mut engine).stat_set, 1);

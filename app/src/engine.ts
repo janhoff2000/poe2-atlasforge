@@ -8,6 +8,10 @@ export type AllocatedNode = bindings.AllocatedNode_Serialize;
 export type Attribute = bindings.Attribute;
 export type BuildStats = bindings.BuildStats_Serialize;
 export type CalcResult = bindings.CalcResult_Serialize;
+export type Calculations = bindings.Calculations_Serialize;
+export type CalcSection = bindings.CalcSection_Serialize;
+export type CalcCell = bindings.CalcCell_Serialize;
+export type CalcControl = bindings.CalcControl;
 export type CharacterInfo = bindings.CharacterInfo_Serialize;
 export type ChosenNode = bindings.ChosenNode_Serialize;
 export type ClassArt = bindings.ClassArt_Serialize;
@@ -63,6 +67,8 @@ export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
   newBuild,
+  calculations,
+  editCalcs,
   loadBuild,
   savedBuilds,
   openSavedBuild,

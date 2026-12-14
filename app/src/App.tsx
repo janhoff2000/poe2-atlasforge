@@ -14,6 +14,8 @@ import {
   Users,
 } from "lucide-react";
 import { SkillOrb } from "./skills/SkillOrb";
+import { CalcsView } from "./calcs/CalcsView";
+import { labelColor } from "./lib/label-color";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +38,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ItemsView } from "@/items/ItemsView";
 import { SkillsView } from "@/skills/SkillsView";
 import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
+import { SkillProvider } from "@/skills/SkillData";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CalcResult,
@@ -184,33 +187,36 @@ export default function App() {
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
         />
-        <HStack fill align="stretch" className="min-h-0">
-          <VStack fill className="min-h-0 min-w-0">
-            {screen.id === importScreen.id ? (
-              <ImportView
-                saved={saved}
-                error={savedError}
-                status={status}
-                onOpen={openBuild}
-                onRefresh={refreshSaved}
-                onPasteCode={() => setCodeOpen(true)}
-              />
-            ) : screen.id === "tree" ? (
-              layout ? (
-                <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} onResult={setResult} />
+        <SkillProvider result={result}>
+          <HStack fill align="stretch" className="min-h-0">
+            <VStack fill className="min-h-0 min-w-0">
+              <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
+              {screen.id === "calcs" ? null : screen.id === importScreen.id ? (
+                <ImportView
+                  saved={saved}
+                  error={savedError}
+                  status={status}
+                  onOpen={openBuild}
+                  onRefresh={refreshSaved}
+                  onPasteCode={() => setCodeOpen(true)}
+                />
+              ) : screen.id === "tree" ? (
+                layout ? (
+                  <PassiveTreeView layout={layout} allocation={result?.allocation ?? null} onResult={setResult} />
+                ) : (
+                  <NotBuiltYet screen={screen} note="Loading the tree…" />
+                )
+              ) : screen.id === "skills" ? (
+                <SkillsView result={result} about={screen.about} onResult={setResult} />
+              ) : screen.id === "items" ? (
+                <ItemsView result={result} onResult={setResult} />
               ) : (
-                <NotBuiltYet screen={screen} note="Loading the tree…" />
-              )
-            ) : screen.id === "skills" ? (
-              <SkillsView result={result} about={screen.about} onResult={setResult} />
-            ) : screen.id === "items" ? (
-              <ItemsView result={result} onResult={setResult} />
-            ) : (
-              <NotBuiltYet screen={screen} />
-            )}
-          </VStack>
-          <StatColumn result={result} status={status} onResult={setResult} />
-        </HStack>
+                <NotBuiltYet screen={screen} />
+              )}
+            </VStack>
+            <StatColumn result={result} status={status} onResult={setResult} />
+          </HStack>
+        </SkillProvider>
       </VStack>
 
       <CommandDialog open={paletteOpen} onOpenChange={setPaletteOpen} title="Go to" description="Jump to a screen or run a command">
@@ -717,9 +723,4 @@ function groupStats(stats: DisplayStat[]): DisplayStat[][] {
     groups.set(stat.group, [...(groups.get(stat.group) ?? []), stat]);
   }
   return [...groups.values()];
-}
-
-/** PoB's label colours, lifted slightly toward the text colour so the darker ones read on the panel. */
-function labelColor(color: string | null): string | undefined {
-  return color ? `color-mix(in oklab, ${color} 85%, var(--foreground))` : undefined;
 }

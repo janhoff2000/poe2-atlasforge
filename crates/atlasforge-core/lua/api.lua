@@ -75,6 +75,190 @@ function af_recalc()
 	runCallback("OnFrame")
 end
 
+local function hexColor(code)
+	local hex = type(code) == "string" and code:match("^%^x(%x%x%x%x%x%x)")
+	return hex and "#" .. hex or nil
+end
+
+local function calcHint(write)
+	local lines = {}
+	local tip = {}
+	function tip:AddLine(_, text)
+		table.insert(lines, stripColors(text))
+	end
+	function tip:AddSeparator()
+		table.insert(lines, "")
+	end
+	write(tip)
+	return table.concat(lines, "\n")
+end
+
+local function calcSource(source, key)
+	local text = source[key] or ""
+	local node = source[key .. "Node"]
+	local hint, item
+	if node then
+		hint = stripColors(table.concat(node.sd or {}, "\n"))
+	elseif key == "sourceLabel" and source.item then
+		item = source.item.id
+	elseif key == "sourceName" and source.source == "Item" and source.mod then
+		item = tonumber(source.mod.source:match("Item:(%d+)"))
+	elseif key == "source" and source.sourceTooltip then
+		hint = calcHint(source.sourceTooltip)
+	end
+	return { text = stripColors(text), color = hexColor(text), item = item, hint = hint }
+end
+
+local function calcDetails(tab, cell)
+	local result = {}
+	local breakdown = tab.controls.breakdown
+	breakdown:SetBreakdownData(cell)
+	if breakdown.shown then
+		for _, section in ipairs(breakdown.sectionList) do
+			local detail = {
+				title = stripColors(section.label or ""),
+				lines = {}, columns = {}, rows = {},
+				footer = stripColors(section.footer or ""), radius = section.radius,
+			}
+			for _, line in ipairs(section.lines or {}) do
+				table.insert(detail.lines, stripColors(formatNumSep(line)))
+			end
+			local keys = {}
+			for _, column in ipairs(section.colList or {}) do
+				if column.width then
+					table.insert(keys, column.key)
+					table.insert(detail.columns, stripColors(column.label))
+				end
+			end
+			for _, source in ipairs(section.rowList or {}) do
+				local row = {}
+				for _, key in ipairs(keys) do
+					table.insert(row, calcSource(source, key))
+				end
+				table.insert(detail.rows, row)
+			end
+			table.insert(result, detail)
+		end
+	end
+	breakdown:SetBreakdownData()
+	return result
+end
+
+local function calcControls(tab, change, value)
+	local section = tab.sectionList[1]
+	section.controls.showMinion.state = tab.input.showMinion
+	section:updateFunc()
+	local controls = {}
+	for _, row in ipairs(section.subSection[1].data) do
+		local id = row[1].controlName
+		local control = row[1].control
+		if id and (not change or id == change) and control.shown and tab:CheckFlag(row) then
+			local field = { id = id, label = stripColors(row.label), options = {}, hints = {}, library = {}, value = "" }
+			local editing = change == id
+			if id == "mainSkillMinionLibrary" or id == "mainSkillBeastLibrary" then
+				local beast = id == "mainSkillBeastLibrary"
+				local list = beast and build.beastList or build.spectreList
+				local selected = {}
+				for i, key in ipairs(list) do selected[key] = i end
+				for key in pairs(build.data.spectres) do
+					local minion = build.data.minions[key]
+					if not beast or minion.monsterCategory == "Beast" then
+						if editing and key == value then
+							if selected[key] then table.remove(list, selected[key]) else table.insert(list, key) end
+							return
+						end
+						table.insert(field.library, {
+							id = key, name = minion.name, category = minion.monsterCategory or "",
+							selected = selected[key] ~= nil,
+							recommended = not not (minion.extraFlags and minion.extraFlags[beast and "recommendedBeast" or "recommendedSpectre"]),
+						})
+					end
+				end
+				table.sort(field.library, function(a, b) return a.name < b.name end)
+			elseif id == "showMinion" then
+				field.value = tostring(not not control.state)
+				if editing then
+					assert(value == "true" or value == "false", "Invalid minion setting")
+					control.changeFunc(value == "true")
+					return
+				end
+			elseif control.list then
+				for index, option in ipairs(control.list) do
+					table.insert(field.options, stripColors(type(option) == "table" and option.label or option))
+					local group = id == "mainSocketGroup" and build.skillsTab.socketGroupList[index]
+					if group and not change then
+						table.insert(field.hints, calcHint(function(tip) build.skillsTab:AddSocketGroupTooltip(tip, group) end))
+					end
+				end
+				field.value = tostring(control.selIndex or 1)
+				if editing then
+					local index = tonumber(value)
+					assert(#field.options > 1 and control.list[index], "Invalid calculation choice")
+					control:SetSel(index)
+					return
+				end
+			else
+				field.value = control.buf
+				if editing then
+					assert(value:match("^%d*$") and #value <= 9, "Invalid count")
+					control.changeFunc(value)
+					return
+				end
+			end
+			table.insert(controls, field)
+		end
+	end
+	assert(not change, "Calculation option unavailable")
+	return controls
+end
+
+function af_edit_calcs(change, value)
+	requireCalculated()
+	calcControls(build.calcsTab, change, value)
+	af_recalc()
+end
+
+function af_calculations()
+	requireCalculated()
+	local tab = build.calcsTab
+	local actor = tab.input.showMinion and tab.calcsEnv.minion or tab.calcsEnv.player
+	local result = { controls = calcControls(tab), sections = {} }
+	for _, section in ipairs(tab.sectionList) do
+		if tab:CheckFlag(section) then
+			local parts = {}
+			local hasRows = false
+			for _, sub in ipairs(section.subSection) do
+				local rows = {}
+				for _, data in ipairs(sub.data) do
+					if data[1] and not data[1].controlName and tab:CheckFlag(data) then
+						local cells = {}
+						for _, cell in ipairs(data) do
+							local visible = cell.format and tab:CheckFlag(cell)
+							table.insert(cells, {
+								value = visible and stripColors(formatCalcStr(cell.format, actor, cell)) or "",
+								color = hexColor(cell.format),
+								details = visible and #cell > 0 and calcDetails(tab, cell) or {},
+							})
+						end
+						hasRows = true
+						table.insert(rows, { label = stripColors(data.label or ""), color = hexColor(data.color or data.label), cells = cells })
+					end
+				end
+				if #rows > 0 or sub.data.extra then
+					table.insert(parts, {
+						title = stripColors(sub.label), collapsed = not not sub.collapsed,
+						summary = stripColors(formatCalcStr(sub.data.extra or "", actor)), rows = rows,
+					})
+				end
+			end
+			if hasRows then
+				table.insert(result.sections, { id = section.id, group = section.group, parts = parts })
+			end
+		end
+	end
+	return result
+end
+
 local function unavailableReason(skill, reason)
 	local effect = skill and skill.activeEffect
 	local gem = effect and effect.srcInstance and effect.srcInstance.gemData
@@ -861,11 +1045,6 @@ function af_redo_tree()
 	build.spec:Redo()
 	recalculateSettled()
 	return true
-end
-
--- PoB's "^xRRGGBB" colour codes as "#RRGGBB"; nil for the grey of unknown gems.
-local function hexColor(code)
-	return type(code) == "string" and code:match("^%^x%x%x%x%x%x%x$") and "#" .. code:sub(3) or nil
 end
 
 local function attributeColor(effect)

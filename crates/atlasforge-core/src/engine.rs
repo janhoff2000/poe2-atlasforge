@@ -219,6 +219,15 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn edit_calcs(&mut self, field: &str, value: &str) -> Result<()> {
+        self.call("af_edit_calcs", (field, value))
+    }
+
+    pub fn calculations(&mut self) -> Result<crate::Calculations> {
+        let value: Value = self.call("af_calculations", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     /// The Skills tab: every socket group of the active skill set and which one is the main skill.
     pub fn skills(&mut self) -> Result<Skills> {
         let value: Value = self.call("af_skills", ())?;

@@ -56,6 +56,17 @@ fn matches_path_of_building() {
     let life = engine.stats().unwrap().output.get("Life").copied().unwrap_or(0.0);
     assert!(life > 0.0, "a new level-1 build should have life, got {life}");
 
+    let empty = engine.calculations().unwrap();
+    assert!(empty.sections.iter().any(|section| section.id == "Life"));
+    let mode = empty.controls.iter().find(|field| field.id == "mode").unwrap();
+    assert_eq!(mode.options, ["Unbuffed", "Buffed", "In Combat", "Effective DPS"]);
+    for i in 1..=4 {
+        engine.edit_calcs("mode", &i.to_string()).unwrap();
+        let data = engine.calculations().unwrap();
+        assert_eq!(data.controls.iter().find(|field| field.id == "mode").unwrap().value, i.to_string());
+    }
+    assert!(engine.edit_calcs("mode", "5").is_err());
+
     if builds.is_empty() {
         eprintln!("no reference builds in {} yet: only the smoke test ran", dir.display());
         return;
@@ -66,6 +77,18 @@ fn matches_path_of_building() {
         let expected = saved_player_stats(xml);
         engine.load_xml(xml, name).unwrap_or_else(|e| panic!("{name}: {e}"));
         let stats = engine.stats().unwrap();
+        let data = engine.calculations().unwrap();
+        let groups = data.controls.iter().find(|field| field.id == "mainSocketGroup").unwrap();
+        if groups.options.len() > 1 {
+            for i in 1..=groups.options.len() {
+                engine.edit_calcs("mainSocketGroup", &i.to_string()).unwrap();
+                let view = engine.calculations().unwrap();
+                assert_eq!(view.controls.iter().find(|field| field.id == groups.id).unwrap().value, i.to_string());
+                assert!(view.sections.iter().flat_map(|s| &s.parts).flat_map(|p| &p.rows)
+                    .flat_map(|r| &r.cells).any(|c| !c.details.is_empty()));
+            }
+            assert_eq!(engine.stats().unwrap().output, stats.output, "Calcs changed {name}");
+        }
         let items = engine.items().unwrap();
         for slot in &items.slots {
             if let Some(item) = &slot.item {

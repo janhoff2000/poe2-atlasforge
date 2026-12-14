@@ -6,6 +6,8 @@
 //! - [`EngineHandle`] runs an `Engine` on its own thread and is what apps
 //!   (the desktop UI, the MCP server) should use.
 
+mod calcs;
+pub use calcs::*;
 mod codec;
 mod crafting;
 pub use crafting::*;

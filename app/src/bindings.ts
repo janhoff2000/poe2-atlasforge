@@ -32,6 +32,8 @@ export const commands = {
 	 * `None` when there was nothing to do.
 	 */
 	editTree: (action: TreeEdit, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("edit_tree", { action }, options),
+	calculations: (options?: InvokeOptions) => __TAURI_INVOKE<Calculations_Serialize>("calculations", undefined, options),
+	editCalcs: (field: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_calcs", { field, value }, options),
 	/** The Skills tab's socket groups and main skill. */
 	skills: (options?: InvokeOptions) => __TAURI_INVOKE<Skills_Serialize>("skills", undefined, options),
 	/** The gems PoB's gem picker offers. */
@@ -170,6 +172,65 @@ export type BuildStats_Serialize = {
 	output: { [key in string]: number },
 };
 
+export type CalcCell = CalcCell_Serialize | CalcCell_Deserialize;
+
+export type CalcCell_Deserialize = {
+	value: string,
+	color?: string | null,
+	details: CalcDetail_Deserialize[],
+};
+
+export type CalcCell_Serialize = {
+	value: string,
+	color: string | null,
+	details: CalcDetail_Serialize[],
+};
+
+export type CalcControl = {
+	id: string,
+	label: string,
+	value: string,
+	options: string[],
+	hints: string[],
+	library: MinionOption[],
+};
+
+export type CalcDetail = CalcDetail_Serialize | CalcDetail_Deserialize;
+
+export type CalcDetail_Deserialize = {
+	title: string,
+	lines: string[],
+	columns: string[],
+	rows: CalcSource_Deserialize[][],
+	footer: string,
+	radius?: number | null,
+};
+
+export type CalcDetail_Serialize = {
+	title: string,
+	lines: string[],
+	columns: string[],
+	rows: CalcSource_Serialize[][],
+	footer: string,
+	radius: number | null,
+};
+
+export type CalcPart = CalcPart_Serialize | CalcPart_Deserialize;
+
+export type CalcPart_Deserialize = {
+	title: string,
+	summary: string,
+	collapsed: boolean,
+	rows: CalcRow_Deserialize[],
+};
+
+export type CalcPart_Serialize = {
+	title: string,
+	summary: string,
+	collapsed: boolean,
+	rows: CalcRow_Serialize[],
+};
+
 /**  What every calculating command returns to the UI. */
 export type CalcResult = CalcResult_Serialize | CalcResult_Deserialize;
 
@@ -189,6 +250,62 @@ export type CalcResult_Serialize = {
 	allocation: TreeAllocation_Serialize,
 	/**  Time the engine spent on the action (load + calculate), in milliseconds. */
 	elapsed_ms: number,
+};
+
+export type CalcRow = CalcRow_Serialize | CalcRow_Deserialize;
+
+export type CalcRow_Deserialize = {
+	label: string,
+	color?: string | null,
+	cells: CalcCell_Deserialize[],
+};
+
+export type CalcRow_Serialize = {
+	label: string,
+	color: string | null,
+	cells: CalcCell_Serialize[],
+};
+
+export type CalcSection = CalcSection_Serialize | CalcSection_Deserialize;
+
+export type CalcSection_Deserialize = {
+	id: string,
+	group: number,
+	parts: CalcPart_Deserialize[],
+};
+
+export type CalcSection_Serialize = {
+	id: string,
+	group: number,
+	parts: CalcPart_Serialize[],
+};
+
+export type CalcSource = CalcSource_Serialize | CalcSource_Deserialize;
+
+export type CalcSource_Deserialize = {
+	text: string,
+	color?: string | null,
+	hint?: string | null,
+	item?: number | null,
+};
+
+export type CalcSource_Serialize = {
+	text: string,
+	color: string | null,
+	hint: string | null,
+	item: number | null,
+};
+
+export type Calculations = Calculations_Serialize | Calculations_Deserialize;
+
+export type Calculations_Deserialize = {
+	controls: CalcControl[],
+	sections: CalcSection_Deserialize[],
+};
+
+export type Calculations_Serialize = {
+	controls: CalcControl[],
+	sections: CalcSection_Serialize[],
 };
 
 export type CatalogItem = CatalogItem_Serialize | CatalogItem_Deserialize;
@@ -1081,6 +1198,14 @@ export type Items_Serialize = {
 
 /**  How PoB draws a link between two nodes, which picks its texture. */
 export type LineState = "Normal" | "Intermediate" | "Active";
+
+export type MinionOption = {
+	id: string,
+	name: string,
+	category: string,
+	recommended: boolean,
+	selected: boolean,
+};
 
 /**  One option a node asks for before it is allocated (`af_node_choices` in lua/api.lua). */
 export type NodeChoice = NodeChoice_Serialize | NodeChoice_Deserialize;
