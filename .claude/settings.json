@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [{ "type": "command", "command": "bun.exe \"$CLAUDE_PROJECT_DIR/scripts/guard.ts\"" }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "bun.exe \"$CLAUDE_PROJECT_DIR/scripts/verify.ts\" --hook", "timeout": 900 }]
+      }
+    ]
+  }
+}

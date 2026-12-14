@@ -4,7 +4,7 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
 ## Architecture
 
-- `engine/pob2` — Git submodule of PathOfBuilding-PoE2. **Never edit files here.**
+- `engine/pob2` — Git submodule of PathOfBuilding-PoE2. **Never edited**: `scripts/guard.ts` refuses it and verify fails on it.
   It follows PoB's `master` branch (releases), not `dev`, so it matches the PoB players
   have installed. Upstream updates must stay a plain `git submodule update --remote`. If PoB itself
   needs a change, it goes upstream as a pull request.
@@ -22,7 +22,7 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 ## UI (app/src)
 
 - Package manager and script runner is **Bun** (no Node.js): `bun install`, `bun run <script>`,
-  `bun x <tool>` (the Windows install has no `bunx` shim). Never use npm/npx or commit a `package-lock.json`.
+  `bun x <tool>` (the Windows install has no `bunx` shim).
 - Tailwind CSS v4 + shadcn/ui, always dark (`<html class="dark">`). Add shadcn components with
   `bun x --bun shadcn@latest add <name>`; they land in `src/components/ui/` and may be edited there.
 - Layout and text use [layout-kit](https://github.com/janhoff2000/layout-kit): `VStack`, `HStack`,
@@ -48,12 +48,14 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
 - The engine computes every number. The UI and any AI features never do game math.
 - Keep `atlasforge-core` free of UI code.
-- Run `cargo test -p atlasforge-core --release` after engine-related changes:
-  `tests/reference/` holds builds saved by real PoB, and our numbers must match.
+- `bun scripts/verify.ts` runs every check: Clippy (warnings are errors), all Rust tests (`tests/reference/`
+  holds builds saved by real PoB, and our numbers must match), tsc and oxlint. Claude Code runs it as the
+  Stop hook (`.claude/settings.json`), so a turn cannot end red; run it yourself after bigger changes.
 
 ## Commands
 
 ```powershell
+bun scripts/verify.ts
 cargo run -p atlasforge-core --release --example probe [-- build.xml]
 cargo test -p atlasforge-core --release
 cd app; bun install; bun tauri dev

@@ -171,19 +171,19 @@ impl Engine {
     /// PoB's "Reset Tree": removes every allocated node but the class start, then
     /// recalculates. It can be undone. Returns whether anything was allocated.
     pub fn reset_tree(&mut self) -> Result<bool> {
-        Ok(self.call("af_reset_tree", ())?)
+        self.call("af_reset_tree", ())
     }
 
     /// Undoes the last change to the tree (PoB's Ctrl+Z), then recalculates. Returns whether
     /// there was one.
     pub fn undo_tree(&mut self) -> Result<bool> {
-        Ok(self.call("af_undo_tree", ())?)
+        self.call("af_undo_tree", ())
     }
 
     /// Redoes the last undone change to the tree (PoB's Ctrl+Y), then recalculates. Returns
     /// whether there was one.
     pub fn redo_tree(&mut self) -> Result<bool> {
-        Ok(self.call("af_redo_tree", ())?)
+        self.call("af_redo_tree", ())
     }
 
     /// The options a node offers: attributes or a notable's variants. Empty for other nodes.

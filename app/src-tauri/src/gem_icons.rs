@@ -13,6 +13,8 @@ const DXGI_BC7_UNORM: u32 = 98;
 const DXGI_BC7_UNORM_SRGB: u32 = 99;
 const DDS_HEADER_BYTES: usize = 148;
 
+type Png = Arc<Vec<u8>>;
+
 struct Atlas {
     width: usize,
     height: usize,
@@ -25,7 +27,7 @@ struct Atlas {
 /// The picture at `layer` (counted from 1, as PoB's `SkillAssets.lua` counts) of `atlas`, a
 /// `gem-icons_*.dds.zst` or `gem-backgrounds_*.dds.zst` file in PoB's `Data/Skills`, as PNG.
 pub fn png(pob_src: &Path, atlas: &str, layer: usize) -> Option<Vec<u8>> {
-    static PNGS: OnceLock<Mutex<HashMap<(String, usize), Arc<Vec<u8>>>>> = OnceLock::new();
+    static PNGS: OnceLock<Mutex<HashMap<(String, usize), Png>>> = OnceLock::new();
     let key = (atlas.to_owned(), layer);
     let pngs = PNGS.get_or_init(Default::default);
     if let Some(png) = pngs.lock().ok()?.get(&key) {
@@ -142,7 +144,7 @@ impl Atlas {
 fn decode_bc1(data: &[u8], width: usize, height: usize) -> Vec<u8> {
     let mut rgba = vec![0u8; width * height * 4];
     let blocks_wide = width.div_ceil(4);
-    for (index, block) in data.chunks_exact(8).enumerate() {
+    for (index, block) in data.as_chunks::<8>().0.iter().enumerate() {
         let (bx, by) = (index % blocks_wide * 4, index / blocks_wide * 4);
         let c0 = u16::from_le_bytes([block[0], block[1]]);
         let c1 = u16::from_le_bytes([block[2], block[3]]);
