@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 /// only on the tree version, so apps can fetch it once per version. Positions and sizes are
 /// tree units, y down; sizes are half extents, as PoB draws them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeLayout {
     /// PoB's tree version key, e.g. `1_0`. The art files live in `src/TreeData/<version>/`.
@@ -24,6 +25,7 @@ pub struct TreeLayout {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeNode {
     pub id: u32,
@@ -33,10 +35,8 @@ pub struct TreeNode {
     pub kind: String,
     pub name: String,
     /// The node's stat lines, without PoB's colour codes.
-    #[serde(default)]
     pub stats: Vec<String>,
     /// Explanations PoB adds under the stats.
-    #[serde(default)]
     pub reminder: Vec<String>,
     /// The game's flavour text, which PoB shows at the bottom of the tooltip.
     pub flavour: Option<String>,
@@ -48,7 +48,6 @@ pub struct TreeNode {
     /// How far from its centre PoB counts the mouse as over the node.
     pub radius: f64,
     /// Nodes that must all be allocated before this one shows on the tree.
-    #[serde(default)]
     pub unlock: Vec<u32>,
     pub icon: Option<String>,
     pub icon_size: f64,
@@ -61,6 +60,7 @@ pub struct TreeNode {
 
 /// The frame sprite for each node state: not allocated, on the path being previewed, allocated.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeFrames {
     pub unalloc: String,
@@ -69,6 +69,7 @@ pub struct NodeFrames {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Sprite {
     /// The sheet's file name.
@@ -84,6 +85,7 @@ pub struct Sprite {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeConnector {
     pub a: u32,
@@ -99,6 +101,7 @@ pub struct TreeConnector {
 
 /// How PoB draws a link between two nodes, which picks its texture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum LineState {
     Normal,
@@ -108,6 +111,7 @@ pub enum LineState {
 
 /// An attribute node's choice, by the name PoB's hotkeys use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub enum Attribute {
     Strength,
@@ -126,19 +130,20 @@ impl Attribute {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ClassArt {
     pub id: u32,
     pub name: String,
     pub start_node: Option<u32>,
     pub background: Option<ClassBackground>,
-    #[serde(default)]
     pub ascendancies: Vec<AscendancyArt>,
 }
 
 /// The class portrait at the tree's centre, with the ring around it and the ring's highlight,
 /// which PoB turns to face the class's start node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ClassBackground {
     pub sprite: String,
@@ -152,6 +157,7 @@ pub struct ClassBackground {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AscendancyArt {
     pub id: String,
@@ -166,18 +172,19 @@ pub struct AscendancyArt {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Decoration {
     pub x: f64,
     pub y: f64,
     pub sprite: String,
     pub size: f64,
-    #[serde(default)]
     pub unlock: Vec<u32>,
 }
 
 /// The nodes the current build has allocated (`af_allocation` in lua/api.lua).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct TreeAllocation {
     /// Tree version the build uses; matches [`TreeLayout::version`].
@@ -186,25 +193,22 @@ pub struct TreeAllocation {
     pub class_id: u32,
     /// The build's ascendancy, as [`TreeNode::ascendancy`] names it.
     pub ascendancy: Option<String>,
-    #[serde(default)]
     pub nodes: Vec<AllocatedNode>,
     /// PoB's points counter; `None` before PoB has worked it out.
     pub points: Option<PassivePoints>,
     /// Whether [`crate::Engine::undo_tree`] has a change to undo.
-    #[serde(default)]
     pub can_undo: bool,
     /// Whether [`crate::Engine::redo_tree`] has an undone change to redo.
-    #[serde(default)]
     pub can_redo: bool,
 }
 
 /// The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PassivePoints {
     pub passives: PointCount,
     /// PoE2's weapon-set passive points, one count per weapon set.
-    #[serde(default)]
     pub weapon_sets: Vec<PointCount>,
     pub ascendancy: PointCount,
     /// The level the allocated points need, as PoB estimates it.
@@ -214,11 +218,11 @@ pub struct PassivePoints {
     /// Passive points from items and the like, on top of levels and quests.
     pub extra_points: i32,
     /// PoB's build warnings, such as "You have too many passive points allocated".
-    #[serde(default)]
     pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PointCount {
     pub used: i32,
@@ -228,27 +232,34 @@ pub struct PointCount {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct AllocatedNode {
     pub id: u32,
     /// PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only.
     pub weapon_set: u8,
-    /// For a node allocated with a choice (an attribute, a notable's variant): its name, stats and
-    /// icon as chosen, in place of the layout's.
-    pub name: Option<String>,
-    #[serde(default)]
+    /// For a node allocated with a choice (an attribute, a notable's variant): what was chosen, in
+    /// place of the layout's name, stats and icon.
+    pub chosen: Option<ChosenNode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ChosenNode {
+    pub name: String,
     pub stats: Vec<String>,
     pub icon: Option<String>,
 }
 
 /// One option a node asks for before it is allocated (`af_node_choices` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeChoice {
     /// What to pass to [`crate::Engine::toggle_node`] to pick this option.
     pub index: u32,
     pub name: String,
-    #[serde(default)]
     pub stats: Vec<String>,
     /// PoB's colour for an attribute ("#RRGGBB"); none for variants.
     pub color: Option<String>,
@@ -258,12 +269,12 @@ pub struct NodeChoice {
 
 /// What clicking a node did (`af_toggle_node` in lua/api.lua).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodeToggle {
     /// The tree changed and the build was recalculated.
     pub changed: bool,
     /// The options to pick from when the node needs a choice first; nothing changed then.
-    #[serde(default)]
     pub choices: Vec<NodeChoice>,
     /// Why nothing changed, when PoB refuses the click.
     pub message: Option<String>,
@@ -271,6 +282,7 @@ pub struct NodeToggle {
 
 /// What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct NodePreview {
     /// `add` for a node not allocated, `remove` for an allocated one, `granted` when an item grants it.
@@ -282,18 +294,16 @@ pub struct NodePreview {
     /// Nodes that come with this one: its path, or for an allocated node the nodes depending on it.
     pub path_length: u32,
     /// The nodes PoB highlights while the node is hovered.
-    #[serde(default)]
     pub highlight: Vec<u32>,
     /// How the build's stats change with this node alone.
-    #[serde(default)]
     pub node_changes: Vec<StatChange>,
     /// How they change with the whole path (empty when the path is just the node).
-    #[serde(default)]
     pub path_changes: Vec<StatChange>,
 }
 
 /// One display stat's change, formatted by PoB.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatChange {
     pub label: String,

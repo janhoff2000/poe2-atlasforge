@@ -254,7 +254,7 @@ export class TreeRenderer {
     const { layout, allocation } = this;
     this.allocated = new Map(allocation?.nodes.map((n) => [n.id, n.weapon_set]));
     this.chosenIcons = new Map(
-      (allocation?.nodes ?? []).flatMap((n) => (n.icon && layout.sprites[n.icon] ? [[n.id, n.icon] as const] : [])),
+      (allocation?.nodes ?? []).flatMap((n) => (n.chosen?.icon && layout.sprites[n.chosen.icon] ? [[n.id, n.chosen.icon] as const] : [])),
     );
     const unlocked = (ids: number[]) => ids.every((id) => this.allocated.has(id));
     this.visible = new Set(layout.nodes.filter((n) => unlocked(n.unlock)).map((n) => n.id));

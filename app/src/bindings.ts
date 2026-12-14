@@ -92,12 +92,10 @@ export type AllocatedNode_Deserialize = {
 	/**  PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only. */
 	weapon_set: number,
 	/**
-	 *  For a node allocated with a choice (an attribute, a notable's variant): its name, stats and
-	 *  icon as chosen, in place of the layout's.
+	 *  For a node allocated with a choice (an attribute, a notable's variant): what was chosen, in
+	 *  place of the layout's name, stats and icon.
 	 */
-	name?: string | null,
-	stats?: string[],
-	icon?: string | null,
+	chosen?: ChosenNode_Deserialize | null,
 };
 
 export type AllocatedNode_Serialize = {
@@ -105,12 +103,10 @@ export type AllocatedNode_Serialize = {
 	/**  PoE2 weapon-set passive points: 0 for the shared tree, 1 or 2 for one weapon set only. */
 	weapon_set: number,
 	/**
-	 *  For a node allocated with a choice (an attribute, a notable's variant): its name, stats and
-	 *  icon as chosen, in place of the layout's.
+	 *  For a node allocated with a choice (an attribute, a notable's variant): what was chosen, in
+	 *  place of the layout's name, stats and icon.
 	 */
-	name: string | null,
-	stats: string[],
-	icon: string | null,
+	chosen: ChosenNode_Serialize | null,
 };
 
 export type AscendancyArt = AscendancyArt_Serialize | AscendancyArt_Deserialize;
@@ -149,9 +145,9 @@ export type BuildStats = BuildStats_Serialize | BuildStats_Deserialize;
 export type BuildStats_Deserialize = {
 	character: CharacterInfo_Deserialize,
 	/**  The stats PoB shows in its sidebar, in the same order and with the same rules. */
-	display?: DisplayStat_Deserialize[],
+	display: DisplayStat_Deserialize[],
 	/**  Every numeric top-level output value (`Life`, `TotalDPS`, `FireResist`, ...). */
-	output?: { [key in string]: number },
+	output: { [key in string]: number },
 };
 
 /**  A calculated build, as returned by the engine's `af_stats` (lua/api.lua). */
@@ -204,6 +200,20 @@ export type CharacterInfo_Serialize = {
 	main_skill_disabled: string | null,
 };
 
+export type ChosenNode = ChosenNode_Serialize | ChosenNode_Deserialize;
+
+export type ChosenNode_Deserialize = {
+	name: string,
+	stats: string[],
+	icon?: string | null,
+};
+
+export type ChosenNode_Serialize = {
+	name: string,
+	stats: string[],
+	icon: string | null,
+};
+
 export type ClassArt = ClassArt_Serialize | ClassArt_Deserialize;
 
 export type ClassArt_Deserialize = {
@@ -211,7 +221,7 @@ export type ClassArt_Deserialize = {
 	name: string,
 	start_node?: number | null,
 	background?: ClassBackground | null,
-	ascendancies?: AscendancyArt_Deserialize[],
+	ascendancies: AscendancyArt_Deserialize[],
 };
 
 export type ClassArt_Serialize = {
@@ -249,17 +259,7 @@ export type ColorRun = {
  */
 export type Corruption = "not_corrupted" | "plus_one_level" | "corrupted" | "minus_one_level";
 
-export type Decoration = Decoration_Serialize | Decoration_Deserialize;
-
-export type Decoration_Deserialize = {
-	x: number,
-	y: number,
-	sprite: string,
-	size: number,
-	unlock?: number[],
-};
-
-export type Decoration_Serialize = {
+export type Decoration = {
 	x: number,
 	y: number,
 	sprite: string,
@@ -335,7 +335,7 @@ export type GemInfo_Deserialize = {
 	/**  Lineage supports, which PoB lists apart. */
 	lineage: boolean,
 	/**  Gems from earlier versions of the game, hidden unless [`GemOptions::show_legacy`]. */
-	legacy?: boolean,
+	legacy: boolean,
 	color?: string | null,
 	/**  As [`Gem::game_id`]. */
 	game_id?: string | null,
@@ -396,7 +396,7 @@ export type GemRanking_Deserialize = {
 	field: string,
 	/**  The stat as it is now. */
 	base: number,
-	gems?: RankedGem_Deserialize[],
+	gems: RankedGem_Deserialize[],
 };
 
 /**  How each gem would change the sort stat if it were added to a group. */
@@ -440,7 +440,7 @@ export type GemTooltip_Deserialize = {
 	background?: GemBackground | null,
 	/**  Lineage gems get PoB's unique header. */
 	lineage: boolean,
-	lines: TooltipLine_Deserialize[],
+	lines: TooltipLine[],
 	/**  "Selecting this gem will give you:", for a [`GemRef::ById`] with a group. */
 	changes?: StatChange_Deserialize[] | null,
 };
@@ -452,7 +452,7 @@ export type GemTooltip_Serialize = {
 	background: GemBackground | null,
 	/**  Lineage gems get PoB's unique header. */
 	lineage: boolean,
-	lines: TooltipLine_Serialize[],
+	lines: TooltipLine[],
 	/**  "Selecting this gem will give you:", for a [`GemRef::ById`] with a group. */
 	changes: StatChange_Serialize[] | null,
 };
@@ -556,10 +556,10 @@ export type GroupSkill_Deserialize = {
 	 *  The skill's stat sets, the parts the game shows apart when you hold Alt ("Buff",
 	 *  "Explosion"); the stats are for [`GroupSkill::stat_set`].
 	 */
-	stat_sets?: string[],
+	stat_sets: string[],
 	stat_set: number,
 	/**  PoB's skill parts, for the few skills that have them; the stats are for [`GroupSkill::part`]. */
-	parts?: string[],
+	parts: string[],
 	part: number,
 	/**  Why PoB's calculation turned the skill off ("This skill requires a Shield"). */
 	disabled?: string | null,
@@ -595,7 +595,7 @@ export type NodeChoice_Deserialize = {
 	/**  What to pass to [`crate::Engine::toggle_node`] to pick this option. */
 	index: number,
 	name: string,
-	stats?: string[],
+	stats: string[],
 	/**  PoB's colour for an attribute ("#RRGGBB"); none for variants. */
 	color?: string | null,
 	/**  The option an allocated node has now. */
@@ -661,11 +661,11 @@ export type NodePreview_Deserialize = {
 	/**  Nodes that come with this one: its path, or for an allocated node the nodes depending on it. */
 	path_length: number,
 	/**  The nodes PoB highlights while the node is hovered. */
-	highlight?: number[],
+	highlight: number[],
 	/**  How the build's stats change with this node alone. */
-	node_changes?: StatChange_Deserialize[],
+	node_changes: StatChange_Deserialize[],
 	/**  How they change with the whole path (empty when the path is just the node). */
-	path_changes?: StatChange_Deserialize[],
+	path_changes: StatChange_Deserialize[],
 };
 
 /**  What hovering a node previews (`af_node_preview` in lua/api.lua), as PoB's tooltip shows it. */
@@ -693,7 +693,7 @@ export type PassivePoints = PassivePoints_Serialize | PassivePoints_Deserialize;
 export type PassivePoints_Deserialize = {
 	passives: PointCount_Deserialize,
 	/**  PoE2's weapon-set passive points, one count per weapon set. */
-	weapon_sets?: PointCount_Deserialize[],
+	weapon_sets: PointCount_Deserialize[],
 	ascendancy: PointCount_Deserialize,
 	/**  The level the allocated points need, as PoB estimates it. */
 	required_level?: number | null,
@@ -702,7 +702,7 @@ export type PassivePoints_Deserialize = {
 	/**  Passive points from items and the like, on top of levels and quests. */
 	extra_points: number,
 	/**  PoB's build warnings, such as "You have too many passive points allocated". */
-	warnings?: string[],
+	warnings: string[],
 };
 
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
@@ -875,13 +875,13 @@ export type SkillsChange_Serialize = {
 
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
 export type Skills_Deserialize = {
-	groups?: SocketGroup_Deserialize[],
+	groups: SocketGroup_Deserialize[],
 	/**  The group the stats are calculated for; `None` when the build has no groups. */
 	main_group?: number | null,
 	/**  Whether [`SkillEdit::Undo`] has a change to undo. */
-	can_undo?: boolean,
+	can_undo: boolean,
 	/**  Whether [`SkillEdit::Redo`] has an undone change to redo. */
-	can_redo?: boolean,
+	can_redo: boolean,
 };
 
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
@@ -919,12 +919,12 @@ export type SocketGroup_Deserialize = {
 	 *  The weapon sets the build has (two, or three with an extra set), and whether the group is
 	 *  used in each.
 	 */
-	weapon_sets?: WeaponSet[],
+	weapon_sets: WeaponSet[],
 	/**  Why the weapon sets can't be changed: skills from weapons and Spirit reservations. */
 	weapon_sets_fixed?: string | null,
 	/**  The active skills the group grants, which may come from supports as well as skill gems. */
-	skills?: GroupSkill_Deserialize[],
-	gems?: Gem_Deserialize[],
+	skills: GroupSkill_Deserialize[],
+	gems: Gem_Deserialize[],
 };
 
 /**  A skill gem with its supports, or a skill granted by an item or the weapon. */
@@ -1007,19 +1007,7 @@ export type SupportFilter = "all" | "lineage" |
 /**  Every support except lineage ones. */
 "normal";
 
-export type TooltipLine = TooltipLine_Serialize | TooltipLine_Deserialize;
-
-export type TooltipLine_Deserialize = { kind: "text"; 
-/**  PoB's font size in pixels. */
-size: number; 
-/**  PoB's font: "FONTIN SC", "FONTIN ITALIC", "FONTIN" or "VAR". */
-font: string; center: boolean; 
-/**  Drawn on PoB's striped background, as every other stat line is. */
-striped: boolean; 
-/**  PoB indents the line, which it does for the gem's header details. */
-indented: boolean; runs?: ColorRun[] } | { kind: "separator"; size: number };
-
-export type TooltipLine_Serialize = { kind: "text"; 
+export type TooltipLine = { kind: "text"; 
 /**  PoB's font size in pixels. */
 size: number; 
 /**  PoB's font: "FONTIN SC", "FONTIN ITALIC", "FONTIN" or "VAR". */
@@ -1040,13 +1028,13 @@ export type TreeAllocation_Deserialize = {
 	class_id: number,
 	/**  The build's ascendancy, as [`TreeNode::ascendancy`] names it. */
 	ascendancy?: string | null,
-	nodes?: AllocatedNode_Deserialize[],
+	nodes: AllocatedNode_Deserialize[],
 	/**  PoB's points counter; `None` before PoB has worked it out. */
 	points?: PassivePoints_Deserialize | null,
 	/**  Whether [`crate::Engine::undo_tree`] has a change to undo. */
-	can_undo?: boolean,
+	can_undo: boolean,
 	/**  Whether [`crate::Engine::redo_tree`] has an undone change to redo. */
-	can_redo?: boolean,
+	can_redo: boolean,
 };
 
 /**  The nodes the current build has allocated (`af_allocation` in lua/api.lua). */
@@ -1120,7 +1108,7 @@ export type TreeLayout_Deserialize = {
 	/**  Each class's centre artwork and its ascendancies' artwork. */
 	classes: ClassArt_Deserialize[],
 	/**  The faint images in the middle of node groups. */
-	decorations: Decoration_Deserialize[],
+	decorations: Decoration[],
 };
 
 /**
@@ -1141,7 +1129,7 @@ export type TreeLayout_Serialize = {
 	/**  Each class's centre artwork and its ascendancies' artwork. */
 	classes: ClassArt_Serialize[],
 	/**  The faint images in the middle of node groups. */
-	decorations: Decoration_Serialize[],
+	decorations: Decoration[],
 };
 
 export type TreeNode = TreeNode_Serialize | TreeNode_Deserialize;
@@ -1154,9 +1142,9 @@ export type TreeNode_Deserialize = {
 	kind: string,
 	name: string,
 	/**  The node's stat lines, without PoB's colour codes. */
-	stats?: string[],
+	stats: string[],
 	/**  Explanations PoB adds under the stats. */
-	reminder?: string[],
+	reminder: string[],
 	/**  The game's flavour text, which PoB shows at the bottom of the tooltip. */
 	flavour?: string | null,
 	/**
@@ -1169,7 +1157,7 @@ export type TreeNode_Deserialize = {
 	/**  How far from its centre PoB counts the mouse as over the node. */
 	radius: number,
 	/**  Nodes that must all be allocated before this one shows on the tree. */
-	unlock?: number[],
+	unlock: number[],
 	icon?: string | null,
 	icon_size: number,
 	frames?: NodeFrames | null,

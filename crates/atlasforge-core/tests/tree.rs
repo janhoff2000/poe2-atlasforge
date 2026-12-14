@@ -158,7 +158,8 @@ fn clicking_nodes_allocates_and_removes_them_as_pob_does() {
         .into_iter()
         .find(|n| n.id == attribute.id)
         .expect("attribute node allocated");
-    assert!(entry.stats.iter().any(|line| line.contains("Strength")), "chosen stats: {:?}", entry.stats);
+    let chosen = entry.chosen.expect("attribute node remembers its choice");
+    assert!(chosen.stats.iter().any(|line| line.contains("Strength")), "chosen stats: {:?}", chosen.stats);
 
     engine.toggle_node(attribute.id, None).expect("remove attribute node");
     assert!(!allocated(&mut engine).contains(&attribute.id));

@@ -443,7 +443,7 @@ export function PassiveTreeView({
           node={withChoice(hover.node, allocation)}
           allocated={allocation?.nodes.some((n) => n.id === hover.node.id) ?? false}
           preview={preview?.id === hover.node.id ? preview.data : null}
-          hint={allocation?.nodes.find((n) => n.id === hover.node.id)?.name ? "Right-click to change your choice" : null}
+          hint={allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? "Right-click to change your choice" : null}
           x={hover.x}
           y={hover.y}
           bounds={sizeRef.current}
@@ -587,7 +587,7 @@ function isTyping(target: EventTarget | null): boolean {
 /** A node allocated with a choice shows what was chosen, as PoB's tree does. */
 function withChoice(node: TreeNode, allocation: TreeAllocation | null): TreeNode {
   const entry = allocation?.nodes.find((n) => n.id === node.id);
-  return entry?.name ? { ...node, name: entry.name, stats: entry.stats } : node;
+  return entry?.chosen ? { ...node, name: entry.chosen.name, stats: entry.chosen.stats } : node;
 }
 
 /** PoB's "Choose Attribute" and variant popups, as a menu at the clicked node. */

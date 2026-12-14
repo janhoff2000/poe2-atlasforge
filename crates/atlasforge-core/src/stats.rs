@@ -4,18 +4,18 @@ use serde::{Deserialize, Serialize};
 
 /// A calculated build, as returned by the engine's `af_stats` (lua/api.lua).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct BuildStats {
     pub character: CharacterInfo,
     /// The stats PoB shows in its sidebar, in the same order and with the same rules.
-    #[serde(default)]
     pub display: Vec<DisplayStat>,
     /// Every numeric top-level output value (`Life`, `TotalDPS`, `FireResist`, ...).
-    #[serde(default)]
     pub output: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CharacterInfo {
     pub level: Option<u32>,
@@ -23,11 +23,11 @@ pub struct CharacterInfo {
     pub ascendancy: Option<String>,
     pub main_skill: Option<String>,
     /// Why PoB turned the main skill off ("Main Hand weapon is not usable with this skill").
-    #[serde(default)]
     pub main_skill_disabled: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct DisplayStat {
     /// Stat name as PoB saves it in build files (`<PlayerStat stat="...">`).

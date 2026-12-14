@@ -27,6 +27,6 @@ pub use skills::{
 };
 pub use stats::{BuildStats, CharacterInfo, DisplayStat};
 pub use tree::{
-    AllocatedNode, AscendancyArt, Attribute, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, PassivePoints, PointCount, Sprite, StatChange,
+    AllocatedNode, AscendancyArt, Attribute, ChosenNode, ClassArt, ClassBackground, Decoration, NodeFrames, NodeChoice, NodePreview, NodeToggle, PassivePoints, PointCount, Sprite, StatChange,
     LineState, TreeAllocation, TreeConnector, TreeLayout, TreeNode,
 };

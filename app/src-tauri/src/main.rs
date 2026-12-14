@@ -206,7 +206,7 @@ async fn edit_skills(engine: State<'_, EngineHandle>, edit: SkillEdit) -> Result
 
 /// The tree tab's history buttons.
 #[derive(Deserialize, specta::Type)]
-#[serde(rename_all = "lowercase")]
+#[serde(deny_unknown_fields, rename_all = "lowercase")]
 enum TreeEdit {
     Reset,
     Undo,

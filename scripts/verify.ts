@@ -80,6 +80,35 @@ const checks: Check[] = [
         : null;
     },
   },
+  {
+    group: "rust",
+    name: "strict deserialisation",
+    run: async () => {
+      const { output } = await exec(["git", "ls-files", "-co", "--exclude-standard", "--", "*.rs", ":!engine/**"]);
+      const problems: string[] = [];
+      for (const file of output.split("\n").filter(Boolean)) {
+        const lines = readFileSync(join(root, file), "utf8").split(/\r?\n/);
+        lines.forEach((line, i) => {
+          if (/#\[derive\([^)]*\bDeserialize\b/.test(line)) {
+            let j = i + 1;
+            while (j < lines.length && /^\s*#\[/.test(lines[j]) && !lines[j].includes("deny_unknown_fields")) j++;
+            if (!lines[j]?.includes("deny_unknown_fields")) {
+              problems.push(`${file}:${i + 1}: Deserialize without #[serde(deny_unknown_fields)]`);
+            }
+          }
+          if (/#\[serde\([^)]*\bdefault\b/.test(line) && !/:\s*Option</.test(lines[i + 1] ?? "")) {
+            problems.push(`${file}:${i + 1}: #[serde(default)] on a field that is not an Option`);
+          }
+        });
+      }
+      return problems.length
+        ? `Data read from Lua or the page must match its Rust type exactly, so a renamed or missing field fails ` +
+            `loudly instead of turning into an empty value:\n${problems.join("\n")}\n` +
+            "Add #[serde(deny_unknown_fields)] to the type. Instead of #[serde(default)], have lua/api.lua (or the page) " +
+            "always send the field, or make it an Option, or group fields that only exist together in their own Option<struct>."
+        : null;
+    },
+  },
   command("rust", "cargo clippy", ["cargo", "clippy", "--workspace", "--all-targets", "--release", "--", "-D", "warnings"]),
   command("rust", "cargo test", ["cargo", "test", "--workspace", "--release"]),
   command("app", "tsc", [process.execPath, "x", "tsc", "--noEmit", "-p", "."], join(root, "app")),

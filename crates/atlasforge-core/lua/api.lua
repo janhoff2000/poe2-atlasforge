@@ -385,7 +385,7 @@ function af_allocation()
 			for _, line in ipairs(override.sd or { }) do
 				table.insert(stats, stripColors(line))
 			end
-			entry.name, entry.stats, entry.icon = override.dn, stats, override.icon
+			entry.chosen = { name = override.dn, stats = stats, icon = override.icon }
 		end
 		table.insert(result.nodes, entry)
 	end
