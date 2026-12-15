@@ -203,6 +203,11 @@ pub struct TreeAllocation {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct PassivePoints {
     pub manual_budget: Option<crate::PointBudget>,
+    pub level_points: u32,
+    pub quest_points: u32,
+    pub imported_quest_minimum: Option<u32>,
+    pub suggested_campaign: Option<String>,
+    pub automatic_level: bool,
     pub passive_ceiling: u32,
     pub level_limit: u32,
     pub available: u32,

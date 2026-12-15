@@ -6,6 +6,7 @@ function ListRow({
   title,
   detail,
   subtitle,
+  wrapSubtitle = false,
   leading,
   trailing,
   className,
@@ -15,6 +16,7 @@ function ListRow({
   detail?: ReactNode
   /** A second, quieter line under the title; the row grows to fit it. */
   subtitle?: ReactNode
+  wrapSubtitle?: boolean
   /** An icon or picture before the title. */
   leading?: ReactNode
   trailing?: ReactNode
@@ -35,7 +37,7 @@ function ListRow({
       {subtitle ? (
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium text-foreground">{title}</span>
-          <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+          <span className={cn("text-xs text-muted-foreground", wrapSubtitle ? "whitespace-normal break-words" : "truncate")}>{subtitle}</span>
         </span>
       ) : (
         <span className="min-w-0 truncate font-medium text-foreground">{title}</span>

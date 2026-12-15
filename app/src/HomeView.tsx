@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { ArrowRight, Network } from "lucide-react";
 import { ClassPortrait } from "@/ClassPortrait";
 import { HStack, VStack } from "@/components/ui/layout";
@@ -9,12 +9,13 @@ import { formatStat, items, type CalcResult, type TreeLayout } from "@/engine";
 import { PaperDoll } from "@/items/ItemsView";
 import { labelColor } from "@/lib/label-color";
 import { groupGem, GroupIcon } from "@/skills/GemIcon";
+import { EmptySkills } from "@/skills/EmptySkills";
 import { GemHover } from "@/skills/GemTooltip";
 import { useSkills } from "@/skills/SkillData";
 import { NodeHover } from "@/tree/NodeTooltip";
 import { useEngine } from "@/use-engine";
 
-type Open = (target: { id: "items"; slot?: string } | { id: "skills"; group?: number } | { id: "tree" }) => void;
+type Open = (target: { id: "items"; slot?: string } | { id: "skills"; group?: number | "new" } | { id: "tree" }) => void;
 
 const resources = [
   ["Life", "Life"], ["EnergyShield", "Energy shield"], ["Mana", "Mana"],
@@ -92,7 +93,10 @@ function SectionLink({ label, open }: { label: string; open: () => void }) {
 function SkillList({ onOpen }: { onOpen: Open }) {
   const { value, error } = useSkills();
   if (!value) return <Text tone="secondary">{error ?? "Loading skills…"}</Text>;
-  if (!value.groups.length) return <ListRow title="Add a skill gem" onClick={() => onOpen({ id: "skills" })} />;
+  if (!value.groups.length) return (
+    <EmptySkills compact description="Choose a skill gem to see its stats and available supports."
+      onAdd={() => onOpen({ id: "skills", group: "new" })} />
+  );
   return (
     <VStack as="ul" gap="none" className="divide-y">
       {value.groups.map((group, index) => {
@@ -150,31 +154,55 @@ export function HomeView({ result, layout, about, points, onOpen }: {
   onOpen: Open;
 }) {
   const gear = useEngine(items, [result]);
+  const { value: skills } = useSkills();
+  const equipmentPanel = useRef<HTMLElement>(null);
+  const skillsPanel = useRef<HTMLElement>(null);
+  const emptySkills = skills?.groups.length === 0;
+  const [widePassives, setWidePassives] = useState(false);
+  useLayoutEffect(() => {
+    const equipment = equipmentPanel.current;
+    const panel = skillsPanel.current;
+    if (!equipment || !panel) return;
+    const measure = () => {
+      const gearBounds = equipment.getBoundingClientRect();
+      const skillBounds = panel.getBoundingClientRect();
+      setWidePassives(gearBounds.top === skillBounds.top && (emptySkills || skillBounds.height <= gearBounds.height));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(equipment);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [emptySkills]);
+  const passives = (
+    <VStack as="section" gap="sm" style={{ containerType: "inline-size" }}>
+      <SectionLink label="Passive tree" open={() => onOpen({ id: "tree" })} />
+      {layout?.version === result.allocation.version ? <Passives result={result} layout={layout} />
+        : <Text tone="secondary">Loading passives…</Text>}
+      {points}
+    </VStack>
+  );
   return (
     <ScrollArea className="min-h-0 flex-1">
       <VStack align="center" gap="none" padding="md">
         <VStack gap="md" className="w-full" style={{ maxWidth: "clamp(64rem, 52vw, 84rem)" }}>
           <Text tone="secondary" variant="subheadline">{about}</Text>
           <Summary result={result} />
-          <HStack align="start" gap="lg" wrap>
+          <HStack align={emptySkills && widePassives ? "stretch" : "start"} gap="lg" wrap>
             <VStack gap="md" className="min-w-64 max-w-full" style={{ "--equipment-cell": "clamp(24px, min(2.2vw, 4.4vh), 60px)" } as CSSProperties}>
-              <VStack as="section" gap="sm">
+              <VStack as="section" ref={equipmentPanel} gap="sm">
                 <SectionLink label="Equipment" open={() => onOpen({ id: "items" })} />
                 {gear.value ? <PaperDoll items={gear.value} selected={null} onSelect={slot => onOpen({ id: "items", slot })} />
                   : <Text tone="secondary">{gear.error ?? "Loading equipment…"}</Text>}
               </VStack>
-              <VStack as="section" gap="sm" style={{ containerType: "inline-size" }}>
-                <SectionLink label="Passive tree" open={() => onOpen({ id: "tree" })} />
-                {layout?.version === result.allocation.version ? <Passives result={result} layout={layout} />
-                  : <Text tone="secondary">Loading passives…</Text>}
-                {points}
-              </VStack>
+              {!widePassives && passives}
             </VStack>
-            <VStack as="section" fill gap="sm" className="min-w-60">
+            <VStack as="section" ref={skillsPanel} fill gap="sm" className="min-w-60">
               <SectionLink label="Skills" open={() => onOpen({ id: "skills" })} />
               <SkillList onOpen={onOpen} />
             </VStack>
           </HStack>
+          {widePassives && passives}
         </VStack>
       </VStack>
     </ScrollArea>

@@ -24,8 +24,8 @@ export function GemSettingsPopover({ options, metric, onChange }: {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="icon" variant="outline" aria-label="Gem settings" title="Gem settings">
-          <Settings2 />
+        <Button size="sm" variant="outline" aria-label="Gem settings" title="Gem settings">
+          <Settings2 />Gem level · {DEFAULT_LEVELS.find(level => level.value === options.default_level)?.label}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Gem settings" collisionPadding={8}>

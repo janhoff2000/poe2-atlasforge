@@ -183,9 +183,13 @@ impl View {
                         .then(a.id.cmp(&b.id))
                 });
                 let gems = e.gem_list()?;
-                let rows = ranking.gems.iter().filter(|g| g.can_support).map(|g| {
-                    json!({"id":g.id,"value":g.value,
-                    "name":gems.iter().find(|info|info.id==g.id).map(|info|&info.name)})
+                let rows = ranking.gems.iter().filter(|g| g.can_support).filter_map(|g| {
+                    let info = gems.iter().find(|info| info.id == g.id)?;
+                    if info.legacy || (!info.lineage && info.tier.is_none()) {
+                        return None;
+                    }
+                    Some(json!({"id":g.id,"value":g.value,"name":info.name,
+                        "tier":info.tier,"lineage":info.lineage}))
                 });
                 json!({"base":ranking.base,"field":ranking.field,"supports":page(rows,offset)})
             }

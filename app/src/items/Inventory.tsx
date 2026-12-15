@@ -43,10 +43,10 @@ export function Inventory({
   const equippedSlots = new Map(items.slots.flatMap((slot) => (slot.item ? [[slot.item.id, slot.name] as const] : [])));
   const search = query.trim().toLowerCase();
   const visible = items.items
-    .map(({ item, slot }) => ({ item, slot: slot ?? equippedSlots.get(item.id) }))
-    .filter(({ item, slot }) => {
+    .map(({ item, slot, owners, runes }) => ({ item, owners, runes, slot: slot ?? equippedSlots.get(item.id) }))
+    .filter(({ item, slot, owners, runes }) => {
       if (equippedOnly && !slot) return false;
-      return [item.name, item.base].some((value) => value?.toLowerCase().includes(search));
+      return [item.name, item.base, ...owners, ...runes].some((value) => value?.toLowerCase().includes(search));
     });
 
   function openItem(item: number) {
@@ -59,7 +59,7 @@ export function Inventory({
       <Input
         type="search"
         aria-label="Search inventory"
-        placeholder="Search items"
+        placeholder="Search items, variants or runes"
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -102,7 +102,7 @@ export function Inventory({
               <DialogHeader>
                 <DialogTitle>Delete unused items?</DialogTitle>
                 <DialogDescription>
-                  This removes items that aren’t equipped in any item set or socketed in any passive tree.
+                  This removes spare items. Gear and jewels used by any variant or retained PoB setup stay in the build.
                 </DialogDescription>
               </DialogHeader>
               <HStack gap="sm" justify="end">
@@ -134,12 +134,12 @@ export function Inventory({
               ? "No items in the build yet."
               : search
                 ? "No items match your search."
-                : "No equipped items in this item set."}
+                : "No equipped items in this variant."}
           </Text>
         </VStack>
       ) : (
         <VStack as="ul" gap="none" aria-label="Inventory items" className="max-h-[min(50dvh,26rem)] overflow-y-auto rounded-md border">
-          {visible.map(({ item, slot }) => {
+          {visible.map(({ item, slot, owners, runes }) => {
             const isExpanded = expanded === item.id;
             const choices = isExpanded ? items.slots.filter(({ choices }) => choices.includes(item.id)) : [];
             return (
@@ -156,7 +156,9 @@ export function Inventory({
                       className="min-w-0 flex-1"
                       leading={<ItemThumbnail item={item} />}
                       title={<Text as="span" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
-                      subtitle={slot ? slotLabels.get(slot) ?? slot : undefined}
+                      wrapSubtitle
+                      subtitle={[owners.length ? "Used by " + owners.join(", ") : "Spare", slot && (slotLabels.get(slot) ?? slot),
+                        runes.length ? `${runes.length} socket${runes.length === 1 ? "" : "s"} · ${runes.map(r => r === "None" ? "Empty" : r).join(", ")}` : ""].filter(Boolean).join(" · ")}
                       aria-expanded={isExpanded}
                       aria-controls={isExpanded ? slotPickerId : undefined}
                       onClick={(event) => {
@@ -187,7 +189,7 @@ export function Inventory({
                 {isExpanded && (
                   <VStack id={slotPickerId} gap="xs" paddingX="sm" paddingY="sm" className="border-t bg-muted/40">
                     <Text variant="footnote" tone="secondary">
-                      {choices.length > 0 ? "Equip in" : "No compatible slots in this item set."}
+                      {choices.length > 0 ? "Equip in" : "No compatible slots in this variant."}
                     </Text>
                     {choices.length > 0 && (
                       <HStack gap="xs" wrap>

@@ -20,11 +20,17 @@ end
 -- groups are switched off in weapon sets whose weapons can't use them, and on in every set when
 -- they reserve Spirit in all of them. PoB's version adds its own undo step, which would split one
 -- change into two here, so this repeats its loop and leaves undo to the caller.
-local function settleWeaponSets()
+local function settleSkills()
 	local skillsTab = build.skillsTab
-	skillsTab:CacheSocketGroupWeaponSetValidity(build.calcsTab.mainEnv)
+	local env = build.calcsTab.mainEnv
+	skillsTab:CacheSocketGroupWeaponSetValidity(env)
 	local count = build.itemsTab:GetWeaponSetCount()
-	local changed = false
+	-- The first calculation resolves granted skills after PoB has counted the saved groups.
+	skillsTab:UpdateGlobalGemCountAssignments()
+	local warning = env.itemWarnings.gemGroupCountWarning
+	local assigned = GlobalGemAssignments.GemGroupCount
+	local changed = (warning and warning[1][2] ~= assigned)
+		or (not warning and assigned > env.modDB:Sum("BASE", nil, "SkillSlots"))
 	for _, group in ipairs(skillsTab.socketGroupList) do
 		if group.enabled and not skillsTab:IsSocketGroupWeaponSetLocked(group) then
 			for set = 1, count do
@@ -49,6 +55,22 @@ local function settleWeaponSets()
 	end
 end
 
+local function recalculateSettled()
+	build.skillsTab:UpdateGlobalGemCountAssignments()
+	build.buildFlag = true
+	-- PoB sets the auto level from the points spent only after calculating, and doesn't
+	-- calculate again, so its stats stay one change behind until the next edit.
+	for _ = 1, 3 do
+		local level = build.characterLevel
+		runCallback("OnFrame")
+		if build.characterLevel == level then
+			break
+		end
+		build.buildFlag = true
+	end
+	settleSkills()
+end
+
 local function ascendancyId(class, name)
 	if not name then return 0 end
 	for id, choice in ipairs(class.classes) do
@@ -62,6 +84,75 @@ local function selectClass(spec, classId, ascendId)
 	if spec.curAscendClassId ~= ascendId then spec:SelectAscendClass(ascendId) end
 end
 
+local campaignLevels = { 15, 31, 45, 53, 60, 64, 65 }
+
+-- Keep the engine's save keys when a campaign reward moves to a different area.
+local movedRewards = {
+	["Blind Beast"] = { 4, "Journey's End", "Omniphobia", 51 },
+	["Hinekora"] = { 4, "Halls of the Dead", "Yama's Silver Coin", 53 },
+	["Oswin"] = { 5, "The Grand Arena", "Thrax", 56 },
+	["Clearing The Way"] = { 5, "Den of Pleasure", "Armando", 59 },
+	["Molten Shrine"] = { 5, "The Cisterns", "Mysterious Vial", 55 },
+	["Lythara"] = { 5, "Blighted Crypt", "Gemcrust Skull", 58 },
+	["Abominable Yeti"] = { 6, "Oriana's Dream", "Oriana", 63 },
+	["Siege Of Oriath"] = { 7, "The Ziggurat Refuge", "Doryani", 65 },
+}
+
+local function campaignRewards()
+	local rewards, byId = {}, {}
+	for _, quest in ipairs(data.questRewards) do
+		local id = "quest" .. quest.Description .. quest.Area .. quest.Info
+		local moved = movedRewards[quest.Info]
+		local act = moved and moved[1] or quest.Act
+		local reward = {
+			id = id, act = act, area = moved and moved[2] or quest.Area,
+			info = moved and moved[3] or quest.Info, level = moved and moved[4] or quest.AreaLevel,
+			points = quest.questPoints, stat = quest.Stat, choice = quest.Options ~= nil,
+			group = quest.Info == "Seven Pillars" and "Legacy rewards" or act == 7 and "Epilogue" or "Act " .. act,
+		}
+		table.insert(rewards, reward)
+		byId[id] = reward
+	end
+	return rewards, byId
+end
+
+local function confirmQuestPoints(input)
+	input.atlasforgeQuestPointsConfigured = true
+	input.atlasforgeImportedQuestMinimum = nil
+end
+
+local function freshCampaign(input)
+	confirmQuestPoints(input)
+	input.resistancePenalty = 0
+	for _, reward in ipairs(campaignRewards()) do
+		if not reward.choice then input[reward.id] = false end
+	end
+end
+
+local function campaignPresets(rewards, level)
+	local presets = {}
+	local function add(name, stage, suggested)
+		local values, points = {}, 0
+		if stage then values.resistancePenalty = tostring(math.min(stage, 6) + 1) end
+		for _, reward in ipairs(rewards) do
+			local included = stage and reward.act <= stage or not stage and reward.level <= level
+			if not reward.choice then
+				values[reward.id] = tostring(included)
+				if included then points = points + (reward.points or 0) end
+			elseif stage and (not included or reward.group == "Legacy rewards") then
+				values[reward.id] = "1"
+			end
+		end
+		table.insert(presets, { name = name, level = suggested, values = values, points = points })
+	end
+	add("New character", 0, 1)
+	for act, cutoff in ipairs(campaignLevels) do
+		add(act == 7 and "Epilogue complete" or "Act " .. act .. " complete", act, cutoff)
+	end
+	add("Select rewards by level")
+	return presets
+end
+
 function af_new_build(name, classId, ascendancy)
 	local ascendId
 	if classId then
@@ -69,13 +160,17 @@ function af_new_build(name, classId, ascendancy)
 		ascendId = assert(ascendancyId(class, ascendancy))
 	end
 	newBuild(name)
+	freshCampaign(build.configTab.input)
+	build.configTab:UpdateControls()
+	build.configTab:BuildModList()
+	build.controls.characterLevel:SetText("1", true)
 	if classId then
 		selectClass(build.spec, classId, ascendId)
 		build.buildFlag = true
 		runCallback("OnFrame")
 	end
 	requireCalculated()
-	settleWeaponSets()
+	recalculateSettled()
 	-- Only loading a saved build starts the tree's and skills' undo history, so in PoB the
 	-- first change to a new build can't be undone.
 	build.spec:ResetUndo()
@@ -95,6 +190,8 @@ function af_build_url(link)
 	error("Unsupported build link. Paste a PoB build code instead.")
 end
 
+local planner = require("Modules.BuildExportPoE2")
+
 local function exportSites()
 	return build.importTab.controls.exportFrom.list
 end
@@ -106,7 +203,14 @@ function af_export_options()
 	local sites = {}
 	for _, site in ipairs(exportSites()) do table.insert(sites, site.label) end
 	local controls = tab.controls
+	local loadouts = {}
+	for _, entry in ipairs(planner.GetLoadouts(build)) do
+		table.insert(loadouts, {
+			name = entry.name, tree = entry.specIndex, skill = entry.skillSetId, item = entry.itemSetId,
+		})
+	end
 	return {
+		loadouts = loadouts,
 		sites = sites, support = controls.enablePartyExportBuffs.state,
 		generated = controls.buildPlannerUseGeneratedItemText.state,
 		trees = controls.buildPlannerSpec.list, tree = build.treeTab.activeSpec,
@@ -148,39 +252,79 @@ function af_export_xml(support)
 	return xml
 end
 
-local planner = require("Modules.BuildExportPoE2")
-
-function af_planner_path(name, tree)
+function af_planner_filename(name, tree)
 	local spec = assert(build.treeTab.specList[tree], "Unknown passive tree")
-	return planner.BuildPath(name, spec.treeVersion)
+	return planner.BuildPath(name, spec.treeVersion, "")
 end
 
-function af_planner_files(request)
-	requireCalculated()
-	local files, paths = {}, {}
-	local metadata = {
-		name = request.name, author = request.author, description = request.description,
-		useGeneratedItemText = request.generated,
-	}
-	local function add(path, selection)
-		assert(not paths[path:lower()], "Two loadouts would write to " .. path)
-		paths[path:lower()] = true
-		table.insert(files, { path = path, contents = assert(planner.Export(build, metadata, selection)) })
-	end
-	if request.all then
-		for _, loadout in ipairs(planner.GetLoadouts(build)) do
-			local spec = planner.ResolveSelection(build, loadout)
-			metadata.name = request.name .. " - " .. loadout.name
-			add(planner.LoadoutPath(request.path, loadout.fileName, spec and spec.treeVersion), loadout)
+local function recommendUniques(entries, itemSet)
+	for slot, mapping in pairs(data.buildFileInventorySlotMap) do
+		local equipped = itemSet[slot]
+		local item = equipped and build.itemsTab.items[equipped.selItemId]
+		if item and (item.rarity == "UNIQUE" or item.rarity == "RELIC") and item.title and item.title ~= "" then
+			local target
+			for _, entry in ipairs(entries) do
+				if entry.inventory_id == mapping.id and (entry.slot_x or 0) == (mapping.slot_x or 0) then
+					target = entry
+					break
+				end
+			end
+			if not target then
+				target = { inventory_id = mapping.id, slot_x = mapping.slot_x }
+				table.insert(entries, target)
+			end
+			target.unique_name = item.title
 		end
-		assert(#files > 0, "No loadouts to export")
-	else
-		local selection = { specIndex = request.tree, skillSetId = request.skill, itemSetId = request.item }
-		local tree, skill, item = planner.ResolveSelection(build, selection)
-		assert(tree and skill and item, "Choose an available tree, skill set and item set")
-		add(request.path, selection)
 	end
-	return files
+end
+
+local function plannerSelection(sets)
+	local selection = { specIndex = sets.tree, skillSetId = sets.skill, itemSetId = sets.item }
+	local tree, skill, item = planner.ResolveSelection(build, selection)
+	assert(tree and skill and item, "Choose an available tree, skill set and item set")
+	return selection, tree
+end
+
+local function plannerTable(request, selection, name)
+	local root = planner.BuildTable(build, {
+		name = name, author = request.author, description = request.description,
+		useGeneratedItemText = request.generated,
+	}, selection)
+	if request.link ~= "" then root.link = request.link end
+	local _, _, itemSet = planner.ResolveSelection(build, selection)
+	if request.uniques and itemSet then recommendUniques(root.inventory_slots, itemSet) end
+	return root
+end
+
+local function plannerProgression(request)
+	local root, firstTree
+	for _, stage in ipairs(request.stages) do
+		local selection, tree = plannerSelection(stage)
+		local part = plannerTable(request, selection, request.name)
+		if not root then
+			firstTree = tree
+			root = { name = part.name, author = part.author, description = part.description, link = part.link,
+				passives = {}, skills = {}, inventory_slots = {} }
+		end
+		assert(tree.treeVersion == firstTree.treeVersion and tree.curClassId == firstTree.curClassId,
+			"Progression requires the same class and tree version at every stage")
+		assert(not root.ascendancy or not part.ascendancy or root.ascendancy == part.ascendancy,
+			"One planner file cannot contain different ascendancies")
+		root.ascendancy = part.ascendancy or root.ascendancy
+		local interval = { stage.first, stage.last }
+		for _, field in ipairs({ "passives", "skills", "inventory_slots" }) do
+			for _, entry in ipairs(part[field]) do
+				entry.level_interval = interval
+				for i, support in ipairs(entry.support_skills or {}) do
+					if type(support) == "string" then support = { id = support } end
+					support.level_interval = interval
+					entry.support_skills[i] = support
+				end
+				table.insert(root[field], entry)
+			end
+		end
+	end
+	return root
 end
 
 local function configurePointBudget(owner, budget)
@@ -196,11 +340,331 @@ local function configurePointBudget(owner, budget)
 	}
 end
 
+local function makeItemSet(tab, title, source)
+	local set = tab:NewItemSet(nil, title)
+	if source then
+		local duplicate = copyTable(source)
+		duplicate.id, duplicate.title = set.id, title
+		tab.itemSets[set.id] = duplicate
+	end
+	return set.id
+end
+
+local function currentVariant(name)
+	return { name = name, tree = build.treeTab.activeSpec, skill = build.skillsTab.activeSkillSetId,
+		item = build.itemsTab.activeItemSetId, config = build.configTab.activeConfigSetId }
+end
+
+local function variantList()
+	local saved = build.savers.AtlasforgeVariants
+	if saved then return saved.list end
+	local list, seen = {}, {}
+	for _, entry in ipairs(planner.GetLoadouts(build)) do
+		local sets = build:GetLoadoutByName(entry.fileName)
+		if sets and sets.specId and sets.itemSetId and sets.skillSetId and sets.configSetId and not seen[entry.name] then
+			seen[entry.name] = true
+			table.insert(list, { name = entry.name, tree = sets.specId, skill = sets.skillSetId,
+				item = sets.itemSetId, config = sets.configSetId })
+		end
+	end
+	if #list == 0 then table.insert(list, currentVariant("Default")) end
+	return list
+end
+
+local function activeVariant(v)
+	local current = currentVariant()
+	return v.tree == current.tree and v.item == current.item and v.skill == current.skill and v.config == current.config
+end
+
+local function rememberSelection(v)
+	v.main = build.mainSocketGroup
+	v.calculator = build.calcsTab.input.skill_number
+	v.level = build.characterLevelAutoMode and 0 or build.characterLevel
+	local settings = build.savers.AtlasforgePointBudget
+	v.passives = settings and settings.budget.passives
+	v.perWeaponSet = settings and settings.budget.per_weapon_set
+end
+
+local function saveVariants(list)
+	build.savers.AtlasforgeVariants = {
+		list = list,
+		Save = function(self, node)
+			for _, variant in ipairs(self.list) do
+				if activeVariant(variant) then rememberSelection(variant) end
+				local attrs = {}
+				for key, value in pairs(variant) do attrs[key] = tostring(value) end
+				table.insert(node, { elem = "Variant", attrib = attrs })
+			end
+		end,
+	}
+end
+
+local function validateRange(list, first, last, except)
+	if not first and not last then return end
+	assert(first and last and first >= 1 and last <= 100 and first <= last and first % 1 == 0 and last % 1 == 0,
+		"Enter a level range between 1 and 100")
+	for _, v in ipairs(list) do
+		assert(v == except or not v.first or last < v.first or first > v.last, "Level range overlaps " .. v.name)
+	end
+end
+
+local function loadVariants(section)
+	local list = {}
+	for _, node in ipairs(section) do
+		if node.elem == "Variant" then
+			local a = node.attrib
+			local v = { name = a.name, first = tonumber(a.first), last = tonumber(a.last), tree = tonumber(a.tree),
+				item = tonumber(a.item), skill = tonumber(a.skill), config = tonumber(a.config),
+				main = tonumber(a.main), calculator = tonumber(a.calculator), level = tonumber(a.level),
+				passives = tonumber(a.passives), perWeaponSet = tonumber(a.perWeaponSet) }
+			for _, key in ipairs({ "level", "main", "calculator", "passives", "perWeaponSet" }) do
+				local n = v[key]
+				assert(not a[key] or (n and n >= 0 and n <= 4294967295 and n % 1 == 0), "Invalid variant setting")
+			end
+			assert((not v.level or v.level <= 100) and (not v.passives or v.perWeaponSet), "Invalid variant limits")
+			assert(v.name and build.treeTab.specList[v.tree] and build.itemsTab.itemSets[v.item]
+				and build.skillsTab.skillSets[v.skill] and build.configTab.configSets[v.config], "Invalid variant sets")
+			validateRange(list, v.first, v.last)
+			table.insert(list, v)
+		end
+	end
+	if #list > 0 then saveVariants(list) end
+end
+
+local function checkVariantSet(key, id)
+	local saved = build.savers.AtlasforgeVariants
+	for _, v in ipairs(saved and saved.list or {}) do
+		assert(v[key] ~= id, "This set belongs to variant " .. v.name .. ". Remove the variant first.")
+	end
+end
+
+local function orderedVariants()
+	local list = {}
+	for _, v in ipairs(variantList()) do table.insert(list, copyTable(v)) end
+	table.sort(list, function(a, b)
+		if a.first == b.first then return a.name < b.name end
+		return (a.first or 101) < (b.first or 101)
+	end)
+	local base, asc, ascName
+	for _, v in ipairs(list) do
+		local spec = build.treeTab.specList[v.tree]
+		if v.first then
+			base = base or spec
+			local current = spec.curAscendClassId ~= 0 and spec.curAscendClassId or nil
+			v.combined = spec.treeVersion == base.treeVersion and spec.curClassId == base.curClassId
+				and (not asc or not current or asc == current)
+			if v.combined then
+				if current then asc, ascName = current, spec.curAscendClassName end
+			elseif spec.treeVersion ~= base.treeVersion then
+				v.separate_reason = "Tree " .. spec.treeVersion .. " differs from " .. base.treeVersion
+			elseif spec.curClassId ~= base.curClassId then
+				v.separate_reason = spec.curClassName .. " differs from " .. base.curClassName
+			else
+				v.separate_reason = spec.curAscendClassName .. " differs from " .. ascName
+			end
+		else
+			v.combined = false
+		end
+		v.active = activeVariant(v)
+	end
+	return list
+end
+
+function af_variants()
+	local list = {}
+	for _, v in ipairs(orderedVariants()) do
+		table.insert(list, { name = v.name, first = v.first, last = v.last, active = v.active, combined = v.combined,
+			tree = v.tree, skill = v.skill, item = v.item, separate_reason = v.separate_reason })
+	end
+	return list
+end
+
+local function duplicateSetup(source, name, tree, items, skills, config)
+	local target = { name = name, tree = tree }
+	local gear, gems, settings = build.itemsTab, build.skillsTab, build.configTab
+	target.item = makeItemSet(gear, name, items and gear.itemSets[source.item])
+	target.skill = (skills and gems:CopySkillSet(source.skill, name) or gems:NewSkillSet(nil, name)).id
+	target.config = (config and settings:CopyConfigSet(source.config, name) or settings:NewConfigSet(nil, name)).id
+	if not config then freshCampaign(settings.configSets[target.config].input) end
+	if skills then target.main, target.calculator = source.main, source.calculator end
+	if config then target.passives, target.perWeaponSet = source.passives, source.perWeaponSet end
+	target.level = source.level or 0
+	return target
+end
+
+local captureImportedPoints
+
+function af_edit_variant(edit)
+	requireCalculated()
+	local list = variantList()
+	local index, target
+	for i, v in ipairs(list) do
+		if activeVariant(v) then rememberSelection(v) end
+		if v.name == (edit.previous or edit.name) then index, target = i, v end
+	end
+	if edit.kind == "remove" then
+		assert(target and #list > 1, "Keep at least one variant")
+		table.remove(list, index)
+		if activeVariant(target) then target = list[1] else target = nil end
+	elseif edit.kind == "select" then
+		assert(target, "Unknown variant")
+	else
+		local name = edit.name:match("^%s*(.-)%s*$")
+		assert(name ~= "" and not name:find("[{}%c]"), "Enter a name without braces or control characters")
+		local adding = edit.kind == "add" or edit.kind == "create"
+		assert(adding or target, "Unknown variant")
+		for _, v in ipairs(list) do
+			assert((not adding and v == target) or v.name:lower() ~= name:lower(), "Variant name already in use")
+		end
+		local first, last = tonumber(edit.first), tonumber(edit.last)
+		validateRange(list, first, last, target)
+		if adding then
+			local source
+			for _, v in ipairs(list) do
+				if edit.source and v.name == edit.source or not edit.source and activeVariant(v) then source = v end
+			end
+			assert(source, "Choose a source variant")
+			local trees = build.treeTab
+			local original = trees.specList[source.tree]
+			if edit.copy or edit.tree then
+				trees:CopyTree(source.tree, name)
+			else
+				local spec = new("PassiveSpec"):PassiveSpec(build, original.treeVersion)
+				spec.title = name
+				selectClass(spec, original.curClassId, original.curAscendClassId)
+				table.insert(trees.specList, spec)
+			end
+			target = duplicateSetup(source, name, #trees.specList, edit.copy or edit.items, edit.copy or edit.skills, edit.copy or edit.config)
+			if not (edit.copy or edit.tree) then target.level = 1 end
+			table.insert(list, target)
+		end
+		target.name, target.first, target.last = name, first, last
+		if not adding then target = nil end
+	end
+	saveVariants(list)
+	build.modFlag = true
+	if target then
+		build:SetActiveLoadout({ specId = target.tree, skillSetId = target.skill, itemSetId = target.item, configSetId = target.config })
+		configurePointBudget(build, target.passives and { passives = target.passives, per_weapon_set = target.perWeaponSet })
+		build.mainSocketGroup = target.main or 1
+		build.calcsTab.input.skill_number = target.calculator or 1
+		if target.level then
+			build.characterLevelAutoMode = target.level == 0
+			if target.level > 0 then
+				build.characterLevel = target.level
+				build.controls.characterLevel:SetText(tostring(target.level))
+			end
+		end
+		recalculateSettled()
+		captureImportedPoints()
+		build.itemsTab:ResetUndo()
+		build.skillsTab:ResetUndo()
+		if edit.kind == "add" or edit.kind == "create" then build.spec:ResetUndo() end
+	end
+end
+
+function af_planner_files(request)
+	requireCalculated()
+	local files, paths = {}, {}
+	local function add(path, root)
+		assert(not paths[path:lower()], "Two loadouts would write to " .. path)
+		paths[path:lower()] = true
+		local contents = assert(require("dkjson").encode(root, { indent = true, level = 0 }))
+		table.insert(files, { path = path, contents = contents })
+	end
+	if request.guide or type(request.variant) == "string" then
+		local stages = {}
+		for _, v in ipairs(orderedVariants()) do
+			if request.guide and v.combined then
+				table.insert(stages, v)
+			elseif request.guide or v.name == request.variant then
+				local selection, spec = plannerSelection(v)
+				local path = planner.LoadoutPath(request.path, v.name, spec.treeVersion)
+				add(path, plannerTable(request, selection, request.name .. " - " .. v.name))
+			end
+		end
+		if #stages > 0 then
+			request.stages = stages
+			add(request.path, plannerProgression(request))
+		end
+		assert(#files > 0, "Unknown variant")
+	elseif request.all then
+		for _, loadout in ipairs(planner.GetLoadouts(build)) do
+			local spec = planner.ResolveSelection(build, loadout)
+			local path = planner.LoadoutPath(request.path, loadout.fileName, spec and spec.treeVersion)
+			add(path, plannerTable(request, loadout, request.name .. " - " .. loadout.name))
+		end
+		assert(#files > 0, "No loadouts to export")
+	elseif #request.stages > 0 then
+		add(request.path, plannerProgression(request))
+	else
+		add(request.path, plannerTable(request, plannerSelection(request), request.name))
+	end
+	return files
+end
+
+local function separateVariantSets()
+	local list = variantList()
+	local changed = false
+	local copies = {
+		item = function(v) return makeItemSet(build.itemsTab, v.name, build.itemsTab.itemSets[v.item]) end,
+		skill = function(v) return build.skillsTab:CopySkillSet(v.skill, v.name).id end,
+		config = function(v) return build.configTab:CopyConfigSet(v.config, v.name).id end,
+		tree = function(v) return build.treeTab:CopyTree(v.tree, v.name).id end,
+	}
+	if not build.savers.AtlasforgeVariants then
+		local titles, used = {}, { tree = {}, item = {}, skill = {}, config = {} }
+		for _, v in ipairs(list) do
+			titles[v.name] = true
+			for k in pairs(used) do used[k][v[k]] = true end
+		end
+		local function include(key, id, label)
+			if used[key][id] then return end
+			local name, n = label or "Default", 1
+			while titles[name] do
+				n = n + 1
+				name = (label or "Default") .. " " .. n
+			end
+			local v = currentVariant(name)
+			v[key] = id
+			table.insert(list, v)
+			titles[name], changed = true, true
+		end
+		for i, spec in ipairs(build.treeTab.specList) do include("tree", i, spec.title) end
+		for _, key in ipairs({ "item", "skill", "config" }) do
+			local tab = key == "config" and build.configTab or build[key .. "sTab"]
+			for _, id in ipairs(tab[key .. "SetOrderList"]) do include(key, id, tab[key .. "Sets"][id].title) end
+		end
+	end
+	local active
+	for _, v in ipairs(list) do if activeVariant(v) then active = v; break end end
+	if not active then
+		local name, n = "Current", 1
+		for _, v in ipairs(list) do if v.name == name then n = n + 1; name = "Current " .. n end end
+		active = currentVariant(name)
+		table.insert(list, active)
+		changed = true
+	end
+	for key, duplicate in pairs(copies) do
+		local used = { [active[key]] = true }
+		for _, v in ipairs(list) do
+			if v ~= active and used[v[key]] then v[key], changed = duplicate(v), true end
+			used[v[key]] = true
+		end
+	end
+	if changed then
+		saveVariants(list)
+		build:SyncLoadouts()
+	end
+end
+
 function af_load_xml(xmlText, name)
 	loadBuildFromXML(xmlText, name or "Imported build")
 	requireCalculated()
 	for _, section in ipairs(build.xmlSectionList) do
-		if section.elem == "AtlasforgePointBudget" then
+		if section.elem == "AtlasforgeVariants" then
+			loadVariants(section)
+		elseif section.elem == "AtlasforgePointBudget" then
 			local function read(key)
 				local value = tonumber(section.attrib and section.attrib[key])
 				assert(value and value >= 0 and value <= 4294967295 and value % 1 == 0, "Invalid saved point budget")
@@ -209,7 +673,9 @@ function af_load_xml(xmlText, name)
 			configurePointBudget(build, { passives = read("passives"), per_weapon_set = read("perWeaponSet") })
 		end
 	end
-	settleWeaponSets()
+	separateVariantSets()
+	settleSkills()
+	captureImportedPoints()
 	build.skillsTab:ResetUndo()
 	build.itemsTab:ResetUndo()
 end
@@ -217,8 +683,10 @@ end
 -- Forces a full recalculation, as PoB does after any change.
 function af_recalc()
 	requireCalculated()
+	build.skillsTab:UpdateGlobalGemCountAssignments()
 	build.buildFlag = true
 	runCallback("OnFrame")
+	settleSkills()
 end
 
 local function hexColor(code)
@@ -334,7 +802,7 @@ local function calcControls(tab, change, value)
 		local id = row[1].controlName
 		local control = row[1].control
 		if id and (not change or id == change) and control.shown and tab:CheckFlag(row) then
-			local field = { id = id, label = stripColors(row.label), options = {}, hints = {}, library = {}, value = "" }
+			local field = { id = id, label = stripColors(row.label):gsub("Socket Group", "Skill group"), options = {}, hints = {}, library = {}, value = "" }
 			local editing = change == id
 			if id == "mainSkillMinionLibrary" or id == "mainSkillBeastLibrary" then
 				local beast = id == "mainSkillBeastLibrary"
@@ -395,7 +863,22 @@ end
 
 function af_edit_calcs(change, value)
 	requireCalculated()
-	calcControls(build.calcsTab, change, value)
+	if change == "matchSidebar" then
+		local index = build.mainSocketGroup
+		local group = assert(build.skillsTab.socketGroupList[index], "Choose a sidebar skill first.")
+		build.calcsTab.input.skill_number = index
+		group.mainActiveSkillCalcs = group.mainActiveSkill or 1
+		local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkillCalcs]
+		local source = active and active.activeEffect.srcInstance
+		if source then
+			source.statSetCalcs = source.statSet and copyTable(source.statSet)
+			source.skillPartCalcs = source.skillPart
+			source.skillStageCountCalcs = source.skillStageCount
+			source.skillMineCountCalcs = source.skillMineCount
+		end
+	else
+		calcControls(build.calcsTab, change, value)
+	end
 	af_recalc()
 end
 
@@ -703,26 +1186,12 @@ function af_tree(other, latest)
 	return result
 end
 
-local function levelBudget(maximum)
-	-- Ask PoB for the inverse of its required-level estimate without changing the live level.
-	local low, high, count = 0, maximum, 0
-	local display = {}
-	local probe = setmetatable({
-		characterLevelAutoMode = false,
-		controls = { pointDisplay = display, warnings = { lines = {} } },
-		spec = { CountAllocNodes = function() return count, 0, 0, 0, 0, 0, 0 end },
-	}, { __index = build })
-	while low < high do
-		count = math.ceil((low + high) / 2)
-		probe:EstimatePlayerProgress()
-		local required = assert(tonumber(stripColors(display.req):match("Required Level: (%d+)")), "Missing PoB level estimate")
-		if required <= build.characterLevel then low = count else high = count - 1 end
+local function earnedQuestPoints()
+	local points = 0
+	for _, reward in ipairs(campaignRewards()) do
+		if reward.points and build.configTab.input[reward.id] == true then points = points + reward.points end
 	end
-	count = low
-	probe:EstimatePlayerProgress()
-	local act = tonumber(probe.Act:match("Act (%d+)")) or build.maxActs
-	local bonus = build.calcsTab.mainOutput.PassivePointsToWeaponSetPoints or 0
-	return low, build.acts[act].questPoints + bonus
+	return points
 end
 
 local function pointAvailability(points, mode)
@@ -737,7 +1206,19 @@ end
 -- PoB's points counter from its top bar (Build:EstimatePlayerProgress), read from the text PoB
 -- shows rather than worked out again: "used / max" for passives, each weapon set and the
 -- ascendancy, and the tooltip's estimate of level and progress.
-local function passivePoints()
+local function suggestedCampaign(level, minimum)
+	if not minimum then return end
+	local match
+	for _, preset in ipairs(campaignPresets(campaignRewards(), level)) do
+		if preset.level and preset.points >= minimum then
+			if match and preset.level > level then break end
+			match = preset.name
+		end
+	end
+	return match
+end
+
+local function passivePoints(capture)
 	local display = build.controls and build.controls.pointDisplay
 	if not (display and display.str) then
 		return nil
@@ -760,15 +1241,37 @@ local function passivePoints()
 	for _, line in ipairs(build.controls.warnings and build.controls.warnings.lines or { }) do
 		table.insert(warnings, stripColors(line))
 	end
-	local levelLimit, setLimit = levelBudget(counts[1].max)
+	local levelPoints = build.characterLevel - 1
+	local questPoints = earnedQuestPoints()
+	local extra = tonumber(req:match("Extra Skillpoints: (%-?%d+)")) or 0
+	local bonus = build.calcsTab.mainOutput.PassivePointsToWeaponSetPoints or 0
 	local ceiling = math.max(0, counts[1].max - (100 - build.characterLevel))
 	local settings = build.savers.AtlasforgePointBudget
+	local input = build.configTab.input
+	local minimum
+	if not settings and not input.atlasforgeQuestPointsConfigured and questPoints == 0 then
+		local maximum = math.max(0, ceiling - levelPoints - extra)
+		minimum = tonumber(input.atlasforgeImportedQuestMinimum)
+		if capture and not minimum then
+			-- Freeze the lower bound on import so later tree edits cannot grant more points.
+			minimum = math.max(0, counts[1].used - levelPoints - extra)
+			for _, set in ipairs(weaponSets) do minimum = math.max(minimum, set.used - bonus) end
+			input.atlasforgeImportedQuestMinimum = tostring(math.min(minimum, maximum))
+		end
+		if minimum then minimum = math.max(0, math.min(math.floor(minimum), maximum)) end
+	end
+	local budgetPoints = minimum or questPoints
+	local levelLimit = math.max(0, levelPoints + budgetPoints + extra)
+	local setLimit = math.max(0, math.min(budgetPoints + bonus, levelLimit))
 	if settings then
 		levelLimit = math.min(settings.budget.passives, ceiling)
 		setLimit = math.min(settings.budget.per_weapon_set, weaponSets[1].max, levelLimit)
 	end
 	local points = {
 		manual_budget = settings and settings.budget,
+		imported_quest_minimum = minimum,
+		suggested_campaign = suggestedCampaign(build.characterLevel, minimum),
+		level_points = levelPoints, quest_points = questPoints, automatic_level = build.characterLevelAutoMode == true,
 		passive_ceiling = ceiling,
 		active_weapon_set = build.calcsTab.mainEnv.weaponSet,
 		level_limit = levelLimit,
@@ -778,13 +1281,17 @@ local function passivePoints()
 		ascendancy = counts[#counts],
 		required_level = tonumber(req:match("Required Level: (%d+)")),
 		progress = req:match("Act: ([^\n]+)"),
-		extra_points = tonumber(req:match("Extra Skillpoints: (%-?%d+)")) or 0,
+		extra_points = extra,
 		warnings = warnings,
 	}
 	points.available = pointAvailability(points, 0)
 	points.set_available = pointAvailability(points, points.active_weapon_set)
 	points.joint_available = math.max(points.available, pointAvailability(points, 1), pointAvailability(points, 2))
 	return points
+end
+
+captureImportedPoints = function()
+	passivePoints(true)
 end
 
 -- Which nodes the current build has allocated. `weapon_set` is PoE2's weapon-set passive
@@ -1071,21 +1578,6 @@ local function switchAscendancy(spec, node)
 	spec:SelectAscendClass(id)
 end
 
-local function recalculateSettled()
-	build.buildFlag = true
-	-- PoB sets the auto level from the points spent only after calculating, and doesn't
-	-- calculate again, so its stats stay one change behind until the next edit.
-	for _ = 1, 3 do
-		local level = build.characterLevel
-		runCallback("OnFrame")
-		if build.characterLevel == level then
-			break
-		end
-		build.buildFlag = true
-	end
-	settleWeaponSets()
-end
-
 function af_set_level(level)
 	requireCalculated()
 	assert(level >= 1 and level <= 100, "Level must be between 1 and 100")
@@ -1223,6 +1715,7 @@ function af_configuration(owner)
 	local tab = (owner or build).configTab
 	local active = tab.activeConfigSetId
 	local sets, fields, modifiers = {}, {}, {}
+	local rewards, questFields = campaignRewards(), {}
 	for _, id in ipairs(tab.configSetOrderList) do
 		table.insert(sets, { id = id, title = tab.configSets[id].title or "Default" })
 	end
@@ -1248,12 +1741,35 @@ function af_configuration(owner)
 				if visible then
 					local field = configField(tab, control, option, section, group)
 					field.for_build = forBuild
-					table.insert(fields, field)
+					if section == "Quest Rewards" then questFields[field.id] = field else table.insert(fields, field) end
 				end
 			end
 		end
 	end
-	return { active = active, sets = sets, fields = fields, modifiers = modifiers }
+	local ordered = {}
+	for i, reward in ipairs(rewards) do
+		local field = questFields[reward.id]
+		if reward.points then
+			local enabled = tab.input[reward.id] == true
+			field = { id = reward.id, section = "Quest Rewards", kind = "check", value = tostring(enabled),
+				help = reward.info .. "\n" .. reward.stat, placeholder = "", options = {}, for_build = true,
+				quest_points = reward.points, changed = enabled }
+		end
+		if field then
+			field.group, field.label = reward.group, reward.area
+			if not reward.choice then
+				field.help = reward.info .. "\n" .. reward.stat
+				field.changed = field.value == "true"
+			end
+			table.insert(ordered, { field = field, order = (reward.group == "Legacy rewards" and 8 or reward.act) * 1000 + i })
+			questFields[reward.id] = nil
+		end
+	end
+	table.sort(ordered, function(a, b) return a.order < b.order end)
+	for _, entry in ipairs(ordered) do table.insert(fields, entry.field) end
+	for _, field in pairs(questFields) do table.insert(fields, field) end
+	return { active = active, sets = sets, fields = fields, modifiers = modifiers,
+		presets = campaignPresets(rewards, (owner or build).characterLevel) }
 end
 
 local function configValue(id, value)
@@ -1288,6 +1804,8 @@ end
 function af_configuration_preview(id, value)
 	requireCalculated()
 	local tab = build.configTab
+	local _, rewards = campaignRewards()
+	if rewards[id] and rewards[id].points then return {} end
 	local calculate, base = build.calcsTab:GetMiscCalculator()
 	local active = tab.activeConfigSetId
 	local original = tab.configSets[active]
@@ -1320,7 +1838,36 @@ function af_edit_configuration(edit, owner)
 	local active = tab.activeConfigSetId
 	local groups = tab.configSets[active].customModsList
 	local action = edit.action
-	if action == "pointBudget" or action == "automaticPoints" then
+	local _, rewards = campaignRewards()
+	if action == "applyCampaign" then
+		local level = tonumber(edit.level)
+		assert(not owner and (not level or level >= 1 and level <= 100), "Invalid campaign level")
+		local changes = {}
+		for id, value in pairs(edit.values) do
+			assert(rewards[id] or id == "resistancePenalty", "This preset contains an unavailable reward. Save a new preset.")
+			if rewards[id] and rewards[id].points then
+				assert(value == "true" or value == "false", "Invalid quest reward")
+				changes[id] = value == "true"
+			else
+				changes[id] = configValue(id, value)
+			end
+		end
+		for id, value in pairs(changes) do
+			if rewards[id] and rewards[id].points then confirmQuestPoints(tab.input) end
+			tab.input[id] = value
+		end
+		tab.modFlag = true
+		configurePointBudget(build, nil)
+		tab:UpdateControls()
+		tab:BuildModList()
+		if level then build.controls.characterLevel:SetText(tostring(level), true) end
+	elseif action == "set" and rewards[edit.id] and rewards[edit.id].points then
+		assert(edit.value == "true" or edit.value == "false", "Invalid quest reward")
+		if not owner then assert(not build.savers.AtlasforgePointBudget, "Switch from manual totals to quest rewards first.") end
+		confirmQuestPoints(tab.input)
+		tab.input[edit.id] = edit.value == "true"
+		tab.modFlag = true
+	elseif action == "pointBudget" or action == "automaticPoints" then
 		if edit.budget then
 			local points = assert(passivePoints(), "Point counts unavailable")
 			assert(edit.budget.passives <= points.passive_ceiling, "Passive total exceeds the maximum for this level")
@@ -1343,10 +1890,12 @@ function af_edit_configuration(edit, owner)
 		tab:SetActiveConfigSet(edit.id)
 	elseif action == "create" or action == "copy" then
 		local set = action == "create" and tab:NewConfigSet(nil, edit.title) or tab:CopyConfigSet(active, edit.title)
+		if action == "create" then confirmQuestPoints(set.input) end
 		tab:SetActiveConfigSet(set.id)
 	elseif action == "rename" then
 		tab:RenameConfigSet(active, edit.title)
 	elseif action == "delete" then
+		checkVariantSet("config", active)
 		assert(#tab.configSetOrderList > 1, "Keep at least one configuration set")
 		for index, id in ipairs(tab.configSetOrderList) do
 			if id == active then
@@ -1486,6 +2035,64 @@ end
 -- SkillsTab's isGeneratedSourceGem: the first gem of a group an item or the tree grants.
 local function generatedGem(group, index)
 	return index == 1 and (group.source or group.sourceItem or group.sourceNode) ~= nil
+end
+
+function af_notes()
+	requireCalculated()
+	local notes = {}
+	local function add(target, label, text, generated)
+		table.insert(notes, { target = target, label = label, text = text or "", generated = generated })
+	end
+	add({ kind = "general" }, "Build notes", build.notesTab.controls.edit.buf)
+	for id, text in pairs(build.spec.nodeNotes) do
+		local node = build.spec.nodes[id]
+		add({ kind = "node", id = id }, node and (node.dn or node.name) or "Passive " .. id, text)
+	end
+	for groupIndex, group in ipairs(build.skillsTab.socketGroupList) do
+		for index, gem in ipairs(group.gemList) do
+			if not generatedGem(group, index) and (gem.gemData or gem.note) then
+				add({ kind = "gem", group = groupIndex - 1, gem = index - 1 }, gem.nameSpec or "Gem", gem.note)
+			end
+		end
+	end
+	local tab = build.itemsTab
+	for _, slot in ipairs(tab.orderedSlots) do
+		if data.buildFileInventorySlotMap[slot.slotName] then
+			local item = tab.items[slot.selItemId]
+			add({ kind = "slot", slot = slot.slotName }, slot.slotName, slot.note, item and planner.ItemAdditionalText(item))
+		end
+	end
+	return notes
+end
+
+function af_edit_note(target, text)
+	requireCalculated()
+	local note = text ~= "" and text or nil
+	if target.kind == "general" then
+		build.notesTab.controls.edit:SetText(text)
+	elseif target.kind == "node" then
+		assert(build.spec.nodes[target.id] or build.spec.nodeNotes[target.id], "Unknown passive")
+		build.spec.nodeNotes[target.id] = note
+		build.spec:AddUndoState()
+	elseif target.kind == "gem" then
+		local tab = build.skillsTab
+		local group = assert(tab.socketGroupList[target.group + 1], "Unknown socket group")
+		local index = target.gem + 1
+		assert(not generatedGem(group, index), "Generated skill")
+		local gem = assert(group.gemList[index], "Unknown gem")
+		gem.note = note
+		tab:AddUndoState()
+	elseif target.kind == "slot" then
+		local tab = build.itemsTab
+		assert(data.buildFileInventorySlotMap[target.slot], "Unsupported equipment slot")
+		local slot = assert(tab.slots[target.slot], "Unknown equipment slot")
+		slot.note = note
+		tab.activeItemSet[target.slot].note = note
+		tab:AddUndoState()
+	else
+		error("Unknown note target")
+	end
+	build.modFlag = true
 end
 
 -- The active skill set's socket groups as SkillsTab and SkillListControl show them. Positions
@@ -1671,6 +2278,15 @@ local weaponSkills = {
 	Unarmed = "MeleeUnarmedPlayer",
 }
 
+-- Uncut support drops depend on area level. Imported builds only supply character level.
+local supportTierAreaLevels = { 1, 16, 33, 45, 55 }
+local function recommendedSupportTier()
+	for tier = #supportTierAreaLevels, 2, -1 do
+		if build.characterLevel >= supportTierAreaLevels[tier] then return tier end
+	end
+	return 1
+end
+
 function af_skills()
 	requireCalculated()
 	local skillsTab = build.skillsTab
@@ -1733,6 +2349,8 @@ function af_skills()
 	return {
 		groups = groups,
 		weapon_icons = weaponIcons,
+		recommended_support_tier = recommendedSupportTier(),
+		support_tier_area_levels = supportTierAreaLevels,
 		spirit = {
 			total = output.Spirit,
 			-- PoB caps SpiritReserved at total Spirit even when a build overspends it.
@@ -2234,12 +2852,26 @@ function af_items()
 			})
 		end
 	end
+	local owners = {}
+	for _, v in ipairs(orderedVariants()) do
+		local function record(id)
+			if not id or id == 0 then return end
+			local names = owners[id] or {}
+			if names[#names] ~= v.name then table.insert(names, v.name) end
+			owners[id] = names
+		end
+		local slots = v.active and itemsTab.slots or itemsTab.itemSets[v.item]
+		for _, slot in pairs(slots) do
+			if type(slot) == "table" then record(slot.selItemId) end
+		end
+		for _, id in pairs(build.treeTab.specList[v.tree].jewels) do record(id) end
+	end
 	local items = { }
 	for _, id in ipairs(itemsTab.itemOrderList) do
 		local item = itemsTab.items[id]
 		if item then
 			local slot, otherSet = itemsTab:GetEquippedSlotForItem(item)
-			table.insert(items, { item = itemSummary(item), slot = slot and not otherSet and slot.slotName or nil })
+			table.insert(items, { item = itemSummary(item), owners = owners[id] or {}, runes = itemRunes(item), slot = slot and not otherSet and slot.slotName or nil })
 		end
 	end
 	return {
@@ -2384,6 +3016,28 @@ function af_catalog_tooltip(slotName, name, rare)
 	return renderItemTooltip(catalogCopy(name, rare), assert(build.itemsTab.slots[slotName]))
 end
 
+local function referencedItems(includeActive)
+	local tab, used = build.itemsTab, {}
+	for id, set in pairs(tab.itemSets) do
+		if includeActive or id ~= tab.activeItemSetId then
+			for _, slot in pairs(set) do
+				if type(slot) == "table" and slot.selItemId then used[slot.selItemId] = true end
+			end
+		end
+	end
+	for _, spec in ipairs(build.treeTab.specList) do
+		if includeActive or spec ~= build.spec then
+			for _, id in pairs(spec.jewels) do used[id] = true end
+		end
+	end
+	if includeActive then
+		for _, slot in pairs(tab.slots) do
+			if slot.selItemId then used[slot.selItemId] = true end
+		end
+	end
+	return used
+end
+
 -- One change on the Items tab, made as ItemsTab and ItemSlotControl make it, with an undo state
 -- and a calculation. `edit.kind` names it.
 function af_edit_items(edit)
@@ -2475,14 +3129,7 @@ function af_edit_items(edit)
 			end
 			itemsTab:RenameItemSet(edit.id, title)
 		else
-			local itemSet = itemsTab:NewItemSet(nil, title)
-			if source then
-				local duplicate = copyTable(source)
-				duplicate.id = itemSet.id
-				duplicate.title = title
-				itemsTab.itemSets[itemSet.id] = duplicate
-			end
-			itemsTab:SetActiveItemSet(itemSet.id, true)
+			itemsTab:SetActiveItemSet(makeItemSet(itemsTab, title, source), true)
 		end
 		build:SyncLoadouts()
 	elseif kind == "delete_item_set" then
@@ -2493,6 +3140,7 @@ function af_edit_items(edit)
 		if #itemsTab.itemSetOrderList == 1 then
 			return refused("Keep at least one item set.")
 		end
+		checkVariantSet("item", edit.id)
 		itemsTab:DeleteItemSet(edit.id, index)
 		if itemsTab.activeItemSetId == edit.id then
 			itemsTab:SetActiveItemSet(itemsTab.itemSetOrderList[math.max(1, index - 1)], true)
@@ -2539,24 +3187,7 @@ function af_edit_items(edit)
 		recalculateSettled()
 		return { changed = true }
 	elseif kind == "delete_unused" then
-		local used = { }
-		for _, slot in pairs(itemsTab.slots) do
-			if slot.selItemId then
-				used[slot.selItemId] = true
-			end
-		end
-		for _, itemSet in pairs(itemsTab.itemSets) do
-			for _, slot in pairs(itemSet) do
-				if type(slot) == "table" and slot.selItemId then
-					used[slot.selItemId] = true
-				end
-			end
-		end
-		for _, spec in pairs(build.treeTab.specList) do
-			for _, id in pairs(spec.jewels) do
-				used[id] = true
-			end
-		end
+		local used = referencedItems(true)
 		local changed = false
 		for index = #itemsTab.itemOrderList, 1, -1 do
 			local id = itemsTab.itemOrderList[index]
@@ -2602,6 +3233,9 @@ function af_edit_items(edit)
 		local item = itemsTab.items[edit.item or -1]
 		if not item then
 			error("no item " .. tostring(edit.item))
+		end
+		if referencedItems(false)[item.id] then
+			return refused("Another item set or passive tree uses this item. Unequip it there before deleting it.")
 		end
 		itemsTab:DeleteItem(item)
 		recalculateSettled()
@@ -2798,7 +3432,7 @@ local function resolveItemDraft(draft)
 	else
 		error("an item, raw text, or base is required")
 	end
-	assert(item.base, "Path of Building couldn't read the item base")
+	assert(item.base, "Couldn’t identify the item base. Paste the complete item text.")
 	if existing and not draft.copy then
 		assert(existing.type == item.type, "Choose the same item type when editing, or create a new item.")
 	end
@@ -2901,14 +3535,20 @@ end
 function af_craft_item(draft)
 	local item, existing, slot = resolveItemDraft(draft)
 	local itemsTab = build.itemsTab
+	local fork = false
 	if existing and not draft.copy then
-		item.id = existing.id
 		if item:BuildRaw() == draftSourceText(existing) then
 			return { changed = false }
 		end
+		fork = referencedItems(false)[existing.id] == true
+		if not fork then item.id = existing.id end
 	end
-	itemsTab:AddItem(item, slot ~= nil or draft.copy)
-	if slot then
+	itemsTab:AddItem(item, slot ~= nil or draft.copy or fork)
+	if fork then
+		for _, equipped in pairs(itemsTab.slots) do
+			if equipped.selItemId == existing.id then equipped:SetSelItemId(item.id) end
+		end
+	elseif slot then
 		slot:SetSelItemId(item.id)
 	end
 	itemsTab:PopulateSlots()
@@ -3041,10 +3681,61 @@ local function compareControls(tab, entry, change)
 			local target = tab.treeVersionDropdownList[i].value
 			local class = main:LoadTree(target).classes[owner.spec.curClassId]
 			assert(class and class.name == owner.spec.curClassName, owner.spec.curClassName .. " is unavailable in this tree version")
-			owner.treeTab:ConvertToVersion(target, false, false, true)
+			if owner == build then
+				local used, title = {}, "Tree " .. target:gsub("_", ".")
+				for _, v in ipairs(variantList()) do used[v.name:lower()] = true end
+				local name, n = title, 1
+				while used[name:lower()] do n = n + 1; name = title .. " " .. n end
+				af_edit_variant({ kind = "add", name = name, copy = true })
+			end
+			owner.treeTab:ConvertToVersion(target, true, false, true)
 			owner.buildFlag = true
 		end)
 	end
+	local variants, names, active = {}, {}, nil
+	local function include(v)
+		if not (entry.treeTab.specList[v.tree] and entry.itemsTab.itemSets[v.item]
+			and entry.skillsTab.skillSets[v.skill] and entry.configTab.configSets[v.config]) then return end
+		table.insert(variants, v)
+		table.insert(names, v.name)
+		if entry.treeTab.activeSpec == v.tree and entry.itemsTab.activeItemSetId == v.item
+			and entry.skillsTab.activeSkillSetId == v.skill and entry.configTab.activeConfigSetId == v.config then
+			active = #variants
+		end
+	end
+	for _, section in ipairs(entry.xmlSectionList or {}) do
+		if section.elem == "AtlasforgeVariants" then
+			for _, node in ipairs(section) do
+				local a = node.attrib
+				if node.elem == "Variant" and a.name then
+					include({ name = a.name, tree = tonumber(a.tree), item = tonumber(a.item), skill = tonumber(a.skill),
+						config = tonumber(a.config), level = tonumber(a.level), main = tonumber(a.main) })
+				end
+			end
+		end
+	end
+	if #variants == 0 then
+		for i, spec in ipairs(entry.treeTab.specList) do
+			local name = spec.title or "Default"
+			local sets = build.GetLoadoutByName(entry, name) or {}
+			include({ name = name, tree = i, item = sets.itemSetId or entry.itemsTab.activeItemSetId,
+				skill = sets.skillSetId or entry.skillsTab.activeSkillSetId, config = sets.configSetId or entry.configTab.activeConfigSetId })
+		end
+	end
+	add("compareVariant", "Compared variant", names, active, function(i)
+		local v = variants[i]
+		entry.treeTab:SetActiveSpec(v.tree)
+		entry.itemsTab:SetActiveItemSet(v.item)
+		entry.skillsTab:SetActiveSkillSet(v.skill)
+		entry.configTab:SetActiveConfigSet(v.config)
+		entry.mainSocketGroup = v.main or 1
+		if v.level then
+			entry.characterLevelAutoMode = v.level == 0
+			if v.level > 0 then entry.characterLevel = v.level end
+		end
+		entry:SyncCalcsSkillSelection()
+		entry:Rebuild()
+	end)
 	version(build, "primaryVersion")
 	version(entry, "compareVersion")
 	add("primaryTree", "Tree set", build.treeTab:GetSpecList(), build.treeTab.activeSpec, function(i) build.treeTab:SetActiveSpec(i) end)
@@ -3131,6 +3822,18 @@ end
 local function undoTreeCopy(tab)
 	local copy = assert(lastTreeCopy(tab), "The copied tree has changed. Select your previous tree under Active tree.")
 	local tree = build.treeTab
+	local variants = variantList()
+	for i, v in ipairs(variants) do
+		if v.tree == #tree.specList then
+			if activeVariant(v) then
+				for _, previous in ipairs(variants) do
+					if previous.tree == copy.previousIndex then af_edit_variant({kind = "select", name = previous.name}); break end
+				end
+			end
+			table.remove(variants, i)
+			break
+		end
+	end
 	if build.spec == copy.spec then tree:SetActiveSpec(copy.previousIndex) end
 	table.remove(tree.specList)
 	table.remove(tab.treeCopies)
@@ -3159,9 +3862,15 @@ function af_compare(view, edit)
 		if edit.id:match("^primary") then recalculateSettled() end
 	elseif action == "copyTree" then
 		local tree = build.treeTab
+		local variants, source = variantList()
+		for _, v in ipairs(variants) do
+			if activeVariant(v) then source = v; rememberSelection(v) end
+		end
+		assert(source, "Select a variant before copying a tree.")
 		local copy = { previousIndex = tree.activeSpec, previous = build.spec }
 		local count = #tree.specList
 		local used = {}
+		for _, v in ipairs(variants) do used[v.name] = true end
 		for _, spec in ipairs(tree.specList) do used[spec.title or "Default"] = true end
 		tab:CopyCompareSpecToPrimary(false)
 		assert(#tree.specList == count + 1, "Could not copy the compared tree")
@@ -3172,7 +3881,9 @@ function af_compare(view, edit)
 			number = number + 1
 			copy.spec.title = title .. " " .. number
 		end
-		if edit.activate then tree:SetActiveSpec(count + 1, true) end
+		table.insert(variants, duplicateSetup(source, copy.spec.title, count + 1, true, true, true))
+		saveVariants(variants)
+		if edit.activate then af_edit_variant({ kind = "select", name = copy.spec.title }) end
 		syncTreeList(tree)
 		recalculateSettled()
 		copy.state = treeCopyState(copy.spec)
@@ -3339,6 +4050,18 @@ local function applyParty(tab, edit, destination)
 	end
 end
 
+local function partyStats(text)
+	local lines = {}
+	for line in text:gmatch("[^\r\n]+") do
+		local stat, flags, value = line:match("^([^|=]+)([^=]*)=(.+)$")
+		if stat then
+			local label = stat == "MovementSpeedMod" and "Movement speed" or stat:gsub("(%l)(%u)", "%1 %2"):gsub("%.", " · ")
+			table.insert(lines, label .. " " .. value .. (flags:find("|percent") and "%" or ""))
+		end
+	end
+	return table.concat(lines, "\n")
+end
+
 function af_party(edit)
 	requireCalculated()
 	local tab = build.partyTab
@@ -3358,6 +4081,7 @@ function af_party(edit)
 		if field then
 			local text = c[field[1]].buf
 			local summary = field[2] and stripColors(c[field[2]].label) or text
+			if id == "Party Member Stats" then summary = partyStats(text) end
 			summary = summary:gsub("%-%-%-+", ""):gsub("^%s+", ""):gsub("%s+$", "")
 			table.insert(groups, { id = id, text = text, summary = summary })
 		end
@@ -3555,8 +4279,8 @@ end
 
 local function optimizerSupports(request)
 	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
-	local keep, removed, candidates, existing = {}, {}, {}, {}
-	if request.supports == 0 then return nil, keep, removed, candidates end
+	local replaceable, candidates, existing = {}, {}, {}
+	if request.supports == 0 then return nil, replaceable, candidates end
 	assert(group and group.enabled and not group.noSupports and group.displaySkillList, "Choose an enabled main skill that takes supports")
 	local slots, released, locked = 0, {}, {}
 	for _, index in ipairs(request.locked_supports or {}) do
@@ -3568,13 +4292,12 @@ local function optimizerSupports(request)
 	for i, gem in ipairs(group.gemList) do
 		local effect = gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)
 		if effect and effect.support and request.replace_supports and not locked[i] and not generatedGem(group, i) then
-			removed[#removed + 1] = gem.nameSpec or effect.name
+			replaceable[i] = { index = i - 1, name = gem.nameSpec or effect.name }
 			if gem.enabled and gem.gemData then
 				local name = gem.gemData.name
 				released[name] = (released[name] or 0) + 1
 			end
 		else
-			keep[#keep + 1] = gem
 			if effect and effect.support then
 				existing[#existing + 1] = effect
 				slots = slots + 1
@@ -3593,15 +4316,20 @@ local function optimizerSupports(request)
 	end
 	build.skillsTab:UpdateGlobalGemCountAssignments()
 	local lineageLimit = build.calcsTab.mainEnv.modDB:Sum("BASE", nil, "MaxLineageCount")
+	local maxTier = request.max_support_tier or recommendedSupportTier()
+	assert(supportTierAreaLevels[maxTier], "Choose a support gem tier from 1 to 5")
 	local allow = {}
 	for _, id in ipairs(request.support_ids or {}) do allow[id] = true end
-	local function eligible(id, effect)
+	local function eligible(id, effect, tier)
 		if not effect.support or effect.legacy or effect.fromItem or effect.fromTree or effect.hideFromSideBar then return false end
 		if next(allow) and not allow[id] then return false end
 		if effect.isLineage then
+			if not request.include_lineage then return false end
 			local name = build.data.gems[id].name
 			local assigned = GlobalGemAssignments[name]
 			if (assigned and assigned.count or 0) - (released[name] or 0) >= lineageLimit then return false end
+		elseif not tier or tier < 1 or tier > maxTier then
+			return false
 		end
 		for _, used in ipairs(existing) do
 			if conflicts(used, effect) then return false end
@@ -3612,7 +4340,7 @@ local function optimizerSupports(request)
 	end
 	for id, data in pairs(build.data.gems) do
 		local effect = data.grantedEffect
-		if eligible(id, effect) then
+		if eligible(id, effect, data.Tier) then
 			local gem = gemAtDefaults(id)
 			local level = effect.levels and effect.levels[gem.level]
 			if not level or (level.levelRequirement or 0) <= build.characterLevel then
@@ -3627,7 +4355,7 @@ local function optimizerSupports(request)
 		end
 	end
 	table.sort(candidates, function(a, b) return a.id < b.id end)
-	return group, keep, removed, candidates
+	return group, replaceable, candidates
 end
 
 function af_optimization_values(request, null)
@@ -3683,7 +4411,7 @@ function af_optimize(request, search, cancelled, searchId)
 		checkSkill(otherIndex, otherSet)
 	end
 	if mode > 0 then assert(mode == points.active_weapon_set, "Select a main skill using the requested weapon set first") end
-	local group, keep, removed, supports = optimizerSupports(request)
+	local group, replaceable, supports = optimizerSupports(request)
 	local calc = build.calcsTab:GetMiscCalculator()
 	local goalCount, otherOutput = #request.goals
 	if otherSet then
@@ -3731,13 +4459,39 @@ function af_optimize(request, search, cancelled, searchId)
 	end
 	local fast = { nodeAlloc = true, skipEHP = not ehp }
 	local original = group and group.gemList
-	local function gemList(plan, preview)
-		local list = { unpack(keep) }
+	local function gemList(plan, row)
+		local list, selected = {}, {}
+		for _, gem in ipairs(plan.gems) do selected[gem.id] = true end
+		for i, current in ipairs(original) do
+			local slot = replaceable[i]
+			local id = current.gemId or (current.gemData and current.gemData.id)
+			if not slot then
+				list[#list + 1] = current
+			elseif selected[id] then
+				selected[id] = nil
+				local instance = current
+				if current.enabled == false then
+					instance = {}
+					for key, value in pairs(current) do instance[key] = value end
+					instance.enabled = true
+					if row then row.enabled[#row.enabled + 1] = slot end
+				end
+				list[#list + 1] = instance
+			elseif row then
+				row.removed[#row.removed + 1] = slot
+			end
+		end
 		for _, gem in ipairs(plan.gems) do
-			local instance = gemAtDefaults(gem.id)
-			-- PoB counts support colours from supportEffect, populated only in MAIN.
-			if preview then instance.supportEffect = { grantedEffect = gem.effect } end
-			list[#list + 1] = instance
+			if selected[gem.id] then
+				local instance = gemAtDefaults(gem.id)
+				if row then
+					row.gems[#row.gems + 1] = { id = gem.id, name = gem.name }
+				else
+					-- PoB counts support colours from supportEffect, populated only in MAIN.
+					instance.supportEffect = { grantedEffect = gem.effect }
+				end
+				list[#list + 1] = instance
+			end
 		end
 		return list
 	end
@@ -3760,7 +4514,7 @@ function af_optimize(request, search, cancelled, searchId)
 			override = { addNodes = {}, removeNodes = removal }
 			for _, node in ipairs(plan.nodes) do override.addNodes[node] = true end
 		end
-		if group then group.gemList = gemList(plan, true) end
+		if group then group.gemList = gemList(plan) end
 		local result = calc(override, full, not override and fast or nil, not ehp)
 		local other
 		local valid = feasible(result, output)
@@ -3782,7 +4536,7 @@ function af_optimize(request, search, cancelled, searchId)
 	if group then group.gemList = original end
 	assert(ok, report)
 	if request.strategy == "refine" and #refunds > 0 then report.exhaustive = false end
-	report.search_id, report.removed, report.plans = searchId, removed, {}
+	report.search_id, report.plans = searchId, {}
 	report.other_weapon_set = otherSet
 	report.active_weapon_set, report.weapon_set, report.point_limit = points.active_weapon_set, mode, request.points
 	local function describe(node)
@@ -3791,7 +4545,8 @@ function af_optimize(request, search, cancelled, searchId)
 		return { id = node.id, weapon_set = node.allocMode or 0, name = node.dn or node.name or tostring(node.id), stats = stats }
 	end
 	for i, plan in ipairs(best) do
-		local row = { score = plan.score, values = plan.values, point_cost = plan.cost - #plan.gems, nodes = {}, gems = {}, refunded = {} }
+		local row = { score = plan.score, values = plan.values, point_cost = plan.cost - #plan.gems,
+			nodes = {}, gems = {}, refunded = {}, removed = {}, enabled = {} }
 		local unchanged = {}
 		for _, node in ipairs(plan.nodes) do
 			local old = build.spec.allocNodes[node.id]
@@ -3804,9 +4559,7 @@ function af_optimize(request, search, cancelled, searchId)
 		for _, id in ipairs(refunds) do
 			if not unchanged[id] then row.refunded[#row.refunded + 1] = describe(build.spec.allocNodes[id]) end
 		end
-		for _, gem in ipairs(plan.gems) do
-			row.gems[#row.gems + 1] = { id = gem.id, name = gem.name }
-		end
+		if group then plan.finalGems = gemList(plan, row) end
 		report.plans[i] = row
 	end
 	report.elapsed_ms = math.floor(__af_get_time() - start)
@@ -3841,8 +4594,9 @@ function af_optimize(request, search, cancelled, searchId)
 			assert(spec:CountAllocNodes() == before - #refunds + #plan.nodes, "Unexpected point cost")
 			spec:AddUndoState()
 		end
-		if group and (#plan.gems > 0 or #removed > 0) then
-			group.gemList = gemList(plan)
+		local row = report.plans[index + 1]
+		if group and (#row.gems > 0 or #row.removed > 0 or #row.enabled > 0) then
+			group.gemList = plan.finalGems
 			build.skillsTab:ProcessSocketGroup(group)
 			build.skillsTab:AddUndoState()
 		end

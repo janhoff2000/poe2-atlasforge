@@ -6,6 +6,7 @@ import { catalogTooltip, itemTooltip, type ItemComparison, type ItemRef, type It
 import { PobTooltipLine, pobAsset, TOOLTIP_SCALE } from "@/pob-tooltip";
 import { Changes } from "@/tree/NodeTooltip";
 import { useEngine } from "@/use-engine";
+import { NoteHint, useNote } from "@/notes/Notes";
 
 /** Tooltip.lua's headerConfigs for items: the header art, its height and the width of its end caps. */
 const HEADERS: Record<string, { art: string; height: number; side: number }> = {
@@ -27,10 +28,12 @@ const SEPARATORS: Record<string, string> = {
 /** Shows PoB's tooltip for an item while the pointer rests on `children`, as hovering it in PoB does. */
 export function ItemHover({
   item,
+  noteSlot,
   side = "right",
   children,
 }: {
   item: ItemRef | { name: string; slot: string; rare: boolean } | null;
+  noteSlot?: string;
   side?: "top" | "right" | "bottom" | "left";
   children: ReactElement;
 }) {
@@ -40,16 +43,17 @@ export function ItemHover({
     "name" in item ? catalogTooltip(item.slot, item.name, item.rare) : itemTooltip(item)
     : null, [hovered, key], { clearOnReload: true });
 
-  if (!item) return children;
+  const note = useNote(noteSlot ? { kind: "slot", slot: noteSlot } : undefined);
+  if (!item && !note) return children;
   return (
-    <Tooltip open={hovered && (tooltip !== null || error !== null)} onOpenChange={setHovered} delayDuration={200}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <Tooltip open={hovered && (!item || tooltip !== null || error !== null)} onOpenChange={setHovered} delayDuration={200}>
+      <TooltipTrigger asChild onContextMenu={note?.onContextMenu}>{children}</TooltipTrigger>
       <TooltipContent bare={tooltip !== null} side={side} align="start" collisionPadding={8}>
         {tooltip ? (
           <VStack className="overflow-y-auto overscroll-contain" style={{ maxHeight: "var(--radix-tooltip-content-available-height)" }}>
-            <ItemTooltipView tooltip={tooltip} />
+            <ItemTooltipView tooltip={tooltip} note={note} />
           </VStack>
-        ) : (
+        ) : note && !item ? <NoteHint action={note} standalone /> : (
           <Text variant="caption1" className="text-loss">
             {error}
           </Text>
@@ -60,7 +64,7 @@ export function ItemHover({
 }
 
 /** ItemsTab:AddItemTooltip's lines, drawn as PoB's Tooltip draws an item: rarity header art, border and separators. */
-export function ItemTooltipView({ tooltip }: { tooltip: ItemTooltip }) {
+export function ItemTooltipView({ tooltip, note }: { tooltip: ItemTooltip; note?: ReturnType<typeof useNote> }) {
   const header = HEADERS[tooltip.rarity] ?? HEADERS.NORMAL;
   const separator = SEPARATORS[tooltip.rarity] ?? SEPARATORS.NORMAL;
   const art = (part: string) => pobAsset(`${tooltip.runic && tooltip.rarity !== "RELIC" ? "runic" : ""}${header.art}${part}`);
@@ -101,6 +105,7 @@ export function ItemTooltipView({ tooltip }: { tooltip: ItemTooltip }) {
           ))}
         </VStack>
       )}
+      <NoteHint action={note} />
     </VStack>
   );
 }

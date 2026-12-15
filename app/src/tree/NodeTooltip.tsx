@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { nodePreview, type NodeTooltip as NodeTooltipData, type StatChange } from "@/engine";
 import { GEM_BORDER, PobTooltipLine, pobAsset } from "@/pob-tooltip";
 import { useEngine } from "@/use-engine";
+import { NoteHint, useNote } from "@/notes/Notes";
 
 /** PoB's Tooltip.lua header artwork per header kind: a left, middle and right slice, the sides this wide. */
 const HEADERS: Record<string, { art: string; side: number }> = {
@@ -69,6 +70,7 @@ function place(cursor: number, size: number, room: number): number {
  * than the tree, it scrolls while `pinned`, when the pointer can move onto it.
  */
 export function NodeTooltip({
+  note,
   tooltip,
   hints,
   pinned,
@@ -77,6 +79,7 @@ export function NodeTooltip({
   bounds,
 }: {
   tooltip: NodeTooltipData;
+  note?: ReturnType<typeof useNote>;
   /** Tips for what else can be done with the node and its tooltip. */
   hints: string[];
   pinned: boolean;
@@ -98,23 +101,24 @@ export function NodeTooltip({
       className={`absolute z-10 overflow-y-auto overscroll-contain ${pinned ? "" : "pointer-events-none"}`}
       style={{ maxHeight: bounds.height - 2 * MARGIN }}
     >
-      <NodeTooltipPanels tooltip={tooltip} hints={hints} />
+      <NodeTooltipPanels tooltip={tooltip} hints={hints} note={note} />
     </div>
   );
 }
 
 /** Shows a passive node's tooltip while the pointer rests on `children`, as hovering it on the tree does. */
 export function NodeHover({ id, children }: { id: number; children: ReactElement }) {
+  const note = useNote({ kind: "node", id });
   const [hovered, setHovered] = useState(false);
   const { value: preview, error } = useEngine(hovered ? () => nodePreview(id) : null, [hovered, id]);
 
   return (
     <Tooltip open={hovered && (preview !== null || error !== null)} onOpenChange={setHovered} delayDuration={150}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger asChild onContextMenu={note?.onContextMenu}>{children}</TooltipTrigger>
       <TooltipContent bare={preview !== null} side="top" align="start" collisionPadding={8}>
         {preview ? (
           <div className="overflow-y-auto overscroll-contain" style={{ maxHeight: "var(--radix-tooltip-content-available-height)" }}>
-            <NodeTooltipPanels tooltip={preview.tooltip} hints={[]} />
+            <NodeTooltipPanels tooltip={preview.tooltip} hints={[]} note={note} />
           </div>
         ) : (
           <Text variant="caption1" className="text-loss">
@@ -127,7 +131,7 @@ export function NodeHover({ id, children }: { id: number; children: ReactElement
 }
 
 /** PassiveTreeView's node tooltip, with the tooltips of the skills the node grants beside it, as PoB draws them. */
-function NodeTooltipPanels({ tooltip, hints }: { tooltip: NodeTooltipData; hints: string[] }) {
+function NodeTooltipPanels({ tooltip, hints, note }: { tooltip: NodeTooltipData; hints: string[]; note?: ReturnType<typeof useNote> }) {
   const header = HEADERS[tooltip.header] ?? FALLBACK_HEADER;
   const slice = (part: string) => pobAsset(`${header.art}${part}`);
 
@@ -157,6 +161,7 @@ function NodeTooltipPanels({ tooltip, hints }: { tooltip: NodeTooltipData; hints
             </div>
           )}
         </div>
+        <NoteHint action={note} />
       </div>
       {tooltip.skills.length > 0 && (
         <div className="flex w-[480px] flex-col border shadow-lg" style={{ borderColor: GEM_BORDER, background: "rgba(0, 0, 0, 0.9)", padding: "8px 12px" }}>

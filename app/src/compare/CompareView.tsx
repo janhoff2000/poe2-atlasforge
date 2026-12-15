@@ -6,6 +6,7 @@ import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { calculatorsLabel } from "@/calcs/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,43 +27,45 @@ function ImportComparison({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [name, setName] = useState("");
   const libraries = filterLibraries(saved.value ?? [], query);
   const matches = libraries.flatMap(library => library.builds.map(build => ({ ...build, source: library.source })));
-  return <VStack as="section" gap="lg" padding="lg" className="min-h-0 overflow-y-auto">
-    <VStack gap="xs">
-      <Text as="h2" variant="title2">Compare builds</Text>
-      <Text tone="secondary">Choose a saved build or paste a PoB code to see what changes alongside your current build.</Text>
+  return <ScrollArea className="min-h-0 flex-1">
+    <VStack as="section" gap="lg" padding="lg">
+      <VStack gap="xs">
+        <Text as="h2" variant="title2">Compare builds</Text>
+        <Text tone="secondary">Choose a saved build or paste a PoB code to see what changes alongside your current build.</Text>
+      </VStack>
+      <Grid minItemWidth="md" align="start" gap="lg">
+        <VStack gap="sm">
+          <Text as="h3" variant="headline">Saved builds</Text>
+          <Input aria-label="Filter saved builds" placeholder="Search builds and folders" value={query} onChange={e => setQuery(e.target.value)} />
+          {saved.error && <Text className="text-destructive">{saved.error}</Text>}
+          {libraries.map(library => library.error && <Text key={library.source} className="text-destructive">{library.source} — {library.error}</Text>)}
+          {saved.value && matches.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
+          {matches.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.path}
+            onClick={() => edit({ action: "saved", path: b.path, name: b.name })}>
+            <VStack gap="xs" paddingY="xs" fill align="start" className="min-w-0">
+              <Text as="span" variant="subheadline" lines={1} className="max-w-full">{b.name}</Text>
+              <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.source, b.folder].filter(Boolean).join(" · ")}</Text>
+            </VStack><Plus />
+          </Button>)}
+        </VStack>
+        <VStack gap="sm">
+          <Text as="h3" variant="headline">Build code</Text>
+          <Input placeholder="Name (optional)" aria-label="Comparison name" value={name} onChange={e => setName(e.target.value)} />
+          <Textarea placeholder="Paste a build code, link or XML" aria-label="Comparison code" value={code}
+            className="h-32 resize-none" spellCheck={false} onChange={e => setCode(e.target.value)} />
+          <Button disabled={busy || !code.trim()} onClick={() => edit({ action: "import", code, name: name.trim() || "Imported build" })}>Compare build</Button>
+        </VStack>
+      </Grid>
     </VStack>
-    <Grid minItemWidth="md" align="start" gap="lg">
-      <VStack gap="sm">
-        <Text as="h3" variant="headline">Saved builds</Text>
-        <Input aria-label="Filter saved builds" placeholder="Search builds and folders" value={query} onChange={e => setQuery(e.target.value)} />
-        {saved.error && <Text className="text-destructive">{saved.error}</Text>}
-        {libraries.map(library => library.error && <Text key={library.source} className="text-destructive">{library.source} — {library.error}</Text>)}
-        {saved.value && matches.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
-        {matches.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.path}
-          onClick={() => edit({ action: "saved", path: b.path, name: b.name })}>
-          <VStack gap="xs" paddingY="xs" fill align="start" className="min-w-0">
-            <Text as="span" variant="subheadline" lines={1} className="max-w-full">{b.name}</Text>
-            <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.source, b.folder].filter(Boolean).join(" · ")}</Text>
-          </VStack><Plus />
-        </Button>)}
-      </VStack>
-      <VStack gap="sm">
-        <Text as="h3" variant="headline">Build code</Text>
-        <Input placeholder="Name (optional)" aria-label="Comparison name" value={name} onChange={e => setName(e.target.value)} />
-        <Textarea placeholder="Paste a build code, link or XML" aria-label="Comparison code" value={code}
-          className="h-32 resize-none" spellCheck={false} onChange={e => setCode(e.target.value)} />
-        <Button disabled={busy || !code.trim()} onClick={() => edit({ action: "import", code, name: name.trim() || "Imported build" })}>Compare build</Button>
-      </VStack>
-    </Grid>
-  </VStack>;
+  </ScrollArea>;
 }
 
 function Controls({ data, view, edit, busy }: {
   data: Comparison; view: string; edit: Edit; busy: boolean;
 }) {
-  const primary = view === "Items" ? ["primaryItems", "primaryTree"] : view === "Tree" ? ["primaryVersion"] : view === "Config" ? ["primaryConfig"] : [];
+  const visible = (id: string) => id.startsWith("cmp") || (view === "Tree" && ["primaryVersion", "compareVersion"].includes(id));
   return <Grid minItemWidth="xs" gap="sm">
-    {data.controls.filter(c => c.id === "compareVersion" ? view === "Tree" : !c.id.startsWith("primary") || primary.includes(c.id)).map(c => {
+    {data.controls.filter(c => visible(c.id)).map(c => {
       const change = (value: string) => edit({ action: "choose", id: c.id, value });
       return <VStack key={c.id} gap="xs" className="min-w-0">
         <Text variant="caption1" tone="secondary" lines={1}>{c.id.startsWith("primary") ? "Current · " : ""}{c.label}</Text>
@@ -75,23 +78,18 @@ function Controls({ data, view, edit, busy }: {
 
 function TreeActions({ data, edit, busy }: { data: Comparison; edit: Edit; busy: boolean }) {
   const [open, setOpen] = useState(false);
-  const tree = data.controls.find(c => c.id === "primaryTree");
   function copy(activate: boolean) {
     setOpen(false);
     edit({ action: "copyTree", activate });
   }
   return <HStack gap="sm" paddingX="md" paddingY="sm" wrap className="border-b">
-    <Text variant="footnote" weight="medium">Active tree</Text>
-    {tree && <VStack gap="none" fill className="min-w-32 max-w-80">
-      <Choice {...tree} label="Active tree" busy={busy} change={value => edit({ action: "choose", id: tree.id, value })} />
-    </VStack>}
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" disabled={busy}><Copy />Copy compared tree<ChevronDown /></Button>
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Copy compared tree" className="w-80">
         <Text variant="subheadline" weight="medium" lines={2}>Copy from {data.names[data.active - 1]}</Text>
-        <Text variant="footnote" tone="secondary">Both options add a new passive tree without jewels. Your existing trees stay intact.</Text>
+        <Text variant="footnote" tone="secondary">Creates a variant with your current gear, skills and configuration, and the compared tree without jewels.</Text>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => copy(false)}>Copy and keep current tree active</Button>
         <Button size="sm" disabled={busy} onClick={() => copy(true)}>Copy and switch to new tree</Button>
       </PopoverContent>
@@ -109,7 +107,7 @@ function TreeLabel({ name, version }: { name: string; version: string }) {
   </HStack>;
 }
 
-export function CompareView({ name, result, layout, onResult }: {
+export function CompareView({ name: buildName, result, layout, onResult }: {
   name: string; result: CalcResult; layout: TreeLayout | null; onResult: (result: CalcResult) => void;
 }) {
   const [tab, setTab] = useState(0);
@@ -156,14 +154,16 @@ export function CompareView({ name, result, layout, onResult }: {
   }, [result, view]);
 
   const selected = data?.names.length ? data : null;
-  const other = selected?.names[selected.active - 1] ?? "";
+  const compared = selected?.controls.find(c => c.id === "compareVariant");
+  const name = ["Current", result.variants.find(v => v.active)?.name, buildName].filter(Boolean).join(" · ");
+  const other = ["Compared", compared?.options[Number(compared.value) - 1], selected?.names[selected.active - 1]].filter(Boolean).join(" · ");
   const allocation = view === "Tree" ? selected?.allocation : null;
   const separate = allocation && layout && allocation.version !== layout.version;
   const second = useEngine(separate ? comparisonTree : null, [separate, allocation?.version], { clearOnReload: true });
   const otherLayout = separate ? second.value : layout;
   const combined = overlay && !separate;
   return <VStack fill gap="none" className="min-h-0 min-w-0">
-    {error && <VStack padding="sm" gap="none"><Text role="alert" lines={3} title={error} className="text-destructive" variant="subheadline">{error.split("stack traceback:")[0]}</Text></VStack>}
+    {error && <VStack padding="sm" gap="none"><Text role="alert" lines={3} title={error} className="text-destructive" variant="subheadline">{error}</Text></VStack>}
     {importing && <HStack gap="sm" padding="sm">
       <Button variant="ghost" size="sm" onClick={() => setImporting(false)}><ArrowLeft />Back to comparison</Button>
     </HStack>}
@@ -175,12 +175,16 @@ export function CompareView({ name, result, layout, onResult }: {
             <Choice label="Compare with" options={selected.names} busy={busy} value={String(selected.active)}
               change={index => edit({ action: "select", index: Number(index) })} />
           </VStack>
+          {compared && compared.options.length > 1 && <VStack gap="none" fill className="min-w-32 max-w-64">
+            <Choice {...compared} busy={busy} change={value => edit({ action: "choose", id: compared.id, value })} />
+          </VStack>}
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setImporting(true)}><Plus />Import</Button>
           <Button size="icon-sm" variant="ghost" disabled={busy} title="Remove comparison" aria-label="Remove comparison" onClick={() => edit({ action: "remove" })}><Trash2 /></Button>
-          <Button size="sm" variant="ghost" aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? "Hide sets and skill" : "Sets and skill"}</Button>
+          <Button size="sm" variant="ghost" aria-expanded={settings} onClick={() => setSettings(!settings)}>{settings ? "Hide options" : "Options"}</Button>
         </HStack>
+        <Text variant="footnote" tone="secondary">Differences are relative to {name}. Copy and equip changes that variant.</Text>
         {settings && <Controls data={selected} view={view} edit={edit} busy={busy} />}
-        {settings && view === "Tree" && <Text variant="footnote" tone="secondary">Changing versions creates a copy. Unavailable passives may be removed from that copy.</Text>}
+        {settings && view === "Tree" && <Text variant="footnote" tone="secondary">Changing your tree version creates a new variant. Unavailable passives may be removed from that copy.</Text>}
       </VStack>
       <HStack gap="sm" paddingX="md" paddingY="sm" wrap>
         <SegmentedControl wrap options={tabLabels} value={tab} label="Comparison view" onChange={i => {

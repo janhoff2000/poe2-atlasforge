@@ -1,5 +1,5 @@
 import { ShortcutHint } from "@/components/ui/kbd";
-import { Redo2Icon, RotateCcwIcon, SearchIcon, Undo2Icon, XIcon } from "lucide-react";
+import { NotebookPen, Redo2Icon, RotateCcwIcon, SearchIcon, Undo2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,7 @@ import {
   type TreeNode,
 } from "@/engine";
 import { NodeTooltip } from "./NodeTooltip";
+import { useAnnotatedNodes, useNoteLookup } from "@/notes/Notes";
 import { type Camera, TreeRenderer } from "./renderer";
 
 /**
@@ -108,6 +109,10 @@ export function PassiveTreeView({
   const [notice, setNotice] = useState<Notice | null>(null);
   const editRef = useRef<(action: TreeEdit) => void>(() => {});
   const [hover, setHover] = useState<Hover | null>(null);
+  const lookup = useNoteLookup();
+  const annotated = useAnnotatedNodes();
+  const badges = useRef(new Map<number, SVGSVGElement>());
+  const nodeNote = (node: TreeNode) => onResult && lookup({ kind: "node", id: node.id }, node.name);
   const [preview, setPreview] = useState<{ id: number; data: NodePreview } | null>(null);
   const usePobTooltip = Boolean(onResult || onPickNode);
   const shownPreview = hover && !picker && preview?.id === hover.node.id ? preview : null;
@@ -127,7 +132,17 @@ export function PassiveTreeView({
       const renderer = rendererRef.current;
       const camera = cameraRef.current;
       const { width, height, dpr } = sizeRef.current;
-      if (renderer && camera && width > 0) renderer.draw(camera, width, height, dpr, hoverIdRef.current);
+      if (!renderer || !camera || width <= 0) return;
+      renderer.draw(camera, width, height, dpr, hoverIdRef.current);
+      for (const [id, badge] of badges.current) {
+        const node = renderer.visibleNode(id);
+        badge.style.visibility = node ? "visible" : "hidden";
+        if (!node) continue;
+        const offset = node.radius * camera.zoom * 0.7;
+        const x = width / 2 + (node.x - camera.x) * camera.zoom + offset;
+        const y = height / 2 + (node.y - camera.y) * camera.zoom - offset;
+        badge.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%)";
+      }
     });
   }
 
@@ -471,6 +486,10 @@ export function PassiveTreeView({
           const y = e.clientY - top;
           if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) < CLICK_SLOP_PX) {
             const node = nodeAtPoint(x, y);
+            if (node && onResult && press.button === 2 && e.shiftKey) {
+              nodeNote(node)?.open();
+              return;
+            }
             if (node) clickNode(node, press.button, x, y);
           }
           hoverAt(x, y);
@@ -485,6 +504,11 @@ export function PassiveTreeView({
         }}
       />
 
+      {onResult && annotated.map(id => (
+        <NotebookPen key={id} aria-hidden className="pointer-events-none absolute top-0 left-0 size-3.5 rounded-sm bg-background text-primary"
+          ref={badge => { if (badge) badges.current.set(id, badge); else badges.current.delete(id); }} />
+      ))}
+
       {hover && !usePobTooltip && (
         <div className="pointer-events-none absolute bottom-10 left-3 max-w-[90%] rounded-lg border bg-popover p-3 shadow-lg">
           <Text variant="subheadline" weight="medium">{hover.node.name}</Text>
@@ -495,6 +519,7 @@ export function PassiveTreeView({
       {hover && shownPreview && (
         <NodeTooltip
           tooltip={shownPreview.data.tooltip}
+          note={nodeNote(hover.node)}
           hints={[
             ...(onResult && allocation?.nodes.find((n) => n.id === hover.node.id)?.chosen ? ["Right-click to change your choice"] : []),
             ...(pinned ? [] : ["Hold Alt to keep this open and scroll it"]),

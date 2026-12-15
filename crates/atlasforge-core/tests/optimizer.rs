@@ -11,7 +11,14 @@ fn optimization_previews_and_applies() {
     let start = e.tree_allocation().unwrap().points.unwrap();
     assert_eq!(start.level_limit, 0);
     assert_eq!(start.set_limit, 0);
+    for (level, tier) in [(1, 1), (15, 1), (16, 2), (32, 2), (33, 3), (44, 3), (45, 4), (54, 4), (55, 5)] {
+        e.set_level(level).unwrap();
+        assert_eq!(e.skills().unwrap().recommended_support_tier, tier);
+    }
     e.set_level(90).unwrap();
+    assert_eq!(e.tree_allocation().unwrap().points.unwrap().level_limit, 89);
+    let preset = e.configuration().unwrap().presets.pop().unwrap();
+    e.edit_configuration(&ConfigEdit::ApplyCampaign { values: preset.values, level: None }).unwrap();
     let endgame = e.tree_allocation().unwrap().points.unwrap();
     assert_eq!(endgame.level_limit as i32, endgame.passives.max - 10);
     assert_eq!(endgame.set_limit as i32, endgame.weapon_sets[0].max);
@@ -49,10 +56,42 @@ fn optimization_previews_and_applies() {
         points: 4,
         supports: 2,
         replace_supports: false,
+        include_lineage: None,
+        max_support_tier: None,
         time_ms: 3000,
         exhaustive: None,
         support_ids: None,
     };
+    let catalog = e.gem_list().unwrap();
+    let mut cuttable = request.clone();
+    cuttable.points = 0;
+    cuttable.supports = 1;
+    e.set_level(50).unwrap();
+    let candidates = |engine: &mut Engine, search: &SearchRequest| {
+        engine.optimize(search, Default::default()).unwrap().candidates
+    };
+    let automatic = candidates(&mut e, &cuttable);
+    cuttable.max_support_tier = Some(4);
+    assert_eq!(automatic, candidates(&mut e, &cuttable));
+    cuttable.max_support_tier = Some(3);
+    assert!(candidates(&mut e, &cuttable) < automatic);
+    cuttable.max_support_tier = Some(5);
+    assert!(candidates(&mut e, &cuttable) > automatic);
+    cuttable.support_ids = Some(catalog.iter().filter(|g| g.support && !g.lineage && g.tier.is_none())
+        .map(|g| g.id.clone()).collect());
+    assert_eq!(candidates(&mut e, &cuttable), 0);
+    cuttable.max_support_tier = Some(6);
+    assert!(e.optimize(&cuttable, Default::default()).is_err());
+    e.set_level(90).unwrap();
+    let mut lineage = request.clone();
+    lineage.max_support_tier = Some(1);
+    lineage.points = 0;
+    lineage.supports = 1;
+    lineage.support_ids = Some(catalog.into_iter()
+        .filter(|gem| gem.lineage).map(|gem| gem.id).collect());
+    assert_eq!(e.optimize(&lineage, Default::default()).unwrap().candidates, 0);
+    lineage.include_lineage = Some(true);
+    assert!(e.optimize(&lineage, Default::default()).unwrap().candidates > 0);
     let cancelled = e
         .optimize(&request, Arc::new(AtomicBool::new(true)))
         .unwrap();
@@ -152,7 +191,10 @@ fn optimization_previews_and_applies() {
     assert!(e.snapshot_xml().unwrap() == before);
     assert!(rebuilt.point_limit > 40);
     assert!(rebuilt.point_limit < endgame.level_limit);
-    assert!(!rebuilt.removed.contains(&best.gems[0].name));
+    for plan in &rebuilt.plans {
+        assert!(plan.removed.iter().all(|g| g.index != 1));
+        assert!(plan.gems.is_empty(), "all eligible supports are equipped");
+    }
     let proposal = &rebuilt.plans[0];
     assert!(proposal.point_cost > 40 && proposal.point_cost <= rebuilt.point_limit);
     assert!(proposal.refunded.iter().all(|n| n.id != best.nodes[0].id));

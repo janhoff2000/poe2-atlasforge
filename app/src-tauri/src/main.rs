@@ -23,6 +23,8 @@ use tauri::State;
 /// What every calculating command returns to the UI.
 #[derive(Serialize, specta::Type)]
 struct CalcResult {
+    variants: Vec<atlasforge_core::BuildVariant>,
+    notes: Vec<atlasforge_core::BuildNote>,
     build_name: String,
     stats: BuildStats,
     /// Allocated passive nodes, so the tree redraws with every change.
@@ -48,7 +50,25 @@ impl CalcResult {
 
     fn read(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-        Ok(CalcResult { build_name: engine.document_name()?, stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+        Ok(CalcResult { variants: engine.variants()?, notes: engine.notes()?, build_name: engine.document_name()?, stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+    }
+}
+
+fn user_error(error: atlasforge_core::Error) -> String {
+    use atlasforge_core::Error;
+    match error {
+        Error::Lua(message) => {
+            eprintln!("{message}");
+            let line = message.lines().next().unwrap_or_default();
+            let reason = line.strip_prefix("runtime error: ").unwrap_or(line);
+            reason.split_once(".lua:").and_then(|(_, rest)| rest.split_once(": "))
+                .map_or(reason, |(_, text)| text).to_owned()
+        }
+        Error::BuildCode(message) if ["not valid base64", "could not decompress", "decoded "]
+            .iter().any(|prefix| message.starts_with(prefix)) =>
+            "Couldn’t read this build. Copy the complete Path of Building code, link or XML and try again.".into(),
+        Error::BuildCode(message) => message,
+        other => other.to_string(),
     }
 }
 
@@ -58,7 +78,7 @@ where
     T: Send + 'static,
     F: FnOnce() -> atlasforge_core::Result<T> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?.map_err(user_error)
 }
 
 /// Runs an engine action on the engine's thread. Every command that uses the engine goes through here.
@@ -82,6 +102,16 @@ where
         CalcResult::after_edit(engine, started)
     })
     .await
+}
+
+#[tauri::command]
+async fn edit_variant(engine: State<'_, EngineHandle>, edit: atlasforge_core::VariantEdit) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.edit_variant(&edit)).await
+}
+
+#[tauri::command]
+async fn edit_note(engine: State<'_, EngineHandle>, target: atlasforge_core::NoteTarget, text: String) -> Result<CalcResult, String> {
+    calculate(&engine, move |engine| engine.edit_note(&target, &text)).await
 }
 
 async fn open_document(engine: &EngineHandle, source: DocumentSource) -> Result<CalcResult, String> {
@@ -503,9 +533,12 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             create_build,
             load_build,
             export::export_options,
+            edit_variant,
+            edit_note,
             export::export_code,
             export::share_code,
             export::planner_path,
+            export::preview_planner,
             export::export_planner,
             export::open_planner_folder,
             build_libraries,

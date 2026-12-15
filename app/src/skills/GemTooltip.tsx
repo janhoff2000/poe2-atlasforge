@@ -7,6 +7,7 @@ import { GEM_BORDER, PobTooltipLine, pobAsset } from "@/pob-tooltip";
 import { Changes } from "@/tree/NodeTooltip";
 import { POB_ART_URL } from "@/tree/renderer";
 import { useEngine } from "@/use-engine";
+import { NoteHint, useNote } from "@/notes/Notes";
 import { type GemArt, gemArtUrl } from "./gem-art";
 import { lineageColor, lineageHelp } from "./LineageBadge";
 
@@ -15,22 +16,23 @@ import { lineageColor, lineageHelp } from "./LineageBadge";
 export function GemHover({ gem, art, children }: { gem: GemRef | null; art: GemArt; children: ReactElement }) {
   const [hovered, setHovered] = useState(false);
   const key = JSON.stringify(gem);
+  const note = useNote(gem?.gem !== undefined ? { kind: "gem", group: gem.group, gem: gem.gem } : undefined);
   const { value: tooltip, error } = useEngine(hovered && gem ? () => gemTooltip(JSON.parse(key) as GemRef) : null, [hovered, key]);
 
   if (!gem) return children;
   return (
     <Tooltip open={hovered && (tooltip !== null || error !== null)} onOpenChange={setHovered} delayDuration={250}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger asChild onContextMenu={note?.onContextMenu}>{children}</TooltipTrigger>
       <TooltipContent bare={tooltip !== null} side="right" align="start" collisionPadding={8}
         className="max-h-[var(--radix-tooltip-content-available-height)] overflow-y-auto overscroll-contain">
-        {tooltip ? <GemTooltipView tooltip={tooltip} art={art} /> : <Text variant="caption1" className="text-loss">{error}</Text>}
+        {tooltip ? <GemTooltipView tooltip={tooltip} art={art} note={note} /> : <Text variant="caption1" className="text-loss">{error}</Text>}
       </TooltipContent>
     </Tooltip>
   );
 }
 
 /** GemTooltip.lua's lines, drawn as PoB's Tooltip draws a "GEM" tooltip: title art, icon, the skill's background art. */
-function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) {
+function GemTooltipView({ tooltip, art, note }: { tooltip: GemTooltip; art: GemArt; note: ReturnType<typeof useNote> }) {
   const firstSeparator = tooltip.lines.findIndex((line) => line.kind === "separator");
   const title = firstSeparator < 0 ? [] : tooltip.lines.slice(0, firstSeparator);
   const body = firstSeparator < 0 ? tooltip.lines : tooltip.lines.slice(firstSeparator);
@@ -89,6 +91,7 @@ function GemTooltipView({ tooltip, art }: { tooltip: GemTooltip; art: GemArt }) 
             </>
           )}
         </VStack>
+        <NoteHint action={note} />
       </VStack>
     </ZStack>
   );

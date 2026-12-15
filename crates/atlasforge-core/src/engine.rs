@@ -334,11 +334,36 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn variants(&self) -> Result<Vec<crate::BuildVariant>> {
+        let value: Value = self.call("af_variants", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn edit_variant(&mut self, edit: &crate::VariantEdit) -> Result<()> {
+        self.call("af_edit_variant", self.lua.to_value(edit)?)
+    }
+
+    pub fn notes(&self) -> Result<Vec<crate::BuildNote>> {
+        let value: Value = self.call("af_notes", ())?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn edit_note(&mut self, target: &crate::NoteTarget, text: &str) -> Result<()> {
+        self.call("af_edit_note", (self.lua.to_value(target)?, text))
+    }
+
     pub fn planner_path(&self, name: &str, tree: u32) -> Result<String> {
-        self.call("af_planner_path", (name, tree))
+        let filename: String = self.call("af_planner_filename", (name, tree))?;
+        let dir = crate::export::planner_directory(
+            dirs::document_dir(),
+            dirs::home_dir().map(|home| home.join("Documents")),
+        ).ok_or_else(|| crate::Error::Io("Could not locate the Documents folder.".into()))?;
+        dir.join(filename).into_os_string().into_string()
+            .map_err(|_| crate::Error::Io("The planner path contains invalid Unicode.".into()))
     }
 
     pub fn planner_files(&self, request: &crate::PlannerExport) -> Result<Vec<crate::PlannerFile>> {
+        request.validate()?;
         let value: Value = self.call("af_planner_files", self.lua.to_value(request)?)?;
         Ok(self.lua.from_value(value)?)
     }

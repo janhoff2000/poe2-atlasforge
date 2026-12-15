@@ -109,7 +109,7 @@ fn plan_and_compare_without_touching_saves() {
         json!({
             "draft_id":budgeted["draft_id"],
             "request":{"goals":[{"stat":"CombinedDPS","weight":1}],"points":0,"supports":1,
-            "replace_supports":false,"time_ms":1000,"support_ids":[support["id"]]}
+            "replace_supports":false,"include_lineage":true,"time_ms":1000,"support_ids":[support["id"]]}
         }),
         false,
     );

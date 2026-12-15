@@ -96,6 +96,13 @@ fn write_files(files: Vec<PlannerFile>, replace: &[String]) -> Result<ExportResu
 }
 
 #[tauri::command]
+pub async fn preview_planner(engine: State<'_, EngineHandle>, plan: PlannerExport) -> Result<Vec<String>, String> {
+    folder(&plan.path)?;
+    let files = run(&engine, move |engine| engine.planner_files(&plan)).await?;
+    Ok(files.into_iter().map(|file| file.path).collect())
+}
+
+#[tauri::command]
 pub async fn export_planner(engine: State<'_, EngineHandle>, plan: PlannerExport, replace: Vec<String>) -> Result<ExportResult, String> {
     folder(&plan.path)?;
     let files = run(&engine, move |engine| engine.planner_files(&plan)).await?;

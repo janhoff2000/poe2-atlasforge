@@ -1,11 +1,9 @@
-import { defaultFilter } from "cmdk";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { NumberStepper } from "@/components/ui/number-stepper";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
@@ -83,53 +81,19 @@ function RollControl({
   );
 }
 
-const BASE_BATCH = 40;
-
-function BaseOptions({ bases, choose }: { bases: string[]; choose: (base: string) => void }) {
-  const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(BASE_BATCH);
-  const matches = useMemo(() => {
-    const query = search.trim();
-    if (!query) return bases;
-    return bases.map(base => ({ base, score: defaultFilter(base, query) }))
-      .filter(entry => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map(entry => entry.base);
-  }, [bases, search]);
-
-  return (
-    <Command shouldFilter={false}>
-      <VStack gap="sm">
-        <CommandInput aria-label="Search bases" placeholder="Search bases…" value={search}
-          onValueChange={query => { setSearch(query); setLimit(BASE_BATCH); }} />
-        <CommandList key={search} onScroll={event => {
-          const list = event.currentTarget;
-          if (limit < matches.length && list.scrollHeight - list.scrollTop - list.clientHeight < 120) {
-            setLimit(limit + BASE_BATCH);
-          }
-        }}>
-          <CommandEmpty>No matching bases.</CommandEmpty>
-          {matches.slice(0, limit).map(base => (
-            <CommandItem key={base} value={base} onSelect={() => choose(base)}>{base}</CommandItem>
-          ))}
-        </CommandList>
-      </VStack>
-    </Command>
-  );
-}
-
 export function ItemEditor({
   initial,
+  equippedBy,
   onSave,
 }: {
   initial: ItemSource;
+  equippedBy?: string;
   onSave: (draft: ItemDraft) => Promise<boolean>;
 }) {
   const { value: bases, error: baseError } = useEngine(() => itemBases(initial.slot ?? null), [initial.slot]);
   const [draft, setDraft] = useState<ItemDraft>({
     ...initial, slot: initial.item == null ? initial.slot : null, copy: false, affixes: [], rolls: [],
   });
-  const [baseOpen, setBaseOpen] = useState(false);
   const [openList, setOpenList] = useState<string | null>(null);
   const [textOpen, setTextOpen] = useState(initial.text === "");
   const [textEdit, setTextEdit] = useState<string | null>(null);
@@ -208,21 +172,13 @@ export function ItemEditor({
       <Grid columns={{ base: 1, md: 2 }} align="start" gap="md" className="max-h-[70dvh] overflow-y-auto">
         <VStack gap="md" className="min-w-0 md:max-h-[70dvh] md:overflow-y-auto">
           <HStack gap="sm" wrap>
-            <Popover open={baseOpen} onOpenChange={setBaseOpen}>
-              <PopoverTrigger asChild>
-                <Button type="button" variant="outline" aria-label="Choose a base item" disabled={saving}>
-                  {draft.base ?? current?.base ?? "Choose a base"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" flush>
-                <BaseOptions bases={bases ?? []} choose={base => {
-                  setBaseOpen(false);
-                  if (base === (draft.base ?? current?.base)) return;
-                  setTextEdit(null);
-                  update({ copy: false, slot: initial.slot, base, rarity: draft.rarity, affixes: [], rolls: [] });
-                }} />
-              </PopoverContent>
-            </Popover>
+            <SearchableSelect label="Choose a base item" value={draft.base ?? current?.base} options={bases ?? []}
+              className="max-w-full" disabled={saving} searchPlaceholder="Search bases…" emptyMessage="No matching bases."
+              onValueChange={base => {
+                if (base === (draft.base ?? current?.base)) return;
+                setTextEdit(null);
+                update({ copy: false, slot: initial.slot, base, rarity: draft.rarity, affixes: [], rolls: [] });
+              }} />
             <Select value={rarity ?? ""} onValueChange={(next) => {
               update({ ...draft, rarity: next, affixes: [], rolls: [] });
             }} disabled={disabled || !canChangeRarity}>
@@ -350,7 +306,7 @@ export function ItemEditor({
           {preview && <ItemTooltipView tooltip={preview.tooltip} />}
           {pending && <Text variant="caption1" tone="secondary" role="status">Updating preview…</Text>}
           {!hasSource && <Text variant="callout" tone="secondary">Choose a base or paste item text to preview it.</Text>}
-          {previewError !== null && (
+          {previewError !== null && textEdit === null && (
             <VStack gap="xs" align="start">
               <Text variant="footnote" className="text-loss" role="alert">{previewError}</Text>
               {lastGood && lastGood.draft !== draft && (
@@ -375,9 +331,9 @@ export function ItemEditor({
             setSaveError(String(error));
           }
         }}>Copy item text</Button>
-        {draft.item != null && <Button variant="outline" disabled={disabled} onClick={() => void save(true)}>Save as copy</Button>}
+        {draft.item != null && <Button variant="outline" disabled={disabled} onClick={() => void save(true)}>Add a spare copy</Button>}
         <Button type="button" disabled={disabled} onClick={() => void save()}>
-          {saving ? "Saving…" : draft.slot ? "Equip in " + draft.slot : draft.item ? "Save item" : "Add to build"}
+          {saving ? "Saving…" : draft.slot ? "Equip in " + draft.slot : equippedBy ? "Save to " + equippedBy : draft.item ? "Save item" : "Add to build"}
         </Button>
       </HStack>
     </VStack>

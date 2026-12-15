@@ -8,6 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
 import { calculatorsLabel } from "./label";
 import { calculations, editCalcs, type CalcResult, type CalcSection } from "@/engine";
+import { useSkills } from "@/skills/SkillData";
 import { useEngine } from "@/use-engine";
 import { CalculationControls } from "./CalculationControls";
 import { CalculationTable, statLabel, titleFor } from "./CalculationTable";
@@ -38,7 +39,16 @@ export function CalcsView({ active, result, onResult }: {
   const [failure, setFailure] = useState("");
   const needed = active || floating.length > 0;
   const { value, error } = useEngine(needed && result ? calculations : null, [needed, result]);
+  const { value: skills } = useSkills();
   if (!needed) return null;
+  const main = skills?.main_group;
+  const selected = main != null ? skills?.groups[main] : null;
+  const skill = selected?.skills[selected.main_skill];
+  const sidebar = { mainSocketGroup: main, mainSkill: selected?.main_skill, statSet: skill?.stat_set, mainSkillPart: skill?.part };
+  const different = value?.controls.some(field => {
+    const index = sidebar[field.id as keyof typeof sidebar];
+    return index != null && Number(field.value) !== index + 1;
+  });
   const query = filter.trim().toLowerCase();
   const sections = value?.sections ?? [];
   const visible = sections.filter(s => !floating.includes(s.id) && (!group || category(s) === group) && matches(s, query));
@@ -74,6 +84,10 @@ export function CalcsView({ active, result, onResult }: {
             {value && (
               <HStack gap="md" align="center" wrap>
                 <VStack gap="none" fill className="min-w-[min(100%,680px)]">
+                  {different && <HStack gap="sm" wrap>
+                    <Text variant="footnote">Viewing a different skill or part. Sidebar · {result?.stats.character.main_skill}</Text>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => change("matchSidebar", "")}>Match sidebar</Button>
+                  </HStack>}
                   <CalculationControls controls={value.controls} change={change} disabled={busy} />
                 </VStack>
                 <HStack gap="md" wrap>

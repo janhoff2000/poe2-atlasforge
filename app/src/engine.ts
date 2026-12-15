@@ -5,11 +5,13 @@ import * as bindings from "./bindings";
 import { commands } from "./bindings";
 
 export type AllocatedNode = bindings.AllocatedNode_Serialize;
-export type ExportOptions = bindings.ExportOptions;
+export type ExportOptions = bindings.ExportOptions_Serialize;
 export type PlannerExport = bindings.PlannerExport;
 export type Attribute = bindings.Attribute;
 export type BuildStats = bindings.BuildStats_Serialize;
 export type CalcResult = bindings.CalcResult_Serialize;
+export type BuildNote = bindings.BuildNote_Serialize;
+export type NoteTarget = bindings.NoteTarget;
 export type SearchRequest = bindings.SearchRequest_Deserialize;
 export type SearchResult = bindings.SearchResult;
 export type Calculations = bindings.Calculations_Serialize;
@@ -84,6 +86,7 @@ export const {
   exportCode,
   shareCode,
   plannerPath,
+  previewPlanner,
   exportPlanner,
   openPlannerFolder,
   comparisonTree,
@@ -104,6 +107,8 @@ export const {
   nodeChoices,
   searchNodes,
   editTree,
+  editNote,
+  editVariant,
   skills,
   editSkills,
   gemOptions,
@@ -177,7 +182,9 @@ export type CompareEdit = bindings.CompareEdit;
 export type CompareRow = bindings.CompareRow_Serialize;
 
 export function describeBuild(build: Pick<CharacterInfo, "level" | "ascendancy" | "class_name">): string {
-  return [build.level != null && `Level ${build.level}`, build.ascendancy ?? build.class_name].filter(Boolean).join(" ");
+  const { level, class_name, ascendancy } = build;
+  const character = class_name && ascendancy ? `${class_name} (${ascendancy})` : class_name || ascendancy;
+  return [level != null && `Level ${level}`, character].filter(Boolean).join(" ");
 }
 
 export function filterLibraries(libraries: BuildLibrary[], query: string) {
@@ -186,7 +193,8 @@ export function filterLibraries(libraries: BuildLibrary[], query: string) {
   return libraries.map(library => ({
     ...library,
     builds: library.builds.filter(build =>
-      [library.source, build.folder, build.name, describeBuild(build)].join(" ").toLowerCase().includes(needle)
+      [library.source, build.folder, build.name, describeBuild(build), build.class_name, build.ascendancy]
+        .join(" ").toLowerCase().includes(needle)
     ),
   })).filter(library => library.builds.length || library.error);
 }

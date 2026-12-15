@@ -54,6 +54,46 @@ fn equipped(items: &Items, name: &str) -> Option<u32> {
 }
 
 #[test]
+fn imported_variants_with_one_item_set_keep_independent_modifiers() -> atlasforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    let start = BUILD.find("<ItemSet id=\"4\"").unwrap();
+    let end = BUILD.find("</Items>").unwrap();
+    engine.load_xml(&format!("{}{}", &BUILD[..start], &BUILD[end..]), "Shared gear")?;
+    let life = engine.stats()?.output["Life"];
+    let draft = atlasforge_core::ItemDraft {
+        item: Some(2),
+        text: Some("Rarity: RARE\nGolem Loop\nRuby Ring\nImplicits: 0\n+90 to maximum Life".into()),
+        ..Default::default()
+    };
+    let changed = edit(&mut engine, ItemEdit::Craft { draft }).item.unwrap();
+    assert_ne!(changed, 2);
+    assert_eq!(equipped(&engine.items()?, "Ring 1"), Some(changed));
+    assert!(engine.stats()?.output["Life"] > life);
+    engine.edit_variant(&atlasforge_core::VariantEdit::Select { name: "Bossing".into() })?;
+    assert_eq!(equipped(&engine.items()?, "Ring 1"), Some(2));
+    assert_eq!(engine.stats()?.output["Life"], life);
+    Ok(())
+}
+
+#[test]
+fn editing_an_inactive_trees_jewel_preserves_its_original() -> atlasforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.load_xml(BUILD, "Jewel")?;
+    let jewel = atlasforge_core::ItemDraft { item: Some(6), ..Default::default() };
+    let original = engine.item_draft(&jewel)?.text;
+    let draft = atlasforge_core::ItemDraft {
+        text: Some(original.replace("Mind Stone", "Other Stone")),
+        ..jewel.clone()
+    };
+    let copy = edit(&mut engine, ItemEdit::Craft { draft }).item.unwrap();
+    assert_ne!(copy, 6);
+    assert!(!edit(&mut engine, ItemEdit::Delete { item: 6 }).changed);
+    assert_eq!(engine.item_draft(&jewel)?.text, original);
+    assert!(inventory(&change(&mut engine, ItemEdit::DeleteUnused)).contains(&6));
+    Ok(())
+}
+
+#[test]
 fn manages_item_sets_and_inventory_with_undo() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.load_xml(BUILD, "Item management").expect("load fixture");
@@ -106,6 +146,9 @@ fn manages_item_sets_and_inventory_with_undo() {
     assert_eq!(inventory(&change(&mut engine, ItemEdit::Redo)), kept);
     assert_eq!(equipped(&change(&mut engine, ItemEdit::ItemSet { id: 4 }), "Ring 2"), Some(9));
 
+    let linked = engine.edit_items(&ItemEdit::DeleteItemSet { id: 1 }).unwrap_err();
+    assert!(linked.to_string().contains("Mapping"));
+    engine.edit_variant(&atlasforge_core::VariantEdit::Remove { name: "Mapping".into() }).unwrap();
     change(&mut engine, ItemEdit::DeleteItemSet { id: 1 });
     change(&mut engine, ItemEdit::DeleteItemSet { id: empty.item_set });
     let refused = edit(&mut engine, ItemEdit::DeleteItemSet { id: 4 });

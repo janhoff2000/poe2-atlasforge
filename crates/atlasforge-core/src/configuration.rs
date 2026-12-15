@@ -5,9 +5,20 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Configuration {
     pub active: u32,
+    pub presets: Vec<CampaignPreset>,
     pub sets: Vec<ConfigSet>,
     pub fields: Vec<ConfigField>,
     pub modifiers: Vec<ModifierGroup>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct CampaignPreset {
+    pub name: String,
+    pub level: Option<u32>,
+    pub points: u32,
+    pub values: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -33,6 +44,7 @@ pub struct ConfigField {
     pub options: Vec<String>,
     pub changed: bool,
     pub for_build: bool,
+    pub quest_points: Option<u32>,
 }
 
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -53,6 +65,7 @@ pub struct ModifierGroup {
 pub enum ConfigEdit {
     PointBudget { budget: crate::PointBudget },
     AutomaticPoints,
+    ApplyCampaign { values: std::collections::BTreeMap<String, String>, level: Option<u32> },
     Set { id: String, value: String },
     Activate { id: u32 },
     Create { title: String },

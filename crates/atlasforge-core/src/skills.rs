@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Skills {
+    pub recommended_support_tier: u32,
+    pub support_tier_area_levels: Vec<u32>,
     pub groups: Vec<SocketGroup>,
     pub weapon_icons: std::collections::BTreeMap<String, String>,
     pub spirit: Spirit,

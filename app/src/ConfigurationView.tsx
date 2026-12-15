@@ -2,7 +2,6 @@ import { useId, useState, type ReactElement } from "react";
 import { CircleHelp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -14,53 +13,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Text } from "@/components/ui/text";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { configuration, configurationPreview, editConfiguration, type CalcResult, type ConfigEdit, type ConfigField, type Configuration, type PassivePoints } from "@/engine";
+import { CampaignSettings } from "./CampaignSettings";
+import { setCharacterLevel, configuration, configurationPreview, editConfiguration, type CalcResult, type ConfigEdit, type ConfigField, type Configuration } from "@/engine";
 import { Changes } from "@/tree/NodeTooltip";
 import { useEngine } from "@/use-engine";
 
 type Editor = { edit: (change: ConfigEdit) => void; busy: boolean };
-type SetAction = "create" | "rename" | "copy" | "delete";
-
-function ConfigSets({ data, edit, busy }: Editor & { data: Configuration }) {
-  const [open, setOpen] = useState(false);
-  const [action, setAction] = useState<SetAction>("create");
-  const [name, setName] = useState("");
-  const active = data.sets.find(set => set.id === data.active)?.title ?? "";
-  const actions: SetAction[] = ["create", "copy", "rename", "delete"];
-  function choose(next: SetAction) {
-    setAction(next);
-    setName(next === "rename" ? active : next === "copy" ? active + " (Copy)" : "");
-  }
-  return <HStack gap="xs">
-    <Select disabled={busy} value={String(data.active)} onValueChange={id => edit({ action: "activate", id: Number(id) })}>
-      <SelectTrigger aria-label="Configuration set" size="sm" className="max-w-48"><SelectValue /></SelectTrigger>
-      <SelectContent>{data.sets.map(set => <SelectItem key={set.id} value={String(set.id)}>{set.title}</SelectItem>)}</SelectContent>
-    </Select>
-    <Dialog open={open} onOpenChange={next => { choose("create"); setOpen(next); }}>
-      <DialogTrigger asChild><Button disabled={busy} size="sm" variant="ghost">Manage sets</Button></DialogTrigger>
-      <DialogContent aria-describedby={undefined}>
-        <DialogTitle>Manage configuration sets</DialogTitle>
-        <SegmentedControl label="Set action" options={["New", "Copy", "Rename", "Delete"]} value={actions.indexOf(action)}
-          onChange={i => choose(actions[i])} />
-        <VStack as="form" gap="md" onSubmit={event => {
-          event.preventDefault();
-          edit(action === "delete" ? { action } : { action, title: name.trim() });
-          setOpen(false);
-        }}>
-          {action === "delete" ?
-            <Text>{data.sets.length === 1 ? "Keep at least one configuration set." : `Delete “${active}” and its custom modifiers?`}</Text> :
-            <Input aria-label="Set name" placeholder="Set name" value={name} onChange={e => setName(e.target.value)} />}
-          <HStack gap="sm" justify="end">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={action === "delete" ? data.sets.length === 1 : !name.trim()}>
-              {action === "delete" ? "Delete set" : "Save set"}
-            </Button>
-          </HStack>
-        </VStack>
-      </DialogContent>
-    </Dialog>
-  </HStack>;
-}
 
 function Preview({ field, next, heading, children }: {
   field: ConfigField; next: string | null; heading: string; children?: ReactElement;
@@ -90,10 +48,11 @@ function Field({ field, edit, busy }: Editor & { field: ConfigField }) {
   const id = useId();
   const { label, value, options, kind } = field;
   const change = (next: string) => { if (next !== value) edit({ action: "set", id: field.id, value: next }); };
-  const quest = field.section === "Quest Rewards";
+  const quest = field.section === "Quest Rewards" && field.id !== "resistancePenalty";
   const [reward, ...details] = field.help.split("\n");
-  const description = quest ? details.join("\n") : field.help;
-  const toggle = (child: ReactElement) => kind === "check" ? (
+  const benefit = quest && kind === "check" ? field.quest_points ? `+${field.quest_points} passive points` : details.join(" ") : "";
+  const description = quest ? benefit ? "" : details.join("\n") : field.help;
+  const toggle = (child: ReactElement) => kind === "check" && !field.quest_points ? (
     <Preview field={field} next={String(value !== "true")} heading={value === "true" ? "If disabled" : "If enabled"}>
       {child}
     </Preview>
@@ -106,7 +65,7 @@ function Field({ field, edit, busy }: Editor & { field: ConfigField }) {
           {description && <Button variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground"
             aria-label={`Help for ${label}`} aria-expanded={help} onClick={() => setHelp(!help)}><CircleHelp /></Button>}
         </HStack>
-        {quest && <Text variant="footnote" tone="secondary">{reward}</Text>}
+        {quest && <Text variant="footnote" tone="secondary">{reward}{benefit && " · " + benefit}</Text>}
       </VStack>
       {kind === "check" ? (
         toggle(<Checkbox id={id} disabled={busy} checked={value === "true"} onCheckedChange={checked => change(String(checked))} />)
@@ -169,49 +128,25 @@ function Modifiers({ data, busy, edit }: Editor & { data: Configuration }) {
 
 const custom = "Custom Modifiers";
 const all = "All sections";
-const budgetSection = "Passive point budget";
+const questSection = "Quest Rewards";
 
-export function PointBudgetSettings({ points, busy, edit }: Editor & { points: PassivePoints }) {
-  const manual = points.manual_budget;
-  const totals = { passives: points.level_limit, per_weapon_set: points.set_limit };
-  const over = points.passives.used > points.level_limit || points.weapon_sets.some(set => set.used > points.set_limit);
-  return <VStack gap="sm" padding="md" className="border-t">
-    <HStack gap="sm" justify="between" wrap>
-      <Text weight="medium" variant="subheadline">Quest progress</Text>
-      <SegmentedControl label="Point budget source" options={["PoB estimate", "Manual"]} value={manual ? 1 : 0}
-        optionHint={option => option === "Manual" ? "Use your actual totals across all configuration sets for this build."
-          : "Estimate quest rewards from your character level. Selecting this clears your manual totals."}
-        onChange={i => { if (!busy) edit(i ? { action: "pointBudget", budget: totals } : { action: "automaticPoints" }); }} />
-    </HStack>
-    <Text variant="footnote" tone="secondary">{manual
-      ? "Enter totals including points already spent. These limits autosave with this build and apply to every configuration set."
-      : "PoB estimates quest rewards from your level. Choose Manual if you earned a different number of points."}</Text>
-    <HStack justify="between" gap="sm" wrap>
-      <VStack gap="xs">
-        <Text variant="subheadline">Total passive points</Text>
-        <Text variant="footnote" tone="secondary">{points.passives.used} used · {points.available} unspent</Text>
-      </VStack>
-      {manual ? <NumberStepper label="Total passive points" min={0} max={points.passive_ceiling} maxLength={3}
-        strictMax disabled={busy} value={manual.passives} onCommit={passives => edit({ action: "pointBudget", budget: { ...manual, passives } })} />
-        : <Text>{points.level_limit}</Text>}
-    </HStack>
-    <HStack justify="between" gap="sm" wrap>
-      <VStack gap="xs">
-        <Text variant="subheadline">Weapon set points per set</Text>
-        <Text variant="footnote" tone="secondary">{points.weapon_sets.map((s, i) => `Set ${i + 1} · ${s.used} used`).join("   ")}</Text>
-      </VStack>
-      {manual ? <NumberStepper label="Weapon set points per set" min={0} max={points.weapon_sets[0]?.max} maxLength={3}
-        strictMax disabled={busy} value={manual.per_weapon_set} onCommit={per_weapon_set => edit({ action: "pointBudget", budget: { ...manual, per_weapon_set } })} />
-        : <Text>{points.set_limit}</Text>}
-    </HStack>
-    <Text variant="footnote" tone="secondary">Weapon set points are part of your passive total. Spending 4 in set 1 and 3 in set 2 costs 4 points overall.</Text>
-    {manual && (manual.passives !== points.level_limit || manual.per_weapon_set !== points.set_limit) &&
-      <Text variant="footnote" tone="secondary">Current limits allow {points.level_limit} total and {points.set_limit} per set.</Text>}
-    {over && <Text variant="footnote" className="text-loss">Your tree exceeds this budget. Existing nodes stay allocated until you change them or apply a new plan.</Text>}
+function groupCampaignField(field: ConfigField) {
+  return field.id === "resistancePenalty" ? { ...field, section: questSection, group: "" } : field;
+}
+
+export function PointBudgetSettings({ result, busy, edit, setLevel }: Editor & { result: CalcResult; setLevel: (level: number) => void }) {
+  const { value, error } = useEngine(configuration, [result]);
+  const points = result.allocation.points;
+  if (error) return <Text role="alert" className="text-loss">{error}</Text>;
+  if (!value || !points) return <Text tone="secondary">Loading rewards…</Text>;
+  return <VStack gap="none">
+    <CampaignSettings points={points} data={value} level={result.stats.character.level ?? 1}
+      busy={busy} edit={edit} setLevel={setLevel} />
+    <SettingsRows rows={value.fields.map(groupCampaignField).filter(f => f.section === questSection)} busy={busy} edit={edit} manual={!!points.manual_budget} />
   </VStack>;
 }
 
-function SettingsRows({ rows, edit, busy }: Editor & { rows: ConfigField[] }) {
+function SettingsRows({ rows, edit, busy, manual }: Editor & { rows: ConfigField[]; manual?: boolean }) {
   const blocks: ConfigField[][] = [];
   for (const field of rows) {
     const last = blocks.at(-1);
@@ -225,7 +160,7 @@ function SettingsRows({ rows, edit, busy }: Editor & { rows: ConfigField[] }) {
         {first.group && <HStack gap="none" paddingX="md" paddingY="sm" className="border-t bg-accent/30">
           <Text as="h3" variant="subheadline" weight="medium">{first.group}</Text>
         </HStack>}
-        {block.map(field => <Field key={field.id + field.label} field={field} edit={edit} busy={busy} />)}
+        {block.map(field => <Field key={field.id + field.label} field={field} edit={edit} busy={busy || (!!manual && !!field.quest_points)} />)}
       </VStack>;
     })}
   </HStack>;
@@ -243,11 +178,11 @@ export function ConfigurationView({ result, onResult }: {
   const [failure, setFailure] = useState("");
   const { value: data, error } = useEngine(result ? configuration : null, [result]);
 
-  async function edit(change: ConfigEdit) {
+  async function edit(change: ConfigEdit | number) {
     setBusy(true);
     setFailure("");
     try {
-      onResult(await editConfiguration(change));
+      onResult(await (typeof change === "number" ? setCharacterLevel(change) : editConfiguration(change)));
     } catch (reason) {
       setFailure(String(reason));
     } finally {
@@ -255,9 +190,9 @@ export function ConfigurationView({ result, onResult }: {
     }
   }
 
-  const fields = data?.fields ?? [];
+  const fields = data?.fields.map(groupCampaignField) ?? [];
   const points = result?.allocation.points;
-  const sections = [...(points?.passive_ceiling != null ? [budgetSection] : []), ...new Set(fields.map(field => field.section)), custom];
+  const sections = [...new Set([questSection, ...fields.map(field => field.section)]), custom];
   const current = sections.includes(section) ? section : all;
   const terms = query.toLowerCase().trim().split(/\s+/);
   const matches = (...parts: string[]) => {
@@ -269,7 +204,7 @@ export function ConfigurationView({ result, onResult }: {
   const relevant = matching.filter(f => f.for_build);
   const visible = showAll ? matching : relevant;
   const groups = sections.filter(name => (current === all || name === current) &&
-    (name === budgetSection ? (!changedOnly || !!points?.manual_budget) && matches(budgetSection, "quest rewards progress weapon set points manual total")
+    (name === questSection && !changedOnly && matches("campaign presets quest rewards passive point budget character level") ? true
       : name === custom ? data?.modifiers.some(m => (!changedOnly || m.text.trim()) && matches(custom, m.title, m.text))
       : visible.some(f => f.section === name)));
 
@@ -277,7 +212,6 @@ export function ConfigurationView({ result, onResult }: {
     <VStack as="header" gap="sm" padding="md" className="border-b">
       <HStack gap="sm" justify="between" wrap>
         <Text as="h1" variant="title3">Configuration</Text>
-        {data && <ConfigSets data={data} busy={busy} edit={edit} />}
       </HStack>
       <Text variant="footnote" tone="secondary">Hover a checkbox or dropdown option to preview stat changes. For numbers, press Enter to apply or Esc to cancel.</Text>
       <HStack gap="sm" wrap>
@@ -317,8 +251,9 @@ export function ConfigurationView({ result, onResult }: {
           return <Disclosure key={name} title={name} className="rounded-lg border bg-card"
             open={!collapsed.includes(name)} onOpenChange={open => setCollapsed(open ? collapsed.filter(s => s !== name) : [...collapsed, name])}>
             {name === custom && data && <Modifiers data={data} busy={busy} edit={edit} />}
-            {name === budgetSection && points && <PointBudgetSettings points={points} busy={busy} edit={edit} />}
-            {rows.length > 0 && <SettingsRows rows={rows} edit={edit} busy={busy} />}
+            {name === questSection && data && points && <CampaignSettings data={data} points={points} busy={busy} edit={edit}
+              setLevel={edit} level={result?.stats.character.level ?? 1} />}
+            {rows.length > 0 && <SettingsRows rows={rows} edit={edit} busy={busy} manual={!!points?.manual_budget} />}
           </Disclosure>;
         })}
       </VStack>

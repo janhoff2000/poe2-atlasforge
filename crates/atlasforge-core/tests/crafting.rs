@@ -9,6 +9,64 @@ fn save(engine: &mut Engine, draft: ItemDraft) -> u32 {
 }
 
 #[test]
+fn variant_edits_fork_shared_gear_only_on_change() -> atlasforge_core::Result<()> {
+    use atlasforge_core::VariantEdit;
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.new_build()?;
+    let original = engine.variants()?.remove(0).name;
+    let id = save(&mut engine, ItemDraft {
+        base: Some("Crude Bow".into()), slot: Some("Weapon 1".into()),
+        sockets: Some(1), runes: Some(vec!["Iron Rune".into()]), ..Default::default()
+    });
+    let bow = ItemDraft { item: Some(id), ..Default::default() };
+    let before = engine.item_draft(&bow)?.text;
+    let weapon = |engine: &mut Engine| {
+        engine.items().unwrap().slots.into_iter().find(|s| s.name == "Weapon 1").unwrap()
+    };
+    engine.edit_variant(&VariantEdit::Add { name: "Maps".into(), copy: true, first: None, last: None })?;
+    assert_eq!(weapon(&mut engine).item.unwrap().id, id);
+    assert!(!engine.edit_items(&ItemEdit::Craft { draft: bow.clone() })?.changed);
+    assert!(!engine.edit_items(&ItemEdit::Delete { item: id })?.changed);
+    let edit = ItemDraft {
+        sockets: Some(2), runes: Some(vec!["None".into(), "Adept Rune".into()]), ..bow.clone()
+    };
+    engine.item_draft(&edit)?;
+    assert_eq!(engine.items()?.items.len(), 1);
+    let fork = save(&mut engine, edit);
+    assert_ne!(fork, id);
+    let inventory = engine.items()?.items;
+    let original_row = inventory.iter().find(|row| row.item.id == id).unwrap();
+    assert_eq!(original_row.owners, [original.as_str()]);
+    assert_eq!(original_row.runes, ["Iron Rune"]);
+    let copy = inventory.iter().find(|row| row.item.id == fork).unwrap();
+    assert_eq!(copy.owners, ["Maps"]);
+    assert_eq!(copy.runes, ["None", "Adept Rune"]);
+    assert_eq!(weapon(&mut engine).item.unwrap().id, fork);
+    assert_eq!(weapon(&mut engine).runes, ["None", "Adept Rune"]);
+    engine.edit_items(&ItemEdit::Undo)?;
+    assert_eq!(weapon(&mut engine).runes, ["Iron Rune"]);
+    assert_eq!(engine.items()?.items.len(), 1);
+    engine.edit_items(&ItemEdit::Redo)?;
+    assert_eq!(weapon(&mut engine).item.unwrap().id, fork);
+    assert_eq!(save(&mut engine, ItemDraft { item: Some(fork), sockets: Some(0), ..Default::default() }), fork);
+    assert_eq!(engine.items()?.items.len(), 2);
+    engine.load_xml(&engine.snapshot_xml()?, "Variants")?;
+    assert!(weapon(&mut engine).runes.is_empty());
+    engine.edit_variant(&VariantEdit::Select { name: original })?;
+    assert_eq!(weapon(&mut engine).item.unwrap().id, id);
+    assert_eq!(engine.item_draft(&bow)?.text, before);
+    let inventory_copy = save(&mut engine, ItemDraft {
+        item: Some(fork), sockets: Some(1), ..Default::default()
+    });
+    assert_ne!(inventory_copy, fork);
+    assert_eq!(weapon(&mut engine).item.unwrap().id, id);
+    engine.edit_variant(&VariantEdit::Select { name: "Maps".into() })?;
+    assert_eq!(weapon(&mut engine).item.unwrap().id, fork);
+    assert!(weapon(&mut engine).runes.is_empty());
+    Ok(())
+}
+
+#[test]
 fn drafts_preview_and_commit_pob_item_edits() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.new_build().expect("new build");

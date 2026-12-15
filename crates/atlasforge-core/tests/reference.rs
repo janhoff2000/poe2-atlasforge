@@ -55,11 +55,6 @@ fn matches_path_of_building() {
     engine.new_build().unwrap();
     let stats = engine.stats().unwrap();
     let life = stats.output.get("Life").copied().unwrap_or(0.0);
-    let sidebar_life = stats.display.iter().find(|stat| stat.key == "Life").unwrap();
-    assert!(sidebar_life.details.iter().flat_map(|detail| &detail.lines).any(|line| {
-        line.iter().any(|run| run.color == "#ffffff" && run.text.contains(char::is_numeric))
-            && line.iter().any(|run| run.color == "#b3b3b3")
-    }));
     assert!(stats.display.iter().any(|stat| stat.details.is_empty()));
     assert!(life > 0.0, "a new level-1 build should have life, got {life}");
 
@@ -73,6 +68,19 @@ fn matches_path_of_building() {
         assert_eq!(data.controls.iter().find(|field| field.id == "mode").unwrap().value, i.to_string());
     }
     assert!(engine.edit_calcs("mode", "5").is_err());
+
+    let campaign = engine.configuration().unwrap();
+    let epilogue = campaign.presets.into_iter().find(|p| p.name == "Epilogue complete").unwrap();
+    engine.edit_configuration(&atlasforge_core::ConfigEdit::ApplyCampaign {
+        values: epilogue.values, level: epilogue.level,
+    }).unwrap();
+    let stats = engine.stats().unwrap();
+    assert!(stats.output["Life"] > life);
+    let sidebar_life = stats.display.iter().find(|stat| stat.key == "Life").unwrap();
+    assert!(sidebar_life.details.iter().flat_map(|detail| &detail.lines).any(|line| {
+        line.iter().any(|run| run.color == "#ffffff" && run.text.contains(char::is_numeric))
+            && line.iter().any(|run| run.color == "#b3b3b3")
+    }));
 
     if builds.is_empty() {
         eprintln!("no reference builds in {} yet: only the smoke test ran", dir.display());
@@ -107,6 +115,8 @@ fn matches_path_of_building() {
         assert_eq!(engine.stats().unwrap().output, stats.output, "preview changed {name}");
         let options = engine.export_options().unwrap();
         let plan = atlasforge_core::PlannerExport {
+            guide: false, variant: None,
+            link: String::new(), uniques: true, stages: vec![],
             name: name.clone(), author: "Test".into(), description: String::new(),
             generated: options.generated, tree: options.tree, skill: options.skill, item: options.item,
             path: engine.planner_path(name, options.tree).unwrap(), all: false,

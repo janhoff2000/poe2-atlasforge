@@ -12,6 +12,39 @@ fn user_groups(skills: &Skills) -> Vec<&atlasforge_core::SocketGroup> {
 }
 
 #[test]
+fn gem_slot_warning_uses_resolved_grants_and_tracks_edits() {
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    let layout = engine.tree_layout().unwrap();
+    let class = layout.classes.iter().find(|class| class.name == "Duelist").unwrap();
+    engine.create_build("Granted skills", class.id, Some("Master at Arms")).unwrap();
+    let node = layout.nodes.iter().find(|n| n.name == "Formative Years").unwrap();
+    let choice = engine.node_choices(node.id).unwrap()[0].index;
+    assert!(engine.toggle_node(node.id, Some(choice)).unwrap().changed);
+    let gem = engine.gem_list().unwrap().into_iter().find(|g| g.name == "Fireball" && !g.legacy).unwrap();
+    let add = |engine: &mut Engine| edit(engine, SkillEdit::NewGroupWithGem { gem_id: gem.id.clone() });
+    let warnings = |engine: &mut Engine| engine.tree_allocation().unwrap().points.unwrap().warnings
+        .into_iter().filter(|line| line.contains("too many gem groups")).collect::<Vec<_>>();
+    for _ in 0..9 {
+        add(&mut engine);
+    }
+    let saved = engine.snapshot_xml().unwrap();
+    assert!(saved.contains("source=\"Tree:"));
+    engine.load_xml(&saved, "Granted skills").unwrap();
+    assert_eq!(user_groups(&engine.skills().unwrap()).len(), 9);
+    assert!(warnings(&mut engine).is_empty());
+    add(&mut engine);
+    let excess = warnings(&mut engine);
+    assert_eq!(excess.len(), 1);
+    assert!(excess[0].contains("You have 10 "));
+    engine.load_xml(&engine.snapshot_xml().unwrap(), "Over limit").unwrap();
+    assert_eq!(warnings(&mut engine), excess);
+    let group = engine.skills().unwrap().groups.iter().position(|g| g.deletable).unwrap() as u32;
+    edit(&mut engine, SkillEdit::Group { group, enabled: Some(false), full_dps: None, label: None });
+    assert!(warnings(&mut engine).is_empty());
+}
+
+#[test]
 fn gem_catalog_exposes_pob_cutting_data() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.new_build().expect("new build");
@@ -41,6 +74,10 @@ fn spirit_tracks_equipment_and_active_reservations() {
     let mut engine = Engine::new(&EngineConfig::default()).expect("engine starts");
     engine.new_build().expect("new build");
     let spirit = |engine: &mut Engine| engine.skills().expect("skills").spirit;
+    let rewards = engine.configuration().unwrap().presets.into_iter().find(|p| p.name == "Epilogue complete").unwrap();
+    engine.edit_configuration(&atlasforge_core::ConfigEdit::ApplyCampaign {
+        values: rewards.values, level: rewards.level,
+    }).unwrap();
     assert_eq!(spirit(&mut engine), Spirit { total: 100.0, reserved: 0.0, remaining: 100.0 });
 
     let gems = engine.gem_list().expect("gem list");

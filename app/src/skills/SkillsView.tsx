@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LabeledCheckbox } from "./LabeledCheckbox";
 import { GemHover } from "./GemTooltip";
+import { NoteButton } from "@/notes/Notes";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { HStack, Spacer, VStack } from "@/components/ui/layout";
@@ -40,7 +41,9 @@ import { useEngine } from "@/use-engine";
 import { GemIcon, GroupIcon } from "./GemIcon";
 import { useSkills } from "./SkillData";
 import { GemPicker, type PickerTarget } from "./GemPicker";
-import { SkillGemIllustration } from "./SkillOrb";
+import { EmptySkills } from "./EmptySkills";
+
+const newSkill: PickerTarget = { group: null, supports: false };
 import { SpiritBalance } from "./SpiritBalance";
 
 /**
@@ -54,7 +57,7 @@ export function SkillsView({
   about,
   onResult,
 }: {
-  initialGroup?: number;
+  initialGroup?: number | "new";
   /** The build as last calculated; the skills are read again whenever it changes. */
   result: CalcResult | null;
   /** What the screen is for, in a sentence. */
@@ -62,8 +65,8 @@ export function SkillsView({
   onResult: (result: CalcResult) => void;
 }) {
   const { value: skills, error: skillsError, set: setSkills } = useSkills();
-  const [picker, setPicker] = useState<PickerTarget | null>(null);
-  const [selected, setSelected] = useState<number | null>(initialGroup ?? null);
+  const [picker, setPicker] = useState<PickerTarget | null>(initialGroup === "new" ? newSkill : null);
+  const [selected, setSelected] = useState<number | null>(typeof initialGroup === "number" ? initialGroup : null);
   const [notice, setNotice] = useState<string | null>(null);
   const [preferredWidth, setListWidth] = useStoredWidth("atlasforge.skills.listWidth", LIST_WIDTH.default);
   const workspace = useRef<HTMLElement>(null);
@@ -158,7 +161,7 @@ export function SkillsView({
           <IconButton label="Redo" shortcut="Ctrl+Y" disabled={!skills?.can_redo} onClick={() => run({ kind: "redo" })}>
             <Redo2 />
           </IconButton>
-          <IconButton label="New skill" disabled={!skills} onClick={() => setPicker({ group: null, supports: false })}>
+          <IconButton label="New skill" disabled={!skills} onClick={() => setPicker(newSkill)}>
             <Plus />
           </IconButton>
         </HStack>
@@ -244,19 +247,7 @@ export function SkillsView({
                 onEdit={run}
               />
             ) : (
-              <VStack gap="lg" align="center" justify="center" className="min-h-[86cqh]">
-                <SkillGemIllustration />
-                <VStack gap="sm" align="center" className="max-w-72">
-                  <Text variant="title3" as="h2">
-                    Add your first skill
-                  </Text>
-                  <Text variant="subheadline" tone="secondary" align="center">{about}</Text>
-                </VStack>
-                <Button onClick={() => setPicker({ group: null, supports: false })}>
-                  <Plus />
-                  New skill
-                </Button>
-              </VStack>
+              <EmptySkills description={about} onAdd={() => setPicker(newSkill)} />
             )}
           </VStack>
         </VStack>
@@ -609,6 +600,7 @@ type GemEditProps = Pick<GemRowProps, "gem" | "group" | "index" | "onEdit">;
 function GemActions({ gem, group, index, onEdit, state }: GemRowProps) {
   return (
     <HStack gap="xs" className="shrink-0">
+      <NoteButton target={{ kind: "gem", group, gem: index }} />
       <EnabledToggle gem={gem} state={state} onChange={(enabled) => gemEdit(group, index, onEdit)({ enabled })} />
       <RemoveGem gem={gem} onRemove={() => onEdit({ kind: "remove_gem", group, gem: index })} />
     </HStack>
@@ -631,7 +623,7 @@ function GemSettings({ gem, group, index, onEdit }: GemEditProps) {
   return (
     <HStack gap="lg" align="end" wrap>
       {showLevel && (
-        <Field label="Level">
+        <Field label="Gem level">
           <NumberStepper
             value={gem.level}
             min={1}

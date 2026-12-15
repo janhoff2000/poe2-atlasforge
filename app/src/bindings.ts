@@ -17,11 +17,14 @@ export const commands = {
 	createBuild: (name: string, classId: number, ascendancy: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("create_build", { name, classId, ascendancy }, options),
 	/** Loads a PoB build code or build XML. */
 	loadBuild: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("load_build", { code }, options),
-	exportOptions: (options?: InvokeOptions) => __TAURI_INVOKE<ExportOptions>("export_options", undefined, options),
+	exportOptions: (options?: InvokeOptions) => __TAURI_INVOKE<ExportOptions_Serialize>("export_options", undefined, options),
+	editVariant: (edit: VariantEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_variant", { edit }, options),
+	editNote: (target: NoteTarget, text: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_note", { target, text }, options),
 	exportCode: (support: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_code", { support }, options),
 	shareCode: (site: string, code: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("share_code", { site, code }, options),
 	plannerPath: (name: string, tree: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("planner_path", { name, tree }, options),
-	exportPlanner: (plan: PlannerExport, replace: string[], options?: InvokeOptions) => __TAURI_INVOKE<ExportResult>("export_planner", { plan, replace }, options),
+	previewPlanner: (plan: PlannerExport_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("preview_planner", { plan }, options),
+	exportPlanner: (plan: PlannerExport_Deserialize, replace: string[], options?: InvokeOptions) => __TAURI_INVOKE<ExportResult>("export_planner", { plan, replace }, options),
 	openPlannerFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_planner_folder", { path }, options),
 	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
@@ -53,9 +56,9 @@ export const commands = {
 	editTree: (action: TreeEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize | null>("edit_tree", { action }, options),
 	calculations: (options?: InvokeOptions) => __TAURI_INVOKE<Calculations_Serialize>("calculations", undefined, options),
 	editCalcs: (field: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_calcs", { field, value }, options),
-	configuration: (options?: InvokeOptions) => __TAURI_INVOKE<Configuration>("configuration", undefined, options),
+	configuration: (options?: InvokeOptions) => __TAURI_INVOKE<Configuration_Serialize>("configuration", undefined, options),
 	configurationPreview: (id: string, value: string, options?: InvokeOptions) => __TAURI_INVOKE<StatChange_Serialize[]>("configuration_preview", { id, value }, options),
-	editConfiguration: (edit: ConfigEdit, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_configuration", { edit }, options),
+	editConfiguration: (edit: ConfigEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("edit_configuration", { edit }, options),
 	/** The Skills tab's socket groups and main skill. */
 	skills: (options?: InvokeOptions) => __TAURI_INVOKE<Skills_Serialize>("skills", undefined, options),
 	/** The gems PoB's gem picker offers. */
@@ -189,6 +192,22 @@ export type BuildLibrary_Serialize = {
 	error: string | null,
 };
 
+export type BuildNote = BuildNote_Serialize | BuildNote_Deserialize;
+
+export type BuildNote_Deserialize = {
+	target: NoteTarget,
+	label: string,
+	text: string,
+	generated?: string | null,
+};
+
+export type BuildNote_Serialize = {
+	target: NoteTarget,
+	label: string,
+	text: string,
+	generated: string | null,
+};
+
 /**  A calculated build, as returned by the engine's `af_stats` (lua/api.lua). */
 export type BuildStats = BuildStats_Serialize | BuildStats_Deserialize;
 
@@ -208,6 +227,32 @@ export type BuildStats_Serialize = {
 	display: DisplayStat_Serialize[],
 	/**  Every numeric top-level output value (`Life`, `TotalDPS`, `FireResist`, ...). */
 	output: { [key in string]: number },
+};
+
+export type BuildVariant = BuildVariant_Serialize | BuildVariant_Deserialize;
+
+export type BuildVariant_Deserialize = {
+	name: string,
+	first?: number | null,
+	last?: number | null,
+	active: boolean,
+	combined: boolean,
+	tree: number,
+	skill: number,
+	item: number,
+	separate_reason?: string | null,
+};
+
+export type BuildVariant_Serialize = {
+	name: string,
+	first: number | null,
+	last: number | null,
+	active: boolean,
+	combined: boolean,
+	tree: number,
+	skill: number,
+	item: number,
+	separate_reason: string | null,
 };
 
 export type CalcCell = CalcCell_Serialize | CalcCell_Deserialize;
@@ -274,6 +319,8 @@ export type CalcResult = CalcResult_Serialize | CalcResult_Deserialize;
 
 /**  What every calculating command returns to the UI. */
 export type CalcResult_Deserialize = {
+	variants: BuildVariant_Deserialize[],
+	notes: BuildNote_Deserialize[],
 	build_name: string,
 	stats: BuildStats_Deserialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
@@ -284,6 +331,8 @@ export type CalcResult_Deserialize = {
 
 /**  What every calculating command returns to the UI. */
 export type CalcResult_Serialize = {
+	variants: BuildVariant_Serialize[],
+	notes: BuildNote_Serialize[],
 	build_name: string,
 	stats: BuildStats_Serialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
@@ -346,6 +395,22 @@ export type Calculations_Deserialize = {
 export type Calculations_Serialize = {
 	controls: CalcControl[],
 	sections: CalcSection_Serialize[],
+};
+
+export type CampaignPreset = CampaignPreset_Serialize | CampaignPreset_Deserialize;
+
+export type CampaignPreset_Deserialize = {
+	name: string,
+	level?: number | null,
+	points: number,
+	values: { [key in string]: string },
+};
+
+export type CampaignPreset_Serialize = {
+	name: string,
+	level: number | null,
+	points: number,
+	values: { [key in string]: string },
 };
 
 export type CatalogItem = CatalogItem_Serialize | CatalogItem_Deserialize;
@@ -491,7 +556,7 @@ export type Comparison_Deserialize = {
 	metrics: string[],
 	allocation?: TreeAllocation_Deserialize | null,
 	calcs: Calculations_Deserialize[],
-	configs: Configuration[],
+	configs: Configuration_Deserialize[],
 };
 
 export type Comparison_Serialize = {
@@ -503,12 +568,18 @@ export type Comparison_Serialize = {
 	metrics: string[],
 	allocation: TreeAllocation_Serialize | null,
 	calcs: Calculations_Serialize[],
-	configs: Configuration[],
+	configs: Configuration_Serialize[],
 };
 
-export type ConfigEdit = { action: "pointBudget"; budget: PointBudget } | { action: "automaticPoints" } | { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
+export type ConfigEdit = ConfigEdit_Serialize | ConfigEdit_Deserialize;
 
-export type ConfigField = {
+export type ConfigEdit_Deserialize = { action: "pointBudget"; budget: PointBudget } | { action: "automaticPoints" } | { action: "applyCampaign"; values: { [key in string]: string }; level?: number | null } | { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
+
+export type ConfigEdit_Serialize = { action: "pointBudget"; budget: PointBudget } | { action: "automaticPoints" } | { action: "applyCampaign"; values: { [key in string]: string }; level: number | null } | { action: "set"; id: string; value: string } | { action: "activate"; id: number } | { action: "create"; title: string } | { action: "copy"; title: string } | { action: "rename"; title: string } | { action: "delete" } | { action: "addGroup" } | { action: "removeGroup"; index: number } | { action: "updateGroup"; index: number; group: ModifierGroup };
+
+export type ConfigField = ConfigField_Serialize | ConfigField_Deserialize;
+
+export type ConfigField_Deserialize = {
 	id: string,
 	section: string,
 	group: string,
@@ -520,6 +591,22 @@ export type ConfigField = {
 	options: string[],
 	changed: boolean,
 	for_build: boolean,
+	quest_points?: number | null,
+};
+
+export type ConfigField_Serialize = {
+	id: string,
+	section: string,
+	group: string,
+	label: string,
+	help: string,
+	kind: string,
+	value: string,
+	placeholder: string,
+	options: string[],
+	changed: boolean,
+	for_build: boolean,
+	quest_points: number | null,
 };
 
 export type ConfigSet = {
@@ -527,10 +614,21 @@ export type ConfigSet = {
 	title: string,
 };
 
-export type Configuration = {
+export type Configuration = Configuration_Serialize | Configuration_Deserialize;
+
+export type Configuration_Deserialize = {
 	active: number,
+	presets: CampaignPreset_Deserialize[],
 	sets: ConfigSet[],
-	fields: ConfigField[],
+	fields: ConfigField_Deserialize[],
+	modifiers: ModifierGroup[],
+};
+
+export type Configuration_Serialize = {
+	active: number,
+	presets: CampaignPreset_Serialize[],
+	sets: ConfigSet[],
+	fields: ConfigField_Serialize[],
 	modifiers: ModifierGroup[],
 };
 
@@ -594,7 +692,28 @@ export type DisplayStat_Serialize = {
 	color: string | null,
 };
 
-export type ExportOptions = {
+export type EquippedSupport = {
+	index: number,
+	name: string,
+};
+
+export type ExportOptions = ExportOptions_Serialize | ExportOptions_Deserialize;
+
+export type ExportOptions_Deserialize = {
+	loadouts: PlannerLoadout_Deserialize[],
+	sites: string[],
+	support: boolean,
+	generated: boolean,
+	trees: ExportSet[],
+	skills: ExportSet[],
+	items: ExportSet[],
+	tree: number,
+	skill: number,
+	item: number,
+};
+
+export type ExportOptions_Serialize = {
+	loadouts: PlannerLoadout_Serialize[],
 	sites: string[],
 	support: boolean,
 	generated: boolean,
@@ -1079,12 +1198,16 @@ export type ItemEdit_Serialize = { kind: "craft"; draft: ItemDraft_Serialize } |
 export type ItemEntry = ItemEntry_Serialize | ItemEntry_Deserialize;
 
 export type ItemEntry_Deserialize = {
+	owners: string[],
+	runes: string[],
 	item: ItemSummary_Deserialize,
 	/**  The slot of the active item set it is in. */
 	slot?: string | null,
 };
 
 export type ItemEntry_Serialize = {
+	owners: string[],
+	runes: string[],
 	item: ItemSummary_Serialize,
 	/**  The slot of the active item set it is in. */
 	slot: string | null,
@@ -1461,6 +1584,8 @@ export type NodeTooltip = {
 	skills: TooltipLine[],
 };
 
+export type NoteTarget = { kind: "general" } | { kind: "node"; id: number } | { kind: "gem"; group: number; gem: number } | { kind: "slot"; slot: string };
+
 export type Offer = {
 	version: string,
 	app_bytes: number,
@@ -1502,6 +1627,11 @@ export type PassivePoints = PassivePoints_Serialize | PassivePoints_Deserialize;
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
 export type PassivePoints_Deserialize = {
 	manual_budget?: PointBudget | null,
+	level_points: number,
+	quest_points: number,
+	imported_quest_minimum?: number | null,
+	suggested_campaign?: string | null,
+	automatic_level: boolean,
 	passive_ceiling: number,
 	level_limit: number,
 	available: number,
@@ -1526,6 +1656,11 @@ export type PassivePoints_Deserialize = {
 /**  The points counter in PoB's top bar and its tooltip (`passivePoints` in lua/api.lua). */
 export type PassivePoints_Serialize = {
 	manual_budget: PointBudget | null,
+	level_points: number,
+	quest_points: number,
+	imported_quest_minimum: number | null,
+	suggested_campaign: string | null,
+	automatic_level: boolean,
 	passive_ceiling: number,
 	level_limit: number,
 	available: number,
@@ -1553,10 +1688,19 @@ export type Plan = {
 	values: number[],
 	score: number,
 	nodes: PassivePick[],
+	removed: EquippedSupport[],
+	enabled: EquippedSupport[],
 	gems: SupportPick[],
 };
 
-export type PlannerExport = {
+export type PlannerExport = PlannerExport_Serialize | PlannerExport_Deserialize;
+
+export type PlannerExport_Deserialize = {
+	guide: boolean,
+	variant?: string | null,
+	link: string,
+	uniques: boolean,
+	stages: PlannerStage[],
 	name: string,
 	author: string,
 	description: string,
@@ -1566,6 +1710,47 @@ export type PlannerExport = {
 	item: number,
 	path: string,
 	all: boolean,
+};
+
+export type PlannerExport_Serialize = {
+	guide: boolean,
+	variant: string | null,
+	link: string,
+	uniques: boolean,
+	stages: PlannerStage[],
+	name: string,
+	author: string,
+	description: string,
+	generated: boolean,
+	tree: number,
+	skill: number,
+	item: number,
+	path: string,
+	all: boolean,
+};
+
+export type PlannerLoadout = PlannerLoadout_Serialize | PlannerLoadout_Deserialize;
+
+export type PlannerLoadout_Deserialize = {
+	name: string,
+	tree?: number | null,
+	skill?: number | null,
+	item?: number | null,
+};
+
+export type PlannerLoadout_Serialize = {
+	name: string,
+	tree: number | null,
+	skill: number | null,
+	item: number | null,
+};
+
+export type PlannerStage = {
+	first: number,
+	last: number,
+	tree: number,
+	skill: number,
+	item: number,
 };
 
 export type PointBudget = {
@@ -1656,6 +1841,8 @@ export type SearchRequest_Deserialize = {
 	points: number,
 	supports: number,
 	replace_supports: boolean,
+	include_lineage?: boolean | null,
+	max_support_tier?: number | null,
 	time_ms: number,
 	exhaustive?: boolean | null,
 	support_ids?: string[] | null,
@@ -1672,6 +1859,8 @@ export type SearchRequest_Serialize = {
 	points: number,
 	supports: number,
 	replace_supports: boolean,
+	include_lineage?: boolean,
+	max_support_tier?: number,
 	time_ms: number,
 	exhaustive?: boolean,
 	support_ids?: string[],
@@ -1691,7 +1880,6 @@ export type SearchResult_Deserialize = {
 	exhaustive: boolean,
 	cancelled: boolean,
 	candidates: number,
-	removed: string[],
 	plans: Plan[],
 };
 
@@ -1707,7 +1895,6 @@ export type SearchResult_Serialize = {
 	exhaustive: boolean,
 	cancelled: boolean,
 	candidates: number,
-	removed: string[],
 	plans: Plan[],
 };
 
@@ -1777,6 +1964,8 @@ export type SkillsChange_Serialize = {
 
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
 export type Skills_Deserialize = {
+	recommended_support_tier: number,
+	support_tier_area_levels: number[],
 	groups: SocketGroup_Deserialize[],
 	weapon_icons: { [key in string]: string },
 	spirit: Spirit,
@@ -1790,6 +1979,8 @@ export type Skills_Deserialize = {
 
 /**  Every socket group of the active skill set (`af_skills` in lua/api.lua). */
 export type Skills_Serialize = {
+	recommended_support_tier: number,
+	support_tier_area_levels: number[],
 	groups: SocketGroup_Serialize[],
 	weapon_icons: { [key in string]: string },
 	spirit: Spirit,
@@ -2147,6 +2338,12 @@ export type TreeNode_Serialize = {
 	effect: string | null,
 	effect_size: number,
 };
+
+export type VariantEdit = VariantEdit_Serialize | VariantEdit_Deserialize;
+
+export type VariantEdit_Deserialize = { kind: "select"; name: string } | { kind: "remove"; name: string } | { kind: "add"; name: string; copy: boolean; first?: number | null; last?: number | null } | { kind: "create"; name: string; source: string; tree: boolean; items: boolean; skills: boolean; config: boolean; first?: number | null; last?: number | null } | { kind: "update"; previous: string; name: string; first?: number | null; last?: number | null };
+
+export type VariantEdit_Serialize = { kind: "select"; name: string } | { kind: "remove"; name: string } | { kind: "add"; name: string; copy: boolean; first: number | null; last: number | null } | { kind: "create"; name: string; source: string; tree: boolean; items: boolean; skills: boolean; config: boolean; first: number | null; last: number | null } | { kind: "update"; previous: string; name: string; first: number | null; last: number | null };
 
 /**  One of PoB's Set checkboxes on a socket group. */
 export type WeaponSet = WeaponSet_Serialize | WeaponSet_Deserialize;

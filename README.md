@@ -1,6 +1,6 @@
 # Atlasforge
 
-Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**. Plan a character, try different gear and support gems, and see how each change affects your damage and defences before spending anything in game.
+Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**. Plan your character from campaign to endgame, compare upgrades and take your guide into the game.
 
 **[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues)
 
@@ -8,36 +8,34 @@ Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**.
 
 ## Getting started
 
-Choose the file ending in `-setup.exe` on the releases page. You don’t need a separate installation of [Path of Building for PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
+Download the file ending in `-setup.exe`. Atlasforge includes the [Path of Building for PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) calculation engine.
 
-Select **Create build** to start a character, or **Open build** to load a save or paste a PoB code or link. Atlasforge autosaves your edits. When you edit a Path of Building save, Atlasforge creates its own copy and leaves the original intact.
+Select **Create build** to start fresh or **Open build** to load a save, PoB code or link. Atlasforge autosaves your edits and keeps original PoB saves intact.
+
+## One build, multiple variants
+
+Use **Variants** to keep leveling stages, budget gear and bossing setups in one build. Duplicate a variant to try changes safely. Switching variants updates your gear, runes, skills, passive tree, configuration and stats together.
+
+Set guide levels such as **1–20** and **21–40** to combine compatible stages in one PoE2 `.build` file. Leave the levels blank to export an alternative separately.
 
 ## What you can do
 
 | Screen | Features |
 | --- | --- |
-| **Home** | Review your main skill, equipment, skill groups and key passives together. |
-| **Tree** | Search the passive tree, preview stat changes and allocate points. |
-| **Skills** | Set your main skill and compare support gems. |
-| **Items** | Equip and edit gear, or paste an item from the game to compare it with what you’re wearing. |
-| **Calculators** | Inspect the breakdown behind your damage, defences and other stats. |
-| **Configuration** | Set enemy conditions and active buffs to model a specific fight. |
-| **Compare** | Compare builds side by side and overlay passive trees from the same tree version. |
-| **Optimize** | Find passive paths and support gems for up to three goals, such as damage and effective HP, within your point budget. |
-| **Party** | Import a support build and see how party effects change your stats. |
-| **Export build** | Share a PoB code or save a file for the in-game planner. |
-
-**Notes** appears in the sidebar but hasn’t been implemented yet.
-
-## Passive tree
-
-The highlighted paths show where the Knight from the Home screenshot spent 115 passive points. Hover over a node to preview how it would change your stats.
+| **Home** | Review your main skill, gear, key passives and stats at a glance. |
+| **Tree** | Search passives, preview stat changes and plan weapon sets. |
+| **Skills & Items** | Compare supports, edit gear and runes, or paste an item from the game. |
+| **Notes** | Write formatted guides. Shift + right-click a passive, gem or equipment slot to add an in-game tip. |
+| **Configuration** | Apply campaign presets, adjust quest rewards and buffs, or save your own preset. |
+| **Calculators** | See how your damage and defences are calculated. |
+| **Compare** | Compare builds side by side and overlay matching tree versions. |
+| **Optimize** | Compare ranked plans for passives and supports. Lock gems, limit tiers and opt into Lineage gems. |
+| **Party** | Import a support build to see how party effects change your stats. |
+| **Export build** | Share a PoB code or link, or save a guide to the detected PoE2 planner folder. |
 
 ![Atlasforge passive tree with the Knight’s allocated paths highlighted and Sunder stats on the right](docs/screenshots/passive-tree.jpg)
 
-## Updates
-
-Atlasforge checks for updates automatically. To check now, select **Check for updates** in the sidebar. When a new version is available, choose **Download**, then **Restart & update** when you’re ready.
+Atlasforge checks for updates automatically. You can also select **Check for updates** in the sidebar.
 
 ---
 

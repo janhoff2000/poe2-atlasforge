@@ -49,6 +49,10 @@ pub struct SearchRequest {
     pub points: u32,
     pub supports: u32,
     pub replace_supports: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_lineage: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_support_tier: Option<u32>,
     pub time_ms: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exhaustive: Option<bool>,
@@ -71,7 +75,6 @@ pub struct SearchResult {
     pub exhaustive: bool,
     pub cancelled: bool,
     pub candidates: u32,
-    pub removed: Vec<String>,
     pub plans: Vec<Plan>,
 }
 
@@ -84,7 +87,17 @@ pub struct Plan {
     pub values: Vec<f64>,
     pub score: f64,
     pub nodes: Vec<PassivePick>,
+    pub removed: Vec<EquippedSupport>,
+    pub enabled: Vec<EquippedSupport>,
     pub gems: Vec<SupportPick>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct EquippedSupport {
+    pub index: u32,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -77,6 +77,8 @@ pub struct ItemSummary {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct ItemEntry {
+    pub owners: Vec<String>,
+    pub runes: Vec<String>,
     pub item: ItemSummary,
     /// The slot of the active item set it is in.
     pub slot: Option<String>,

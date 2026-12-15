@@ -343,6 +343,10 @@ export class TreeRenderer {
     gl.bindVertexArray(null);
   }
 
+  visibleNode(id: number) {
+    return this.visible.has(id) ? this.nodesById.get(id) : undefined;
+  }
+
   /** The node under a tree-space point, with a few pixels of slack so small nodes stay easy to hit. */
   nodeAt(x: number, y: number, zoom: number): TreeNode | null {
     let best: TreeNode | null = null;

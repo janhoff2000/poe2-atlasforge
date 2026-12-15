@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { version } from "../package.json";
 import { UpdateNotice } from "./UpdateNotice";
+import { NoteProvider, NotesView } from "./notes/Notes";
 import {
   Calculator,
   ChevronDown,
@@ -17,17 +18,20 @@ import {
   Shirt,
   SlidersHorizontal,
   Trash2,
+  TriangleAlert,
   Users,
   UserRoundPlus,
   ScanSearch,
 } from "lucide-react";
 import { OptimizeView, type SearchMode } from "./OptimizeView";
+import { pointSummary } from "./point-summary";
 import { SkillOrb } from "./skills/SkillOrb";
 import { CalcsView } from "./calcs/CalcsView";
 import { calculatorsLabel } from "./calcs/label";
 import { ConfigurationView } from "./ConfigurationView";
 import { PartyView } from "./PartyView";
-import { ExportView } from "./ExportView";
+import { ExportView, type Draft } from "./ExportView";
+import { Variants } from "./Variants";
 import { CompareView } from "./compare/CompareView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +47,6 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { HStack, Spacer, Stack, VStack } from "@/components/ui/layout";
-import { ListRow } from "@/components/ui/list-row";
 import { NavItem } from "@/components/ui/nav-item";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Text } from "@/components/ui/text";
@@ -54,6 +57,7 @@ import { HomeView } from "./HomeView";
 import { SkillsView } from "@/skills/SkillsView";
 import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
 import { SkillProvider } from "@/skills/SkillData";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   CalcResult,
@@ -131,7 +135,7 @@ const allScreens = [...screenGroups.flat(), ...buildScreens];
 export default function App() {
   const [result, setResult] = useState<CalcResult | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "ready" });
-  const [destination, setDestination] = useState<{ id: string; slot?: string; group?: number }>(openScreen);
+  const [destination, setDestination] = useState<{ id: string; slot?: string; group?: number | "new"; node?: number }>(openScreen);
   const screenId = destination.id;
   const [searchMode, setSearchMode] = useState<SearchMode>("Both");
   function navigate(id: string, mode: SearchMode = "Both") {
@@ -139,6 +143,8 @@ export default function App() {
     setDestination({ id });
   }
   const [buildId, setBuildId] = useState(0);
+  const [variantRevision, setVariantRevision] = useState(0);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [characterMode, setCharacterMode] = useState<CharacterMode | null>(null);
@@ -154,6 +160,7 @@ export default function App() {
     setStatus({ kind: "busy", message });
     try {
       setResult(await action());
+      setDraft(null);
       setBuildId(id => id + 1);
       setStatus({ kind: "ready" });
       setDestination(homeScreen);
@@ -252,6 +259,11 @@ export default function App() {
 
       <VStack as="main" fill aria-label={screen.label} className="overflow-hidden rounded-lg border bg-card">
         {result && <BuildHeader
+          variants={<Variants key={buildId} variants={result.variants} disabled={!canEdit} onResult={updated => {
+            setResult(updated);
+            setVariantRevision(value => value + 1);
+            setDestination({ id: screen.id });
+          }} />}
           onOptimize={canEdit && (screen.id === "tree" || screen.id === "skills")
             ? () => navigate("optimize", screen.id === "tree" ? "Passives" : "Supports") : undefined}
           onAscendancy={canEdit ? () => setCharacterMode("ascendancy") : undefined}
@@ -259,13 +271,19 @@ export default function App() {
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
         />}
-        <SkillProvider key={buildId} result={result}>
+
+        <SkillProvider key={buildId + "-" + variantRevision} result={result}>
+          <NoteProvider result={result} onResult={setResult}>
           <HStack fill align="stretch" className="min-h-0">
             <VStack fill className="min-h-0 min-w-0">
               <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
               {result && <PartyView key={buildId} active={screen.id === "party"} about={screen.about} onResult={setResult} />}
+              {result && screen.id === exportScreen.id && status.kind !== "busy" &&
+                <ExportView result={result} draft={draft} setDraft={setDraft} />}
+
               {screen.id === "calcs" || screen.id === "party" ? null : screen.id === openScreen.id ? (
                 <OpenBuildView
+                  columnsFrom={result ? "xl" : "lg"}
                   saved={saved}
                   error={savedError}
                   status={status}
@@ -280,14 +298,16 @@ export default function App() {
                   onPasteCode={() => setCodeOpen(true)}
                 />
               ) : !result ? null : screen.id === exportScreen.id ? (
-                status.kind !== "busy" ? <ExportView key={buildId} name={result.build_name} result={result} /> :
-                  <Text role="status">{status.message}</Text>
+                status.kind === "busy" ? <Text role="status">{status.message}</Text> : null
               ) : screen.id === homeScreen.id ? (
                 <HomeView result={result} layout={layout} about={screen.about} onOpen={setDestination}
                   points={result.allocation.points && <PointsCounter points={result.allocation.points} />} />
+              ) : screen.id === "notes" ? (
+                <NotesView onOpen={setDestination} />
               ) : screen.id === "tree" ? (
                 layout?.version === result.allocation.version ? (
-                  <PassiveTreeView layout={layout} allocation={result.allocation} onResult={setResult} />
+                  <PassiveTreeView layout={layout} allocation={result.allocation} onResult={setResult}
+                    focusIds={destination.node !== undefined ? new Set([destination.node]) : undefined} />
                 ) : (
                   <NotBuiltYet screen={screen} note="Loading the tree…" />
                 )
@@ -307,6 +327,7 @@ export default function App() {
             </VStack>
             {result && <StatColumn key={buildId} result={result} status={status} onResult={setResult} />}
           </HStack>
+          </NoteProvider>
         </SkillProvider>
       </VStack>
 
@@ -477,12 +498,14 @@ function BuildProfile({ name, result, layout }: { name: string; result: CalcResu
  * PoB's points counter too.
  */
 function BuildHeader({
+  variants,
   onOptimize,
   onAscendancy,
   buildName,
   result,
   points,
 }: {
+  variants: React.ReactNode;
   onAscendancy?: () => void;
   onOptimize?: () => void;
   buildName: string;
@@ -491,58 +514,96 @@ function BuildHeader({
 }) {
   const character = result?.stats.character;
   return (
-    <Stack as="header" axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "stretch", lg: "center" }}
+    <Stack as="header" wrap axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "stretch", lg: "center" }}
       justify={{ base: "center", lg: "between" }} gap="sm" padding="sm" className="min-h-12 shrink-0 border-b">
-      <HStack gap="sm" paddingX="md" className="min-w-0 max-w-full">
+      <HStack gap="sm" paddingX="md" wrap className="min-w-0 max-w-full">
         <Text variant="headline" as="h1" lines={1} title={buildName}>
           {buildName}
         </Text>
+        {variants}
         {character && (
           <HStack gap="xs">
-            {character.level != null && <Badge variant="outline">Level {character.level}</Badge>}
+            {character.level != null && <Badge variant="outline">Character Lv. {character.level}</Badge>}
             {character.class_name && <Badge variant="outline">{character.class_name}</Badge>}
             <Badge asChild variant="outline" className="hover:bg-muted">
               <button type="button" aria-haspopup="dialog" disabled={!onAscendancy} onClick={onAscendancy}>
                 {character.ascendancy ?? "Choose ascendancy"} <ChevronDown />
               </button>
             </Badge>
+            <BuildWarnings warnings={result?.allocation.points?.warnings ?? []} />
           </HStack>
         )}
       </HStack>
-      {(points || onOptimize) && <HStack gap="sm" justify="end" wrap>
-        {points && <PointsCounter points={points} />}
+      {(points || onOptimize) && <HStack gap="md" justify="between" wrap>
+        {points && <PointsCounter points={points} level={character?.level} />}
         {onOptimize && <Button variant="outline" onClick={onOptimize}><ScanSearch />Optimize</Button>}
       </HStack>}
     </Stack>
   );
 }
 
-function PointsCounter({ points }: { points: PassivePoints }) {
-  const passives = points.manual_budget ? { ...points.passives, max: points.level_limit } : points.passives;
-  const sets = points.manual_budget ? points.weapon_sets.map(set => ({ ...set, max: points.set_limit })) : points.weapon_sets;
+function BuildWarnings({ warnings }: { warnings: string[] }) {
+  if (!warnings.length) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="ghost" className="text-loss hover:text-loss"
+          aria-label={`Build warnings (${warnings.length})`} title="Build warnings">
+          <TriangleAlert />{warnings.length}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label="Build warnings" className="w-80 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto">
+        <Text variant="headline">Build warnings</Text>
+        <VStack as="ul" gap="sm">
+          {warnings.map(warning => <VStack as="li" key={warning}><Text variant="subheadline">{warning}</Text></VStack>)}
+        </VStack>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PointsCounter({ points, level }: { points: PassivePoints; level?: number | null }) {
+  const { used, max } = points.passives;
+  const summary = pointSummary(points);
+  const sets = points.weapon_sets.map(set => ({ ...set, max: points.set_limit }));
+  const overBudget = used > points.level_limit;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <HStack gap="md" wrap tabIndex={0} aria-label="Passive points" className="cursor-default rounded-sm">
-          <PointPool label="Passives" counts={[passives]} />
-          {sets.length > 0 && <PointPool label="Weapon sets" counts={sets} />}
-          <PointPool label="Ascendancy" counts={[points.ascendancy]} />
+        <HStack gap="md" wrap tabIndex={0} aria-label="Passive points" className="cursor-help rounded-sm">
+          <PointPool label="Passives" counts={[{ ...points.passives, max: points.level_limit }]} spentOnly={summary.incomplete} />
+          {sets.length > 0 && <PointPool label="Weapon sets" counts={sets} spentOnly={summary.incomplete} />}
+          <PointPool label="Ascendancy" counts={[points.ascendancy]} spentOnly />
         </HStack>
       </TooltipTrigger>
-      <TooltipContent side="bottom" align="end" className="max-w-xs">
-        <VStack gap="xs" className="min-w-44">
-          <Text variant="footnote">{points.manual_budget ? "Manual limits from Configuration" : "PoB level-100 planning limits"}</Text>
-          {points.required_level != null && <PointsDetail label="Required level" value={String(points.required_level)} />}
-          {points.progress && <PointsDetail label="Progress" value={points.progress} />}
-          <PointsDetail
-            label="Extra points"
-            value={`${points.extra_points > 0 ? "+" : ""}${points.extra_points}`}
-          />
-          {points.warnings.map((warning) => (
-            <Text key={warning} variant="footnote" className="text-loss">
-              {warning}
-            </Text>
-          ))}
+      <TooltipContent side="bottom" align="end" collisionPadding={8} className="w-80 max-w-[calc(100vw-16px)]">
+        <VStack gap="none" className="w-full divide-y">
+          <VStack gap="xs" paddingY="sm">
+            <HStack justify="between">
+              <Text variant="headline">Current character</Text>
+              {level != null && <Badge variant="outline">Level {level}</Badge>}
+            </HStack>
+            {!points.manual_budget && <>
+              <PointsDetail label="From leveling" value={String(points.level_points)} />
+              <PointsDetail label="From quests" value={summary.questPoints} />
+            </>}
+            <PointsDetail label="Passives spent" value={summary.spent} />
+            <PointsDetail label="Unspent passives" value={summary.available(points.available)} />
+            {sets.length > 0 && <PointsDetail label="Limit per weapon set" value={summary.setLimit} />}
+            <PointsDetail label="Ascendancy points spent" value={String(points.ascendancy.used)} />
+            {points.extra_points !== 0 && <PointsDetail label="Bonus passives included" value={String(points.extra_points)} />}
+            <Text variant="caption1" tone="secondary">{points.manual_budget
+              ? "Uses saved manual totals. Switch to quest rewards in Configuration."
+              : summary.explanation ?? "Edit your level and quest rewards in Configuration."}</Text>
+            {overBudget && <Text variant="footnote" className="text-loss">This tree exceeds the configured budget.</Text>}
+          </VStack>
+          <VStack gap="xs" paddingY="sm">
+            <Text variant="headline">Endgame limits</Text>
+            <PointsDetail label="Passives at level 100" value={String(max)} />
+            {points.weapon_sets.length > 0 && <PointsDetail label="Per weapon set" value={String(points.weapon_sets[0].max)} />}
+            <PointsDetail label="Ascendancy points" value={String(points.ascendancy.max)} />
+            <Text variant="caption1" tone="secondary">Assumes all point rewards. Weapon-set points are part of the passive total.</Text>
+          </VStack>
         </VStack>
       </TooltipContent>
     </Tooltip>
@@ -552,7 +613,7 @@ function PointsCounter({ points }: { points: PassivePoints }) {
 function PointsDetail({ label, value }: { label: string; value: string }) {
   return (
     <HStack gap="md">
-      <Text variant="footnote" tone="tertiary">
+      <Text variant="footnote" tone="secondary">
         {label}
       </Text>
       <Spacer />
@@ -564,24 +625,23 @@ function PointsDetail({ label, value }: { label: string; value: string }) {
 }
 
 /** One pool's counts; weapon sets show one count each, in PoB's colour for the set. */
-function PointPool({ label, counts }: { label: string; counts: PointCount[] }) {
+function PointPool({ label, counts, spentOnly }: { label: string; counts: PointCount[]; spentOnly?: boolean }) {
   return (
-    <HStack gap="xs" className="whitespace-nowrap">
-      <Text variant="footnote" tone="tertiary">
-        {label}
-      </Text>
-      {counts.map((count, i) => (
-        <Text
-          key={i}
-          variant="footnote"
-          weight="medium"
-          className={count.used > count.max ? "text-loss tabular-nums" : "tabular-nums"}
-          style={count.color && count.used <= count.max ? { color: count.color } : undefined}
-        >
-          {count.used}/{count.max}
-        </Text>
-      ))}
-    </HStack>
+    <VStack gap="none" align="center" className="whitespace-nowrap">
+      <Text variant="caption1" tone="secondary">{label}</Text>
+      <HStack gap="sm">
+        {counts.map((count, i) => (
+          <Text key={i} variant="footnote" weight="medium" className="tabular-nums">
+            <Text as="span" variant="footnote" weight="medium"
+              className={count.used > count.max ? "text-loss" : undefined}
+              style={count.color && count.used <= count.max ? { color: count.color } : undefined}>
+              {count.used}
+            </Text>
+            <Text as="span" variant="footnote" tone="tertiary">{spentOnly ? " spent" : ` / ${count.max}`}</Text>
+          </Text>
+        ))}
+      </HStack>
+    </VStack>
   );
 }
 
@@ -629,7 +689,33 @@ function DeleteBuildDialog({ target, onClose, onDeleted }: {
   );
 }
 
+function BuildColumns({ build, columnsFrom }: { build?: SavedBuild; columnsFrom: "lg" | "xl" }) {
+  const variant = build ? "subheadline" : "footnote";
+  const description = build && describeBuild(build);
+  return (
+    <HStack gap="md" paddingX="sm" paddingY="sm">
+      <VStack fill gap="none" className="min-w-0">
+        <Text as="span" align="start" variant={variant} tone={build ? "primary" : "secondary"} weight="medium" lines={1}>
+          {build ? build.name : "Build"}
+        </Text>
+        {description && <VStack gap="none" hideAbove={columnsFrom}>
+          <Text as="span" align="start" variant="footnote" tone="secondary">{description}</Text>
+        </VStack>}
+      </VStack>
+      <HStack gap="md" className="shrink-0" hideBelow={columnsFrom}>
+        <Text as="span" align="start" variant={variant} tone="secondary" className="w-12 tabular-nums">{build ? build.level ?? "—" : "Level"}</Text>
+        <Text as="span" align="start" variant={variant} tone="secondary" className="w-24">{build ? build.class_name ?? "—" : "Class"}</Text>
+        <Text as="span" align="start" variant={variant} tone="secondary" className="w-36">{build ? build.ascendancy ?? "—" : "Ascendancy"}</Text>
+      </HStack>
+      <Text as="span" variant="footnote" tone="secondary" align="end" className="w-28 shrink-0 tabular-nums">
+        {build ? build.modified == null ? "—" : timeAgo(build.modified) : "Modified"}
+      </Text>
+    </HStack>
+  );
+}
+
 function OpenBuildView({
+  columnsFrom,
   saved,
   error,
   status,
@@ -638,6 +724,7 @@ function OpenBuildView({
   onReset,
   onPasteCode,
 }: {
+  columnsFrom: "lg" | "xl";
   saved: BuildLibrary[] | null;
   error: string | null;
   status: Status;
@@ -659,7 +746,7 @@ function OpenBuildView({
   return (
     <ScrollArea className="min-h-0 flex-1">
       <VStack align="center" padding="xl">
-        <VStack as="section" gap="lg" className="w-full max-w-3xl">
+        <VStack as="section" gap="lg" className="w-full max-w-4xl">
           <VStack gap="xs">
             <Text variant="title2" as="h2">
               {openScreen.label}
@@ -716,17 +803,23 @@ function OpenBuildView({
                           {folder}
                         </Text>
                       )}
+                      <HStack gap="xs" className="border-b" hideBelow={columnsFrom} aria-hidden>
+                        <VStack fill gap="none"><BuildColumns columnsFrom={columnsFrom} /></VStack>
+                        <VStack gap="none" className="w-7" />
+                      </HStack>
                       <VStack as="ul" gap="none">
                         {group.map((build) => (
                           <HStack as="li" gap="xs" key={build.path}>
-                            <VStack fill gap="none">
-                              <ListRow
-                                title={build.name}
-                                detail={describeBuild(build)}
-                                trailing={build.modified != null ? timeAgo(build.modified) : undefined}
+                            <VStack fill gap="none" className="min-w-0">
+                              <button
+                                type="button"
+                                className="rounded-md hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                                title={[build.name, describeBuild(build)].filter(Boolean).join("\n")}
                                 disabled={busy}
                                 onClick={() => onOpen(build)}
-                              />
+                              >
+                                <BuildColumns build={build} columnsFrom={columnsFrom} />
+                              </button>
                             </VStack>
                             <Button variant="ghost" size="icon-sm" disabled={busy} aria-haspopup="dialog"
                               className="text-muted-foreground hover:text-destructive"
