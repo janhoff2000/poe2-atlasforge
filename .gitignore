@@ -1,5 +1,7 @@
 /target/
 /README.local.md
+/Start Debug.cmd
+/.codex/environments/environment.toml
 node_modules/
 /app/dist/
 /app/src-tauri/gen/

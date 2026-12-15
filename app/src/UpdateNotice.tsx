@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowDownToLine, Bug, RefreshCw } from "lucide-react";
+import { ArrowDownToLine, Bug, Check, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { HStack, VStack } from "@/components/ui/layout";
+import { NavItem } from "@/components/ui/nav-item";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
@@ -11,6 +12,7 @@ import { checkUpdate, downloadUpdate, installUpdate } from "./engine";
 
 type Offer = NonNullable<Awaited<ReturnType<typeof checkUpdate>>>;
 type Work = "Checking…" | "Downloading…" | "Restarting…";
+type Feedback = "current" | { error: string } | null;
 
 function size(bytes: number) {
   return bytes < 1000000 ? Math.ceil(bytes / 1000) + " KB" : (bytes / 1000000).toFixed(1) + " MB";
@@ -27,7 +29,7 @@ function LiveUpdate({ busy }: { busy: boolean }) {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [work, setWork] = useState<Work | null>(null);
   const [received, setReceived] = useState(0);
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback>(null);
   const [later, setLater] = useState(false);
   const locked = useRef(false);
   const started = useRef(false);
@@ -37,14 +39,14 @@ function LiveUpdate({ busy }: { busy: boolean }) {
     locked.current = true;
     if (manual) {
       setWork("Checking…");
-      setMessage("");
+      setFeedback(null);
     }
     try {
       const next = await checkUpdate();
       setOffer(next);
-      setMessage(manual && !next ? "Atlasforge is up to date" : "");
+      setFeedback(manual && !next ? "current" : null);
     } catch (error) {
-      if (manual) setMessage(String(error));
+      if (manual) setFeedback({ error: String(error) });
       else console.warn("Update check failed", error);
     } finally {
       locked.current = false;
@@ -65,7 +67,7 @@ function LiveUpdate({ busy }: { busy: boolean }) {
   async function apply(update: Offer) {
     if (locked.current) return;
     locked.current = true;
-    setMessage("");
+    setFeedback(null);
     setReceived(0);
     setWork(update.ready ? "Restarting…" : "Downloading…");
     try {
@@ -81,7 +83,7 @@ function LiveUpdate({ busy }: { busy: boolean }) {
         }
       }
     } catch (error) {
-      setMessage(String(error));
+      setFeedback({ error: String(error) });
       setOffer(null);
     } finally {
       locked.current = false;
@@ -90,7 +92,7 @@ function LiveUpdate({ busy }: { busy: boolean }) {
   }
 
   return (
-    <UpdatePanel busy={busy} offer={offer} work={work} received={received} message={message} later={later}
+    <UpdatePanel busy={busy} offer={offer} work={work} received={received} feedback={feedback} later={later}
       onCheck={() => void check(true)} onApply={apply} onLater={setLater} />
   );
 }
@@ -100,7 +102,7 @@ type PanelProps = {
   offer: Offer | null;
   work: Work | null;
   received: number;
-  message: string;
+  feedback: Feedback;
   later: boolean;
   onCheck: () => void;
   onApply: (offer: Offer) => void;
@@ -108,16 +110,30 @@ type PanelProps = {
   onClosePreview?: () => void;
 };
 
-function UpdatePanel({ busy, offer, work, received, message, later, onCheck, onApply, onLater, onClosePreview }: PanelProps) {
-  if (!offer || later) return (
-    <VStack gap="xs" aria-live="polite">
-      <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={!!work}
-        onClick={() => offer ? onLater(false) : onCheck()}>
-        <RefreshCw />{work ?? (offer ? "Update to " + offer.version : "Check for updates")}
-      </Button>
-      {message && <Text variant="caption1" tone="secondary" className="break-all">{message}</Text>}
-    </VStack>
-  );
+function UpdatePanel({ busy, offer, work, received, feedback, later, onCheck, onApply, onLater, onClosePreview }: PanelProps) {
+  if (!offer || later) {
+    const current = feedback === "current";
+    const label = offer ? "Update to " + offer.version : "Check for updates";
+    return (
+      <VStack gap="xs" aria-live="polite">
+        <NavItem
+          icon={current ? Check : offer ? ArrowDownToLine : RefreshCw}
+          disabled={!!work}
+          title={current ? "Check again" : undefined}
+          aria-label={current ? "Up to date. Check again" : undefined}
+          trailing={current && <RefreshCw aria-hidden className="size-3.5 text-muted-foreground" />}
+          onClick={() => offer ? onLater(false) : onCheck()}
+        >
+          {work ?? (current ? "Up to date" : label)}
+        </NavItem>
+        {feedback && !current && (
+          <HStack gap="none" paddingX="sm">
+            <Text variant="caption1" tone="secondary" className="wrap-anywhere">{feedback.error}</Text>
+          </HStack>
+        )}
+      </VStack>
+    );
+  }
 
   const total = offer.app_bytes + offer.engine_bytes;
   const downloading = work === "Downloading…";
@@ -193,8 +209,8 @@ function UpdatePreview({ busy }: { busy: boolean }) {
     ? { version: "0.2.0", app_bytes: 22_200_000, engine_bytes: 0, ready }
     : null;
   const work = stage === "Checking" ? "Checking…" : downloading ? "Downloading…" : stage === "Restarting" ? "Restarting…" : null;
-  const message = stage === "Error" ? "Could not reach the update server."
-    : stage === "Up to date" ? "Atlasforge is up to date" : "";
+  const feedback = stage === "Error" ? { error: "Could not reach the update server." }
+    : stage === "Up to date" ? "current" : null;
 
   return (
     <VStack gap="sm">
@@ -211,7 +227,7 @@ function UpdatePreview({ busy }: { busy: boolean }) {
         </SelectContent>
       </Select>
       {stage !== "Off" && (
-        <UpdatePanel busy={busy} offer={offer} work={work} message={message} later={later}
+        <UpdatePanel busy={busy} offer={offer} work={work} feedback={feedback} later={later}
           received={(offer?.app_bytes ?? 0) * (stage === "Verifying" ? 100 : percent) / 100}
           onCheck={() => show("Available")} onApply={() => show(ready ? "Restarting" : "Downloading")}
           onLater={setLater} onClosePreview={() => show("Ready")} />
