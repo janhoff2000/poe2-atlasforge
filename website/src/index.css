@@ -493,24 +493,6 @@ dialog .previous {
   .hero:before {
     background: linear-gradient(0deg, #08090b, transparent 45%);
   }
-  .animated .hero {
-    justify-content: start;
-  }
-  .animated .hero video,
-  .animated .hero:before {
-    height: calc(100% - 39% * var(--copy, 1));
-    object-position: 80% center;
-  }
-  .animated .hero:before {
-    background: linear-gradient(0deg, #08090b 0%, #08090be6 22%, transparent 44%);
-    opacity: var(--copy, 1);
-  }
-  .animated .intro {
-    padding-block: 42svh 0;
-  }
-  .animated .skip-flight {
-    bottom: 10svh;
-  }
   .intro {
     padding-block: clamp(202px, 48vw, 277px) 42px;
   }
@@ -608,19 +590,5 @@ dialog .previous {
   }
   .primary {
     font-size: 13px;
-  }
-}
-
-@media (max-width: 760px) and (max-height: 740px),
-  (min-width: 421px) and (max-width: 760px) and (max-height: 850px) {
-  .animated .skip-flight:not(:focus-visible) {
-    opacity: calc(1 - var(--copy, 1));
-    pointer-events: none;
-  }
-  .animated .intro {
-    padding-top: 38svh;
-  }
-  .animated h1 {
-    font-size: min(9vw, 6svh);
   }
 }

@@ -44,7 +44,31 @@ test("browse the planner and FAQ", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
-test("scroll controls the paused hero in both directions", async ({ page }) => {
+test("hero uses a static poster on phones and scrolls on larger screens", async ({
+  page,
+  isMobile,
+}) => {
+  if (isMobile) {
+    const videos: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(".mp4")) videos.push(request.url());
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Enlarge Overview" })).toBeVisible();
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.locator("video")).toHaveAttribute("poster", "/moonrise.webp");
+      await expect(page.locator("video")).toHaveJSProperty("currentSrc", "");
+      await expect(page.locator("main")).not.toHaveClass(/animated/);
+    }
+    expect(videos).toEqual([]);
+    return;
+  }
   await page.goto("/");
   await page.waitForSelector("main.animated");
   const time = () => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime);
