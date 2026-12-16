@@ -1,106 +1,60 @@
-import type { Page } from "@playwright/test";
-import type { BuildLibrary, CalcResult, TreeLayout, Skills, Items, TreeNode, NodePreview } from "../src/engine";
+import type { CalcResult, Items, NodePreview, Skills } from "../src/engine";
+import code from "./duelist.pob?raw";
 
-export const name = "Smoke Ranger";
-const path = "/synthetic/ranger.xml";
-const character = { level: 12, class_name: "Ranger", ascendancy: null };
-const history = { can_undo: false, can_redo: false };
-const version = "1_0";
-const unused = { used: 0, max: 0, color: null };
-
-// The fourth node is at the centre of the fitted canvas at either viewport.
-const passiveId = 4;
-const nodes: TreeNode[] = [-200, -100, 200, 0].map((x, i) => ({
-  id: i + 1, x, y: x / 2, kind: "Normal", name: x === 0 ? "Fire Damage" : "Damage",
-  stats: [], ascendancy: null, radius: 24, unlock: [], icon: "passive", icon_size: 24,
-  frames: null, frame_size: 0, effect: null, effect_size: 0,
-}));
-
-const replies = {
-  check_update: null,
-  build_libraries: [{
-    source: "Atlasforge", dir: "/synthetic", error: null,
-    builds: [{ name, path, ...character, folder: "", modified: null }],
-  }] satisfies BuildLibrary[],
-  open_saved_build: {
-    build_name: name, elapsed_ms: 1, notes: [], variants: [],
-    stats: {
-      character: { ...character, main_skill: null, main_skill_disabled: null },
-      output: { Life: 320 },
-      display: [{ key: "Life", label: "Life", value: 320, details: [], fmt: null, scale: null, group: 1, color: null }],
-    },
-    allocation: {
-      ...history, version, class_id: 2, ascendancy: null,
-      nodes: nodes.filter(node => node.id !== passiveId).map(({ id }) => ({ id, weapon_set: 0, chosen: null })),
-      points: {
-        manual_budget: null, level_points: 11, quest_points: 0, imported_quest_minimum: null,
-        suggested_campaign: null, automatic_level: false, passive_ceiling: 99, level_limit: 11,
-        available: 8, set_available: 0, joint_available: 8, set_limit: 0, active_weapon_set: 1,
-        passives: { used: 3, max: 11, color: null }, weapon_sets: [unused, unused],
-        ascendancy: unused, required_level: 4, progress: null, extra_points: 0, warnings: [],
-      },
-    },
-  } satisfies CalcResult,
-  tree_layout: {
-    version, nodes, connectors: [],
-    sprites: { passive: { file: "passive.webp", u0: 0, v0: 0, u1: 1, v1: 1, w: 88, h: 88 } },
-    images: {}, classes: [], decorations: [],
-  } satisfies TreeLayout,
-  skills: {
-    ...history, groups: [], main_group: null, weapon_icons: {}, recommended_support_tier: 1,
-    support_tier_area_levels: [], spirit: { total: 0, reserved: 0, remaining: 0 },
-  } satisfies Skills,
-  items: {
-    ...history, item_set: 1, item_sets: [], weapon_set: 1, weapon_sets: 2, slots: [], items: [],
-  } satisfies Items,
-};
-
-const preview: NodePreview = {
-  action: "add", points: 1, highlight: [passiveId],
-  tooltip: {
-    header: "PASSIVE", lines: [], skills: [],
-    title: { kind: "text", size: 16, font: "VAR", center: true, striped: false,
-      indented: false, runs: [{ text: "Fire Damage", color: "#ffffff" }] },
-  },
-};
-
-export async function openSampleBuild(page: Page) {
-  await page.addInitScript(({ replies, path, passiveId, preview }) => {
-    const unexpected: string[] = [];
-    let allocated = false;
-    Object.assign(window, {
-      unexpected,
-      __TAURI_INTERNALS__: {
-        async invoke(command: string, args?: { path?: string; id?: number; action?: string }) {
-          if (command === "node_preview" && args?.id === passiveId) {
-            return allocated ? { ...preview, action: "remove", points: 0 } : preview;
-          }
-          if (command === "toggle_node" && args?.id === passiveId && !allocated) {
-            allocated = true;
-            const result = structuredClone(replies.open_saved_build);
-            const { allocation } = result;
-            allocation.nodes.push({ id: passiveId, weapon_set: 0, chosen: null });
-            allocation.can_undo = true;
-            allocation.points.passives.used = 4;
-            allocation.points.available = 7;
-            allocation.points.joint_available = 7;
-            return { result, choices: [], message: null };
-          }
-          if (command === "edit_tree" && args?.action === "undo" && allocated) {
-            allocated = false;
-            const result = structuredClone(replies.open_saved_build);
-            result.allocation.can_redo = true;
-            return result;
-          }
-          if (Object.hasOwn(replies, command) && (command !== "open_saved_build" || args?.path === path)) {
-            return structuredClone(replies[command as keyof typeof replies]);
-          }
-          unexpected.push(command);
-          throw new Error("Unexpected IPC: " + command);
-        },
-      },
-    });
-  }, { replies, path, passiveId, preview });
-  await page.goto("/");
-  await page.getByText(name, { exact: true }).click();
+// Rust imports the pinned export and records the three tree states before Vite starts.
+// Each page replays them independently, including during parallel Playwright runs.
+interface Fixture {
+  build: CalcResult;
+  allocated: CalcResult;
+  undone: CalcResult;
+  skills: Skills;
+  items: Items;
+  passive: number;
+  preview: NodePreview;
+  removal: NodePreview;
 }
+
+async function readFixture(file: string) {
+  const response = await fetch("/review/" + file);
+  if (!response.ok) throw new Error(`Could not load ${file}: ${response.status}`);
+  return response.json();
+}
+
+const fixture: Promise<Fixture> = readFixture("data.json");
+const unexpected: string[] = [];
+let allocated = false;
+const path = "duelist.pob";
+
+async function invoke(command: string, args?: { code?: string; path?: string; id?: number; action?: string }) {
+  const data = await fixture;
+  switch (command) {
+    case "check_update": return null;
+    case "build_libraries":
+      return [{ source: "Atlasforge", dir: "", error: null, builds: [{
+        ...data.build.stats.character, name: "Duelist 1.0", folder: "", path, modified: null,
+      }] }];
+    case "load_build":
+    case "open_saved_build":
+      if (command === "load_build" ? args?.code !== code.trim() : args?.path !== path) break;
+      allocated = false;
+      return data.build;
+    case "tree_layout": return readFixture("layout.json");
+    case "skills": return data.skills;
+    case "items": return data.items;
+    case "node_preview":
+      if (args?.id === data.passive) return allocated ? data.removal : data.preview;
+      throw new Error("Only the sample Attack Speed node has a recorded preview.");
+    case "toggle_node":
+      if (args?.id !== data.passive || allocated) break;
+      allocated = true;
+      return { result: data.allocated, choices: [], message: null };
+    case "edit_tree":
+      if (args?.action !== "undo" || !allocated) break;
+      allocated = false;
+      return data.undone;
+  }
+  unexpected.push(command);
+  throw new Error("Unexpected IPC: " + command);
+}
+
+Object.assign(window, { unexpected, __TAURI_INTERNALS__: { invoke } });

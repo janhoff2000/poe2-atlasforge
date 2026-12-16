@@ -7,8 +7,9 @@ export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.smoke.ts",
   webServer: {
-    command: "bun run dev --host 127.0.0.1 --port 1420 --strictPort --bypass-lock",
-    url: baseURL,
+    command: "bun run review --host 127.0.0.1",
+    url: baseURL + "/review/data.json",
+    timeout: 240_000,
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     reuseExistingServer: !process.env.CI,
   },

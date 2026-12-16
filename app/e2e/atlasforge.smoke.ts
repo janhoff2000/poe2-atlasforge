@@ -1,8 +1,33 @@
-import { expect, test } from "@playwright/test";
-import { name, openSampleBuild } from "./sample-build";
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import type { TreeLayout } from "../src/engine";
+
+const code = readFileSync("e2e/duelist.pob", "utf8").trim();
+
+async function capture(page: Page, step: string) {
+  const info = test.info();
+  const file = `${step}-${info.project.name}.png`;
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
+  await info.attach(file, { path: info.outputPath(file), contentType: "image/png" });
+}
 
 test.beforeEach(async ({ page }) => {
-  await openSampleBuild(page);
+  await page.goto("/");
+  await expect(page.getByText("Duelist 1.0", { exact: true })).toBeVisible();
+  await capture(page, "library");
+  await page.getByRole("button", { name: "Paste build code" }).click();
+  await page.getByLabel("Build code", { exact: true }).fill(code);
+  await page.getByRole("button", { name: "Load build", exact: true }).click();
+  await expect(page.getByRole("main", { name: "Home" })).toBeVisible();
+  await expect(page.getByLabel("Skill the stats are for")).toContainText("Parry");
+
+  // Wait for the class artwork to be drawn, not just for React to mount a blank canvas.
+  const portrait = page.getByRole("navigation").locator("canvas");
+  await expect.poll(() => portrait.evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data.some(v => v > 0),
+  )).toBe(true);
 });
 
 test.afterEach(async ({ page }) => {
@@ -10,41 +35,57 @@ test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toEqual([]);
 });
 
-test("Open sample build", async ({ page }) => {
+test("Import the 1.0 Duelist build", async ({ page }) => {
   const home = page.getByRole("main", { name: "Home" });
-  await expect(home.getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(home.getByLabel("Passive points")).toContainText("3 / 11");
-  await expect(page.getByLabel("Character stats")).toContainText("320");
+  await expect(home.getByText("Master at Arms", { exact: true })).toBeVisible();
+  await expect(home.getByLabel("Passive points")).toContainText("84 spent");
+  await expect(home.getByText("Herald of Blood", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Character stats")).toContainText("1,817");
+  await capture(page, "home");
 });
 
 test("Allocate one passive and undo it", async ({ page }) => {
-  // Supply a local texture for the desktop-only PoB artwork protocol.
-  await page.route("http://pob.localhost/TreeData/1_0/passive.webp", route => route.fulfill({
-    path: "public/gem-art/support/AddedFireDamageSupport.webp",
-    headers: { "Access-Control-Allow-Origin": "*" },
-  }));
   await page.getByRole("navigation").getByRole("button", { name: "Tree", exact: true }).click();
   const tree = page.getByRole("main", { name: "Tree" });
   const points = tree.getByLabel("Passive points");
   const undo = tree.getByRole("button", { name: "Undo", exact: true });
   const redo = tree.getByRole("button", { name: "Redo", exact: true });
-  await expect(points).toContainText("3 / 11");
+  await expect(points).toContainText("84 spent");
   await expect(undo).toBeDisabled();
   await expect(redo).toBeDisabled();
 
   const canvas = tree.getByLabel("Passive tree", { exact: true });
-  await canvas.hover();
-  await expect(tree.getByText("Fire Damage", { exact: true })).toBeVisible();
-  await canvas.click();
-  await expect(points).toContainText("4 / 11");
+  const { nodes }: TreeLayout = await (await page.request.get("/review/layout.json")).json();
+  const node = nodes.find(n => n.id === 97);
+  if (!node) throw new Error("Missing Duelist Attack Speed passive");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Passive tree did not render");
+
+  // Project the node into the initial fit-to-tree view. Zoom around it using the mouse.
+  const xs = nodes.map(n => n.x);
+  const ys = nodes.map(n => n.y);
+  const width = Math.max(...xs) - Math.min(...xs);
+  const height = Math.max(...ys) - Math.min(...ys);
+  const scale = 0.95 * Math.min(box.width / width, box.height / height);
+  const x = box.x + box.width / 2 + (node.x - Math.min(...xs) - width / 2) * scale;
+  const y = box.y + box.height / 2 + (node.y - Math.min(...ys) - height / 2) * scale;
+  await page.mouse.move(Math.round(x), Math.round(y));
+  await page.mouse.wheel(0, -1800);
+  await capture(page, "tree");
+  await page.mouse.move(Math.round(x), Math.round(y));
+  await expect(tree.getByText("Attack Speed", { exact: true })).toBeVisible();
+  await page.mouse.click(Math.round(x), Math.round(y));
+  await expect(points).toContainText("85 spent");
   await expect(undo).toBeEnabled();
+  await capture(page, "allocated");
   await undo.click();
-  await expect(points).toContainText("3 / 11");
+  await expect(points).toContainText("84 spent");
   await expect(undo).toBeDisabled();
   await expect(redo).toBeEnabled();
+  await capture(page, "undo");
 });
 
-test("Refine switches the passive budget to refunds", async ({ page }, info) => {
+test("Refine switches the passive budget to refunds", async ({ page }) => {
   await page.getByRole("navigation").getByRole("button", { name: "Optimize" }).click();
   const optimize = page.getByRole("main", { name: "Optimize" });
   const strategy = optimize.getByRole("radiogroup", { name: "Passive strategy" });
@@ -53,6 +94,8 @@ test("Refine switches the passive budget to refunds", async ({ page }, info) => 
   await expect(spend).toBeVisible();
 
   const refine = strategy.getByRole("radio", { name: "Refine" });
+  await strategy.evaluate(element => element.scrollIntoView({ block: "start" }));
+  await capture(page, "extend");
   await refine.click();
   await expect(refine).toBeChecked();
   await expect(spend).toHaveCount(0);
@@ -61,9 +104,5 @@ test("Refine switches the passive budget to refunds", async ({ page }, info) => 
   await strategy.evaluate(element => element.scrollIntoView({ block: "start" }));
   await expect(refine).toBeInViewport();
   await expect(refunds).toBeInViewport();
-  await page.mouse.move(0, 0);
-  await page.evaluate(() => document.fonts.ready);
-  const file = `optimize-${info.project.name}.png`;
-  await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
-  await info.attach(file, { path: info.outputPath(file), contentType: "image/png" });
+  await capture(page, "refine");
 });

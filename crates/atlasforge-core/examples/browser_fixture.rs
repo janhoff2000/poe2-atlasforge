@@ -1,0 +1,69 @@
+//! Generate browser test data with the pinned PoB engine, without writing to a user library.
+#[path = "../../../app/src-tauri/src/gem_icons.rs"]
+mod gem_icons;
+
+use atlasforge_core::{Engine, EngineConfig};
+use serde_json::{json, Value};
+use std::{fs, path::Path, time::Instant};
+
+fn snapshot(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Value> {
+    let mut allocation = engine.tree_allocation()?;
+    allocation.nodes.sort_by_key(|node| node.id);
+    Ok(json!({
+        "build_name": "Imported build", "elapsed_ms": started.elapsed().as_secs_f64()*1000.0,
+        "stats": engine.stats()?, "allocation": allocation,
+        "variants": engine.variants()?, "notes": engine.notes()?,
+    }))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app");
+    let out = app.join("node_modules/.cache/atlasforge");
+    fs::create_dir_all(&out)?;
+    let code = fs::read_to_string(app.join("e2e/duelist.pob"))?;
+    let user = tempfile::tempdir()?;
+    let config = EngineConfig {
+        user_dir: user.path().to_owned(),
+        ..Default::default()
+    };
+    let mut engine = Engine::new(&config)?;
+    let started = Instant::now();
+    engine.load_build_code(&code)?;
+    let build = snapshot(&mut engine, started)?;
+    let skills = engine.skills()?;
+    let items = engine.items()?;
+    let layout = engine.tree_layout()?;
+    fs::write(out.join("layout.json"), serde_json::to_vec(&layout)?)?;
+
+    for icon in skills
+        .groups
+        .iter()
+        .flat_map(|group| &group.gems)
+        .filter_map(|gem| gem.icon.as_ref())
+    {
+        let (atlas, layer) = icon.split_once('/').ok_or("invalid gem icon")?;
+        let png = gem_icons::png(&config.engine_dir.join("src"), atlas, layer.parse()?)
+            .map_err(|error| format!("{icon}: {error:?}"))?;
+        fs::create_dir_all(out.join("gem-icon").join(atlas))?;
+        fs::write(out.join("gem-icon").join(format!("{icon}.png")), png)?;
+    }
+    // Attack Speed next to the Duelist start on the 1.0 tree.
+    let passive = 97;
+    let preview = engine.node_preview(passive)?;
+    assert_eq!(preview.points, 1);
+    let started = Instant::now();
+    let click = engine.toggle_node(passive, None)?;
+    assert!(click.changed, "{click:?}");
+    let allocated = snapshot(&mut engine, started)?;
+    let removal = engine.node_preview(passive)?;
+    let started = Instant::now();
+    assert!(engine.undo_tree()?);
+    let undone = snapshot(&mut engine, started)?;
+    assert_eq!(build["allocation"]["nodes"], undone["allocation"]["nodes"]);
+    let data = json!({
+        "build": build, "skills": skills, "items": items, "passive": passive,
+        "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
+    });
+    fs::write(out.join("data.json"), serde_json::to_vec(&data)?)?;
+    Ok(())
+}
