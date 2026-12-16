@@ -1,6 +1,30 @@
 import { test, expect } from "@playwright/test";
 import { installerUrl } from "../download";
 
+test("a late font cannot resize the headline or download links", async ({ page }) => {
+  let releaseFont!: () => void;
+  const font = new Promise<void>((resolve) => {
+    releaseFont = resolve;
+  });
+  await page.route("**/*.woff2", async (route) => {
+    await font;
+    await route.continue();
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length);
+  const widths = () =>
+    page
+      .locator('h1, a[href="/download"]')
+      .evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().width));
+  const before = await widths();
+  releaseFont();
+  const loaded = await page.evaluate(
+    async () => (await document.fonts.load('700 80px "Inter Variable"')).length,
+  );
+  expect(loaded).toBe(1);
+  expect(await widths()).toEqual(before);
+});
+
 test("download follows the latest full installer and ignores the updater URL", async () => {
   const releases = "https://github.com/janhoff2000/poe2-atlasforge/releases";
   for (const version of ["0.1.5", "1.10.2"]) {
