@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a crash, incorrect result, or unexpected behavior in Atlasforge.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. Reports are public. Remove account and
+        character names, private paths, and credentials from screenshots and logs.
+        Build codes can contain personal details. Use a public example when possible.
+  - type: input
+    id: version
+    attributes:
+      label: Atlasforge version or commit
+      placeholder: v0.1.5
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Windows version and installation type
+      placeholder: Windows 11, setup.exe
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Which build, screen, and actions trigger the problem?
+      placeholder: |
+        1. Open a build and go to Tree.
+        2. Allocate a passive.
+        3. Click Undo.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: For different numbers in PoB, include both values and the PoB version.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots, error messages, or a public example build
