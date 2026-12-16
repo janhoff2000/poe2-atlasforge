@@ -33,6 +33,12 @@ test("browse the planner and FAQ", async ({ page }, info) => {
   }
   await page.getByRole("link", { name: "FAQ" }).click();
   await expect(page.getByRole("heading", { name: "Frequently asked questions" })).toBeInViewport();
+  for (const question of await page.locator("summary").all()) {
+    await question.click();
+    await expect(page.locator("details[open]")).toHaveCount(1);
+    await question.press("Enter");
+    await expect(page.locator("details[open]")).toHaveCount(0);
+  }
   await page.getByText("Is Atlasforge free?").click();
   await expect(page.getByText(/Yes. Atlasforge is free/)).toBeVisible();
   expect(errors).toEqual([]);
@@ -56,4 +62,34 @@ test("reduced motion keeps the poster and skips video loading", async ({ page })
   await expect(page.locator("video")).toHaveJSProperty("currentSrc", "");
   await expect(page.locator("main")).not.toHaveClass(/animated/);
   await expect(page.getByRole("link", { name: "Download for Windows" })).toBeInViewport();
+});
+
+test("enlarged screenshots cycle without scrolling the page", async ({ page }, info) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Features", exact: true }).click();
+  await page.getByRole("button", { name: "Enlarge Passive tree" }).click();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("img")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(viewer.getByRole("button", { name: "Close screenshot" })).toBeFocused();
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const position = await scrollY();
+  await page.mouse.wheel(0, -550);
+  await viewer.getByRole("button", { name: "Previous screenshot" }).click();
+  await expect(viewer).toHaveAccessibleName("Optimize");
+  await viewer.getByRole("button", { name: "Next screenshot" }).click();
+  await expect(viewer).toHaveAccessibleName("Passive tree");
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer).toHaveAccessibleName("Overview");
+  await viewer.getByRole("img").evaluate((img: HTMLImageElement) => img.decode());
+  await page.screenshot({ path: info.outputPath("viewer.png") });
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer).toHaveAccessibleName("Passive tree");
+  expect(await scrollY()).toBe(position);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  expect(await scrollY()).toBe(position);
+  await page.mouse.wheel(0, -350);
+  await expect.poll(scrollY).toBeLessThan(position);
 });
