@@ -124,8 +124,30 @@ test("hero uses a static poster on phones and scrolls on larger screens", async 
     expect(videos).toEqual([]);
     return;
   }
-  await page.goto("/");
+  let releaseVideo!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    releaseVideo = resolve;
+  });
+  await page.route("**/glide.mp4", async (route) => {
+    await paused;
+    await route.continue();
+  });
+  const requested = page.waitForRequest("**/glide.mp4");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await requested;
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const layout = () =>
+    page.evaluate(() =>
+      [".hero", "h1", ".primary", ".skip-flight"].map((selector) =>
+        document.querySelector(selector)?.getBoundingClientRect().toJSON(),
+      ),
+    );
+  const posterLayout = await layout();
+  releaseVideo();
   await page.waitForSelector("main.animated");
+  expect(await layout()).toEqual(posterLayout);
   const time = () => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime);
   await page.evaluate(() => window.scrollTo(0, innerHeight));
   await expect.poll(time).toBeGreaterThan(2);
