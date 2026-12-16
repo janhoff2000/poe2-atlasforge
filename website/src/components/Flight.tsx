@@ -98,13 +98,15 @@ export function Flight({ children }: { children: ReactNode }) {
     };
     const activate = () => {
       if (!motion.matches || video.error || video.readyState < 2) return;
-      if (!main.classList.contains("animated") && track.getBoundingClientRect().bottom < 0) return;
+      // Avoid inserting scroll distance after someone has scrolled past the poster.
+      if (!main.classList.contains("animated") && track.getBoundingClientRect().top < 0) return;
       main.classList.add("animated");
       draw();
     };
     const reset = () => {
       main.classList.remove("animated");
       if (intro) intro.inert = false;
+      if (skip) skip.hidden = false;
     };
     const configure = () => {
       reset();

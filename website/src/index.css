@@ -175,30 +175,37 @@ button:hover {
 .passive-path {
   display: none;
 }
+/* Keep the poster and video in the same frame while the first frame decodes. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) and (min-height: 640px) {
+  .hero {
+    height: 100svh;
+    justify-content: center;
+  }
+  .hero .intro {
+    padding-block: 0 10svh;
+  }
+  .skip-flight:not([hidden]) {
+    display: inline-flex;
+    position: absolute;
+    bottom: 13svh;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #d5d4de;
+    font-size: 13px;
+  }
+}
 .animated .flight {
   height: 340svh;
 }
 .animated .hero {
   position: sticky;
   top: 0;
-  height: 100svh;
-  justify-content: center;
 }
 .animated .hero video {
   opacity: var(--fog, 1);
 }
 .animated .intro {
   opacity: var(--copy, 1);
-  padding-block: 0 10svh;
-}
-.animated .skip-flight:not([hidden]) {
-  display: inline-flex;
-  position: absolute;
-  bottom: 13svh;
-  left: 50%;
-  transform: translateX(-50%);
-  color: #d5d4de;
-  font-size: 13px;
 }
 .animated .tour {
   margin-top: -92svh;
