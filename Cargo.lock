@@ -75,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "atlasforge-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "atlasforge-core",
  "png",
@@ -98,7 +98,7 @@ dependencies = [
 
 [[package]]
 name = "atlasforge-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "dirs 6.0.0",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "atlasforge-mcp"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "atlasforge-core",
  "rmcp",
