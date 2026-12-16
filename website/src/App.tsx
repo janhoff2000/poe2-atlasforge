@@ -24,25 +24,28 @@ const screens = [
     label: "Passive tree",
     icon: Network,
     src: "/tree.webp",
-    alt: "A level 61 Duelist’s allocated passives and character stats in Atlasforge",
-    title: "Preview a passive before spending a point",
+    alt: "A level 50 Worldcutter Duelist’s allocated passive path and character stats",
+    title: "Preview your next passive",
     copy: "Hover over a node to see how your stats would change. You can undo allocations and plan separate paths for each weapon set.",
+    question: "Where should I spend my next three passive points?",
   },
   {
     label: "Overview",
     icon: House,
     src: "/home.webp",
-    alt: "Duelist overview with equipment, active skills and key passives",
+    alt: "Level 50 Worldcutter Duelist overview with equipment, skills and key passives",
     title: "Skills, gear and defences",
     copy: "Save a variant of your build, swap an item and compare the new stats with your original setup.",
+    question: "How can I raise my cold resistance without losing damage?",
   },
   {
     label: "Optimize",
     icon: SlidersHorizontal,
     src: "/optimize.webp",
-    alt: "Optimizer set to maximize combined DPS for the Duelist",
-    title: "Passive and support gem optimization",
-    copy: "Choose a stat to improve and how many passive points to spend. Atlasforge ranks the options and keeps any support gems you lock.",
+    alt: "Three ranked support gem plans for Worldcutter compared by average hit",
+    title: "Compare upgrades before applying them",
+    copy: "Choose a stat to improve. Atlasforge ranks passive paths and support gems so you can see what each plan changes.",
+    question: "Which support gems would increase my average hit?",
   },
 ] as const;
 const questions = [
@@ -186,12 +189,16 @@ function Tour() {
         onClick={openViewer}
         aria-label={"Enlarge " + active.label}
       >
-        <img src={active.src} alt={active.alt} width="2040" height="1236" />
+        <img src={active.src} alt={active.alt} width="1920" height="1004" />
         {active === screens[0] && <PassivePath />}
       </button>
       <VStack gap="sm" className="caption" aria-live="polite">
         <Text as="h2">{active.title}</Text>
         <Text>{active.copy}</Text>
+        <Text>
+          Connect your go-to AI assistant through the included MCP server and ask about your build.
+          Try “{active.question}”
+        </Text>
       </VStack>
       <dialog
         ref={viewer}

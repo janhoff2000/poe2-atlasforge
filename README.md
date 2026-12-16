@@ -4,7 +4,9 @@ Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**.
 
 **[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-![Atlasforge Home showing a level 92 Knight with Sunder, equipped gear, skill groups, allocated passives and character stats](docs/screenshots/home.jpg)
+![Level 50 Worldcutter Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
+
+Atlasforge includes an **MCP server**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
 
 ## Getting started
 
@@ -33,7 +35,15 @@ Set guide levels such as **1–20** and **21–40** to combine compatible stages
 | **Party** | Import a support build to see how party effects change your stats. |
 | **Export build** | Share a PoB code or link, or save a guide to the detected PoE2 planner folder. |
 
-![Atlasforge passive tree with the Knight’s allocated paths highlighted and Sunder stats on the right](docs/screenshots/passive-tree.jpg)
+## Plan your next upgrade
+
+![Worldcutter Duelist’s allocated passive path with character stats on the right](website/public/tree.webp)
+
+Hover over a passive to preview how it would change your stats before spending a point.
+
+![Optimize comparing three support gem plans for Worldcutter by average hit](website/public/optimize.webp)
+
+Compare ranked plans with your current build and review the exact gem changes before applying one.
 
 Atlasforge checks for updates automatically. You can also select **Check for updates** in the sidebar.
 
