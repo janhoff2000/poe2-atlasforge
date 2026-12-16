@@ -76,8 +76,10 @@ Open a pull request from your fork into **janhoff2000/poe2-atlasforge → dev**.
 Link the issue if there is one, explain how to reproduce the result, and include
 before and after screenshots for visual changes. Push follow-up commits to the same branch.
 
-GitHub Actions runs Windows verification and Chromium smoke tests on pull requests
-to `dev` and pushes to `dev`. A maintainer may need to approve the first CI run from a fork.
+On pushes and pull requests to `dev`, GitHub Actions checks the marketing site
+when files under `website/` change. Changes outside that folder trigger Windows
+verification and Chromium smoke tests. Changes in both areas trigger both workflows.
+A maintainer may need to approve the first CI run from a fork.
 Maintainers handle releases from `dev` to `main`.
 
 Contributions are welcome under the project's [MIT license](LICENSE).
