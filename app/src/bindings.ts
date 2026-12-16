@@ -912,6 +912,7 @@ export type Gem_Deserialize = {
 	 *  and PoB shows them without a tooltip.
 	 */
 	has_tooltip: boolean,
+	tier?: number | null,
 	level: number,
 	/**  The highest level the gem reaches without corruption. */
 	max_level?: number | null,
@@ -959,6 +960,7 @@ export type Gem_Serialize = {
 	 *  and PoB shows them without a tooltip.
 	 */
 	has_tooltip: boolean,
+	tier: number | null,
 	level: number,
 	/**  The highest level the gem reaches without corruption. */
 	max_level: number | null,

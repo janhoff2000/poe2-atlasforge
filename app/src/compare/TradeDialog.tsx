@@ -6,6 +6,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Input } from "@/components/ui/input";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { Text } from "@/components/ui/text";
 import { openTradeSearch, tradeSearch, type TradePreset } from "@/engine";
 import { useEngine } from "@/use-engine";
@@ -14,6 +15,12 @@ import { Choice } from "./Controls";
 type Filters = Awaited<ReturnType<typeof tradeSearch>>["filters"];
 
 const presets: TradePreset[] = ["Exact", "Similar", "Budget"];
+
+const presetHints = new Map<string, string>([
+  ["Exact", "Keeps the base and sets both limits to each supported roll. Extra modifiers are allowed."],
+  ["Similar", "Allows other bases and lowers minimums by 25%. Match two selected modifiers, or one if only one is selected. Uniques start with a name search."],
+  ["Budget", "Allows other bases and lowers minimums by 40%. Match any one selected modifier. Uniques start with a name search. Change the 10 Exalted Orbs cap to suit your budget."],
+]);
 
 function TradeForm({ slot, other }: { slot: string; other: boolean }) {
   const [preset, setPreset] = useState<TradePreset>("Similar");
@@ -36,12 +43,14 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
   }
   return <VStack gap="md" className="min-h-0">
     <VStack gap="xs">
-      <SegmentedControl stretch label="Trade preset" options={presets} value={presets.indexOf(preset)}
-        onChange={index => {
-          setPreset(presets[index]);
-          setFilters(undefined);
-          setMessage("");
-        }} />
+      <TooltipProvider disableHoverableContent>
+        <SegmentedControl stretch label="Trade preset" options={presets} optionHint={option => presetHints.get(option)} value={presets.indexOf(preset)}
+          onChange={index => {
+            setPreset(presets[index]);
+            setFilters(undefined);
+            setMessage("");
+          }} />
+      </TooltipProvider>
       <Text variant="footnote" tone="secondary">
         {!hasModifiers ? "No modifiers required. Select stats below to narrow the search." :
           preset === "Exact" ? "Match all selected rolls within the specified ranges." :

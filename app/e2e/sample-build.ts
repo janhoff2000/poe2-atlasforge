@@ -8,6 +8,8 @@ interface Fixture {
   allocated: CalcResult;
   undone: CalcResult;
   skills: Skills;
+  gem_options: import("../src/engine").GemOptions;
+  catalog: import("../src/engine").GemInfo[];
   items: Items;
   slot: string;
   tooltip: import("../src/bindings").ItemTooltip_Serialize;
@@ -66,6 +68,8 @@ async function invoke(command: string, args?: { name?: string; code?: string; pa
     }
     case "tree_layout": return readFixture("layout.json");
     case "skills": return data.skills;
+    case "gem_options": return data.gem_options;
+    case "gem_list": return data.catalog;
     case "items": return data.items;
     case "item_tooltip":
       if (args?.item?.slot === data.slot) return data.tooltip;

@@ -31,6 +31,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     engine.load_build_code(&code)?;
     let build = snapshot(&mut engine, started)?;
     let skills = engine.skills()?;
+    let gem_options = engine.gem_options()?;
+    let catalog = engine.gem_list()?;
     let items = engine.items()?;
     let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
     let tooltip = engine.item_tooltip(&atlasforge_core::ItemRef { id: item.id, slot: Some(slot.clone()) })?;
@@ -68,8 +70,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(engine.undo_tree()?);
     let undone = snapshot(&mut engine, started)?;
     assert_eq!(build["allocation"]["nodes"], undone["allocation"]["nodes"]);
+    let group = skills.groups.iter().position(|g| g.gems.iter().any(|gem| gem.name == "Herald of Blood")).unwrap();
+    let support = catalog.iter().find(|gem| gem.name == "Brutality I").unwrap();
+    engine.edit_skills(&atlasforge_core::SkillEdit::AddGem { group: group as u32, gem_id: support.id.clone() })?;
     let data = json!({
-        "build": build, "skills": skills, "items": items, "tooltip": tooltip, "trade": trade, "slot": slot, "passive": passive,
+        "supported": engine.skills()?,
+        "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltip": tooltip, "trade": trade, "slot": slot, "passive": passive,
         "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
     });
     fs::write(out.join("data.json"), serde_json::to_vec(&data)?)?;

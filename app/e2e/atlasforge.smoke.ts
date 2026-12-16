@@ -14,6 +14,13 @@ async function capture(page: Page, step: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  if (test.info().tags.includes("@supports")) {
+    await page.route("**/review/data.json", async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, skills: data.supported } });
+    });
+  }
   await page.goto("/");
   await expect(page.getByText("Duelist 1.0", { exact: true })).toBeVisible();
   await capture(page, "library");
@@ -44,6 +51,21 @@ test("Import the 1.0 Duelist build", async ({ page }) => {
   await capture(page, "home");
 });
 
+test("Show gem tiers in the skill list and details", { tag: "@supports" }, async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Skills", exact: true }).click();
+  const list = page.getByRole("complementary", { name: "Skills" });
+  const row = list.getByRole("button", { name: /Herald of Blood/ });
+  await expect(row).toContainText("Lv 12 · Tier 4");
+  await expect(row).toContainText("1 support · T1");
+  await expect(list.getByRole("button", { name: /Parry/ })).not.toContainText("Tier");
+  await row.getByText("1 support · T1").hover();
+  await expect(page.getByRole("tooltip", { name: "Brutality I · Tier 1" })).toBeVisible();
+  await row.click();
+  await expect(page.getByText("Tier 4 · Requires character level 46")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Brutality I" }).last()).toContainText("Tier 1");
+  await capture(page, "skills");
+});
+
 test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
   await page.getByRole("button", { name: "Buy similar" }).click();
@@ -51,6 +73,10 @@ test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   await expect(dialog.getByLabel("League")).toHaveValue("Standard");
   const open = dialog.getByRole("button", { name: "Open trade search" });
   await expect(dialog.getByRole("radio", { name: "Similar" })).toBeChecked();
+  for (const [name, rule] of [["Exact", "both limits"], ["Similar", "25%"], ["Budget", "10 Exalted Orbs"]]) {
+    await dialog.getByRole("radio", { name }).hover();
+    await expect(page.getByRole("tooltip").filter({ hasText: rule })).toBeVisible();
+  }
   const base = dialog.getByRole("checkbox", { name: /Use specific base/ });
   await expect(base).not.toBeChecked();
   await dialog.getByRole("radio", { name: "Exact" }).click();

@@ -2373,6 +2373,12 @@ function af_hit_sample(groupId, skillId, statSet, part, conditions)
 	return result
 end
 
+local function gemTier(data)
+	if data and data.Tier and data.Tier > 0 and not data.grantedEffect.isLineage then
+		return data.Tier
+	end
+end
+
 function af_skills()
 	requireCalculated()
 	local skillsTab = build.skillsTab
@@ -2391,6 +2397,7 @@ function af_skills()
 			table.insert(gems, {
 				name = (gem.nameSpec or "") ~= "" and gem.nameSpec or (effect and effect.name) or "?",
 				gem_id = gem.gemId,
+				tier = not generatedGem(group, index) and gemTier(gem.gemData) or nil,
 				has_tooltip = gem.gemData ~= nil,
 				game_id = gem.gemData and gem.gemData.gameId,
 				level = gem.level or 1,
@@ -2477,7 +2484,7 @@ function af_gem_list()
 	for id, gemData in pairs(build.data.gems) do
 		local effect = gemData.grantedEffect
 		if not effect.fromItem and not effect.fromTree and not effect.hideFromSideBar and not gemData.uniqueTriggered then
-			local minimum = not effect.support and math.max(gemData.Tier or 0, 1) or 1
+			local minimum = not effect.support and (gemTier(gemData) or 1) or 1
 			local first = effect.levels and effect.levels[minimum]
 			table.insert(gems, {
 				id = id,
@@ -2492,7 +2499,7 @@ function af_gem_list()
 				required_level = math.max(first and first.levelRequirement or 1, 1),
 				gem_type = gemData.gemType,
 				tags = gemData.tagString or "",
-				tier = gemData.Tier and gemData.Tier > 0 and gemData.Tier or nil,
+				tier = gemTier(gemData),
 				weapons = gemWeapons(gemData),
 				persistent = gemData.tags and gemData.tags.persistent == true or false,
 				reserves_spirit = gemReservesSpirit(gemData),
