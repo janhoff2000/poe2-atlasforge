@@ -29,6 +29,7 @@ export const commands = {
 	openPlannerFolder: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_planner_folder", { path }, options),
 	buildLibraries: (options?: InvokeOptions) => __TAURI_INVOKE<BuildLibrary_Serialize[]>("build_libraries", undefined, options),
 	openSavedBuild: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<CalcResult_Serialize>("open_saved_build", { path }, options),
+	renameBuild: (path: string, modified: number | null, name: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("rename_build", { path, modified, name }, options),
 	recycleBuild: (path: string, modified: number | null, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("recycle_build", { path, modified }, options),
 	compare: (view: string, edit: CompareEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Comparison_Serialize, CalcResult_Serialize | null]>("compare", { view, edit }, options),
 	party: (edit: PartyEdit, options?: InvokeOptions) => __TAURI_INVOKE<[Party, CalcResult_Serialize | null]>("party", { edit }, options),
@@ -323,6 +324,7 @@ export type CalcResult_Deserialize = {
 	variants: BuildVariant_Deserialize[],
 	notes: BuildNote_Deserialize[],
 	build_name: string,
+	build_path?: string | null,
 	stats: BuildStats_Deserialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
 	allocation: TreeAllocation_Deserialize,
@@ -335,6 +337,7 @@ export type CalcResult_Serialize = {
 	variants: BuildVariant_Serialize[],
 	notes: BuildNote_Serialize[],
 	build_name: string,
+	build_path: string | null,
 	stats: BuildStats_Serialize,
 	/**  Allocated passive nodes, so the tree redraws with every change. */
 	allocation: TreeAllocation_Serialize,

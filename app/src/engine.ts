@@ -102,6 +102,7 @@ export const {
   editConfiguration,
   buildLibraries,
   openSavedBuild,
+  renameBuild,
   recycleBuild,
   treeLayout,
   nodePreview,

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { version } from "../package.json";
+import { RenameBuildDialog, type RenameTarget } from "./RenameBuildDialog";
 import { AssistantSetup } from "./AssistantSetup";
 import { UpdateNotice } from "./UpdateNotice";
 import { NoteProvider, NotesView } from "./notes/Notes";
@@ -15,6 +16,7 @@ import {
   House,
   Network,
   NotebookPen,
+  Pencil,
   RotateCw,
   Shirt,
   SlidersHorizontal,
@@ -149,6 +151,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [characterMode, setCharacterMode] = useState<CharacterMode | null>(null);
+  const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [saved, setSaved] = useState<BuildLibrary[] | null>(null);
   const [savedError, setSavedError] = useState<string | null>(null);
   const [layout, setLayout] = useState<TreeLayout | null>(null);
@@ -231,6 +234,7 @@ export default function App() {
       setStatus({ kind: "error", message: String(error) });
     }
   }
+  const currentPath = result?.build_path;
   const openBuild = (build: SavedBuild) =>
     run(`Opening ${build.name}…`, () => openSavedBuild(build.path));
   const loadCode = (code: string) =>
@@ -268,6 +272,7 @@ export default function App() {
           onOptimize={canEdit && (screen.id === "tree" || screen.id === "skills")
             ? () => navigate("optimize", screen.id === "tree" ? "Passives" : "Supports") : undefined}
           onAscendancy={canEdit ? () => setCharacterMode("ascendancy") : undefined}
+          onRename={canEdit && currentPath ? () => setRenaming({ name: result.build_name, path: currentPath, modified: null }) : undefined}
           buildName={result.build_name}
           result={result}
           points={screen.id === "tree" ? (result?.allocation.points ?? null) : null}
@@ -289,6 +294,7 @@ export default function App() {
                   error={savedError}
                   status={status}
                   onOpen={openBuild}
+                  onRename={setRenaming}
                   onRefresh={refreshSaved}
                   onReset={() => {
                     setResult(null);
@@ -331,6 +337,15 @@ export default function App() {
           </NoteProvider>
         </SkillProvider>
       </VStack>
+
+      {renaming && <RenameBuildDialog build={renaming} onClose={() => setRenaming(null)} onRenamed={(name, openPath) => {
+        if (openPath) {
+          setResult(current => current && { ...current, build_name: name, build_path: openPath });
+          setDraft(current => current?.name === renaming.name ? { ...current, name } : current);
+        }
+        setRenaming(null);
+        void refreshSaved();
+      }} />}
 
       <CommandDialog open={paletteOpen} onOpenChange={setPaletteOpen} title="Go to" description="Jump to a screen or run a command">
         <Command>
@@ -503,12 +518,14 @@ function BuildHeader({
   variants,
   onOptimize,
   onAscendancy,
+  onRename,
   buildName,
   result,
   points,
 }: {
   variants: React.ReactNode;
   onAscendancy?: () => void;
+  onRename?: () => void;
   onOptimize?: () => void;
   buildName: string;
   result: CalcResult | null;
@@ -518,10 +535,11 @@ function BuildHeader({
   return (
     <Stack as="header" wrap axis={{ base: "vertical", lg: "horizontal" }} align={{ base: "stretch", lg: "center" }}
       justify={{ base: "center", lg: "between" }} gap="sm" padding="sm" className="min-h-12 shrink-0 border-b">
-      <HStack gap="sm" paddingX="md" wrap className="min-w-0 max-w-full">
-        <Text variant="headline" as="h1" lines={1} title={buildName}>
-          {buildName}
-        </Text>
+      <HStack gap={{ base: "xs", lg: "sm" }} paddingX="sm" wrap className="min-w-0 max-w-full">
+        <HStack gap="xs" className="min-w-0 max-w-full">
+          <Text variant="headline" as="h1" lines={1} title={buildName}>{buildName}</Text>
+          <RenameButton label="Rename current build" onRename={onRename} />
+        </HStack>
         {variants}
         {character && (
           <HStack gap="xs">
@@ -647,6 +665,15 @@ function PointPool({ label, counts, spentOnly }: { label: string; counts: PointC
   );
 }
 
+function RenameButton({ label, onRename }: { label: string; onRename?: () => void }) {
+  return (
+    <Button variant="ghost" size="icon-sm" disabled={!onRename} aria-haspopup="dialog"
+      className="text-muted-foreground" title="Rename build" aria-label={label} onClick={onRename}>
+      <Pencil />
+    </Button>
+  );
+}
+
 type DeleteTarget = { source: string; build: SavedBuild };
 
 function DeleteBuildDialog({ target, onClose, onDeleted }: {
@@ -722,6 +749,7 @@ function OpenBuildView({
   error,
   status,
   onOpen,
+  onRename,
   onRefresh,
   onReset,
   onPasteCode,
@@ -731,6 +759,7 @@ function OpenBuildView({
   error: string | null;
   status: Status;
   onOpen: (build: SavedBuild) => void;
+  onRename: (build: SavedBuild) => void;
   onRefresh: () => void;
   onReset: () => void;
   onPasteCode: () => void;
@@ -808,6 +837,7 @@ function OpenBuildView({
                       <HStack gap="xs" className="border-b" hideBelow={columnsFrom} aria-hidden>
                         <VStack fill gap="none"><BuildColumns columnsFrom={columnsFrom} /></VStack>
                         <VStack gap="none" className="w-7" />
+                        <VStack gap="none" className="w-7" />
                       </HStack>
                       <VStack as="ul" gap="none">
                         {group.map((build) => (
@@ -823,6 +853,7 @@ function OpenBuildView({
                                 <BuildColumns build={build} columnsFrom={columnsFrom} />
                               </button>
                             </VStack>
+                            <RenameButton label={`Rename ${build.name} in ${library.source}`} onRename={busy ? undefined : () => onRename(build)} />
                             <Button variant="ghost" size="icon-sm" disabled={busy} aria-haspopup="dialog"
                               className="text-muted-foreground hover:text-destructive"
                               title="Delete build" aria-label={`Delete ${build.name} from ${library.source}`}

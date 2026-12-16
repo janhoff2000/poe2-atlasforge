@@ -135,3 +135,30 @@ test("Connect a local AI assistant", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 });
+
+test("Rename from the header and library without changing the open build", async ({ page }) => {
+  const dialog = page.getByRole("dialog", { name: "Rename build" });
+  const input = dialog.getByLabel("Build name");
+  await page.getByRole("button", { name: "Rename current build" }).click();
+  await expect(input).toHaveValue("Imported build");
+  await input.fill("   ");
+  await expect(dialog.getByRole("button", { name: "Rename" })).toBeDisabled();
+  await input.fill("Duelist 1.0");
+  await input.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("already exists");
+  await input.fill("League starter");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "League starter", exact: true })).toBeVisible();
+  await page.getByRole("navigation").getByRole("button", { name: "Open build", exact: true }).click();
+  await page.getByRole("button", { name: "Rename Duelist 1.0 in Atlasforge" }).click();
+  await input.fill("Another build");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(page.getByRole("button", { name: "Rename Another build in Atlasforge" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "League starter", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Rename League starter in Atlasforge" }).click();
+  await capture(page, "rename");
+  await input.fill("Final build");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "Final build", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename Final build in Atlasforge" })).toBeVisible();
+});
