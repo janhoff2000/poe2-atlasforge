@@ -18,7 +18,7 @@ import { HStack, VStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 
 const repo = "https://github.com/janhoff2000/poe2-atlasforge";
-const release = repo + "/releases/latest";
+const download = "/download";
 const screens = [
   {
     label: "Passive tree",
@@ -56,7 +56,7 @@ const questions = [
   ],
   [
     "How do I install Atlasforge?",
-    "Open the latest GitHub release and download the file ending in -setup.exe. Run the installer on 64-bit Windows. Atlasforge checks for updates automatically.",
+    "Select Download for Windows, then open the downloaded setup file and follow the instructions. You’ll need 64-bit Windows. Atlasforge checks for updates automatically.",
   ],
   [
     "Is Atlasforge free?",
@@ -238,7 +238,7 @@ export function App() {
             GitHub <ArrowUpRight size={14} />
           </a>
           <Button asChild variant="outline" className="small-download">
-            <a href={release}>
+            <a href={download}>
               <Download />
               Download
             </a>
@@ -259,7 +259,7 @@ export function App() {
             </Text>
             <HStack gap="lg" className="actions" wrap>
               <Button asChild size="lg" className="primary">
-                <a href={release}>
+                <a href={download}>
                   <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z" />
                   </svg>

@@ -1,12 +1,43 @@
 import { test, expect } from "@playwright/test";
-import release from "./fixtures/release.json" with { type: "json" };
-test("download is available without scripts", async ({ browser, baseURL }) => {
-  const page = await browser.newPage({ javaScriptEnabled: false });
-  await page.goto(String(baseURL));
-  await expect(page.getByRole("link", { name: "Download for Windows" })).toHaveAttribute(
-    "href",
-    release.url,
+import { installerUrl } from "../download";
+
+test("download follows the latest full installer and ignores the updater URL", async () => {
+  const releases = "https://github.com/janhoff2000/poe2-atlasforge/releases";
+  for (const version of ["0.1.5", "1.10.2"]) {
+    const url = await installerUrl(async (url) => {
+      expect(url).toBe(releases + "/latest/download/latest.json");
+      return Response.json({
+        version,
+        platforms: {
+          "windows-x86_64": { url: releases + "/download/v" + version + "/update.exe" },
+        },
+      });
+    });
+    expect(url).toBe(releases + "/download/v" + version + "/Atlasforge-" + version + "-setup.exe");
+  }
+  expect(await installerUrl(async () => new Response(null, { status: 503 }))).toBe(
+    releases + "/latest",
   );
+});
+
+test("both buttons start an installer download without scripts", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false });
+  await page.route("**/download", (route) =>
+    route.fulfill({
+      headers: { "Content-Disposition": "attachment; filename=Atlasforge-test-setup.exe" },
+      contentType: "application/octet-stream",
+      body: "test fixture",
+    }),
+  );
+  await page.goto(String(baseURL));
+  for (const name of ["Download", "Download for Windows"]) {
+    const link = page.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", "/download");
+    const received = page.waitForEvent("download");
+    await link.click();
+    expect((await received).suggestedFilename()).toBe("Atlasforge-test-setup.exe");
+    expect(page.url()).toBe(new URL("/", baseURL).href);
+  }
   await page.close();
 });
 test("browse the planner and FAQ", async ({ page }, info) => {

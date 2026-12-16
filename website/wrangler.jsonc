@@ -2,5 +2,6 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "atlasforge-website",
   "compatibility_date": "2026-12-16",
-  "assets": { "directory": "./dist" }
+  "main": "./download.ts",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/download"] }
 }
