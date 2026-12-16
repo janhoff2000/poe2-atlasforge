@@ -1,3 +1,4 @@
+import { Flight, PassivePath } from "@/components/Flight";
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -106,6 +107,7 @@ function Tour() {
         aria-label={"Enlarge " + active.label}
       >
         <img src={active.src} alt={active.alt} width="2040" height="1236" />
+        {active === screens[0] && <PassivePath />}
       </button>
       <VStack gap="sm" className="caption" aria-live="polite">
         <Text as="h2">{active.title}</Text>
@@ -147,7 +149,7 @@ export function App() {
         </HStack>
       </HStack>
       <VStack as="main">
-        <VStack as="section" className="hero">
+        <Flight>
           <VStack className="wrap intro" align="start">
             <Text as="h1">
               Plan your next
@@ -173,7 +175,7 @@ export function App() {
             </HStack>
             <Text className="meta">Free and open source · Windows x64</Text>
           </VStack>
-        </VStack>
+        </Flight>
         <Tour />
         <VStack as="section" className="wrap faq" id="faq">
           <Text as="h2">Frequently asked questions</Text>

@@ -37,3 +37,23 @@ test("browse the planner and FAQ", async ({ page }, info) => {
   await expect(page.getByText(/Yes. Atlasforge is free/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("scroll controls the paused hero in both directions", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("main.animated");
+  const time = () => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime);
+  await page.evaluate(() => window.scrollTo(0, innerHeight));
+  await expect.poll(time).toBeGreaterThan(2);
+  await expect(page.locator("video")).toHaveJSProperty("paused", true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect.poll(time).toBeLessThan(0.05);
+  await page.getByRole("link", { name: "Explore features" }).click();
+  await expect(page.getByRole("button", { name: "Passive tree", exact: true })).toBeInViewport();
+});
+test("reduced motion keeps the poster and skips video loading", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator("video")).toHaveJSProperty("currentSrc", "");
+  await expect(page.locator("main")).not.toHaveClass(/animated/);
+  await expect(page.getByRole("link", { name: "Download for Windows" })).toBeInViewport();
+});
