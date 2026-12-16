@@ -2,6 +2,13 @@
 
 Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
+## Branches and releases
+
+- Use `dev` for everyday development. Start feature and fix branches from the latest
+  `dev` and target `dev` when opening pull requests.
+- Keep `main` at the latest released version. Only when the user requests a release,
+  merge `dev` into `main` and tag the resulting commit on `main` as `vX.Y.Z`.
+
 ## Architecture
 
 - `engine/pob2` — Git submodule of PathOfBuilding-PoE2. **Never edited**: `scripts/guard.ts` refuses it and verify fails on it.
@@ -77,7 +84,7 @@ Apply this workflow only to Atlasforge UI changes in Codex Cloud. Skip it in loc
 If you can’t confirm the session is running in Codex Cloud, skip this workflow and follow
 the existing repository instructions.
 
-1. Work on a branch and open or update a PR. Leave the merge to the user.
+1. Work on a branch based on `dev` and open or update a PR targeting `dev`. Leave the merge to the user.
 2. Run the relevant Playwright smoke tests once when the UI is ready for review. Avoid rerunning
    them after every edit. Report what passed or failed and how long the suite took, excluding
    dependency setup.
