@@ -1,10 +1,5 @@
 # Browser smoke tests
 
-## Sample build
-
-The sample comes from the **Path of Building Code** in [Ronarray’s PoE2 1.0 Cyclone / Charged Slash guide on Mobalytics](https://mobalytics.gg/poe-2/builds/cyclone-duelist-build-leveling-starter).
-The published export is a level 61 Duelist (Master at Arms) with **Parry** selected. The guide title and the selected skill differ. The copy in `app/e2e/duelist.pob` omits PoB’s last character hash. The build data is unchanged. Tests do not contact Mobalytics.
-
 ## Run locally
 
 Install Bun, Node.js, stable Rust with Cargo, and a C/C++ toolchain for the embedded LuaJIT engine. From the repository root run
@@ -23,7 +18,7 @@ Playwright starts the review server on port 1420 or reuses it outside CI. Stop a
 
 ## Coverage
 
-Each test pastes the pinned code through **Paste build code → Load build** at 1280×820 and 900×600. PNGs are attached under `app/test-results/`.
+Each test pastes the build code from `app/e2e/duelist.pob` through **Paste build code → Load build** at 1280×820 and 900×600. PNGs are attached under `app/test-results/`.
 
 | Scenario | What the test checks |
 | --- | --- |
