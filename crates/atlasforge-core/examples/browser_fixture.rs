@@ -70,11 +70,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(engine.undo_tree()?);
     let undone = snapshot(&mut engine, started)?;
     assert_eq!(build["allocation"]["nodes"], undone["allocation"]["nodes"]);
+    let removed = engine.edit_items(&atlasforge_core::ItemEdit::Delete { item: item.id })?;
+    assert!(removed.changed, "{removed:?}");
+    let deleted = engine.items()?;
+    assert!(engine.edit_items(&atlasforge_core::ItemEdit::Undo)?.changed);
+    let restored = engine.items()?;
     let group = skills.groups.iter().position(|g| g.gems.iter().any(|gem| gem.name == "Herald of Blood")).unwrap();
     let support = catalog.iter().find(|gem| gem.name == "Brutality I").unwrap();
     engine.edit_skills(&atlasforge_core::SkillEdit::AddGem { group: group as u32, gem_id: support.id.clone() })?;
     let data = json!({
         "supported": engine.skills()?,
+        "deleted": deleted, "restored": restored, "deleted_id": item.id,
         "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltip": tooltip, "trade": trade, "slot": slot, "passive": passive,
         "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
     });

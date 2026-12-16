@@ -66,6 +66,28 @@ test("Show gem tiers in the skill list and details", { tag: "@supports" }, async
   await capture(page, "skills");
 });
 
+test("Delete a filtered inventory row and undo", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const inventory = page.getByRole("button", { name: /^Inventory \(/ });
+  await inventory.click();
+  const list = page.getByRole("list", { name: "Inventory items" });
+  const rows = list.getByRole("listitem");
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(1);
+  await expect(list.getByRole("button", { name: /^Delete / })).toHaveCount(count);
+  await page.getByLabel("Search inventory").fill("Phoenix Dome");
+  await expect(rows).toHaveCount(1);
+  const remove = list.getByRole("button", { name: /Delete Phoenix Dome/ });
+  await remove.scrollIntoViewIfNeeded();
+  await capture(page, "inventory");
+  await remove.click();
+  await expect(inventory).toHaveText(`Inventory (${count - 1})`);
+  await expect(remove).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(inventory).toHaveText(`Inventory (${count})`);
+  await expect(remove).toBeVisible();
+});
+
 test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
   await page.getByRole("button", { name: "Buy similar" }).click();

@@ -1,5 +1,6 @@
 import { ArrowDownWideNarrow, Copy, Pencil, Trash2 } from "lucide-react";
 import { useContext, useId, useState } from "react";
+import { DeleteItemButton } from "./DeleteItemButton";
 import { GearDrag } from "./drag";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -155,7 +156,8 @@ export function Inventory({
                       onDragEnd={() => drag?.start(null)}
                       className="min-w-0 flex-1"
                       leading={<ItemThumbnail item={item} />}
-                      title={<Text as="span" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
+                      title={<Text as="span" variant="subheadline" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
+                      wrapTitle
                       wrapSubtitle
                       subtitle={[owners.length ? "Used by " + owners.join(", ") : "Spare", slot && (slotLabels.get(slot) ?? slot),
                         runes.length ? `${runes.length} socket${runes.length === 1 ? "" : "s"} · ${runes.map(r => r === "None" ? "Empty" : r).join(", ")}` : ""].filter(Boolean).join(" · ")}
@@ -175,16 +177,22 @@ export function Inventory({
                       }}
                     />
                   </ItemHover>
-                  <IconButton label={`Edit ${item.name}`} disabled={false} onClick={() => openItem(item.id)}>
-                    <Pencil />
-                  </IconButton>
-                  <IconButton
-                    label={`Duplicate ${item.name}`}
-                    disabled={false}
-                    onClick={() => onEdit({ kind: "duplicate", item: item.id })}
-                  >
-                    <Copy />
-                  </IconButton>
+                  <VStack gap="none" className="shrink-0">
+                    <IconButton label={`Edit ${item.name}`} disabled={false} onClick={() => openItem(item.id)}>
+                      <Pencil />
+                    </IconButton>
+                    <IconButton
+                      label={`Duplicate ${item.name}`}
+                      disabled={false}
+                      onClick={() => onEdit({ kind: "duplicate", item: item.id })}
+                    >
+                      <Copy />
+                    </IconButton>
+                    <DeleteItemButton item={item} onEdit={edit => {
+                      if (isExpanded) setExpanded(null);
+                      onEdit(edit);
+                    }} />
+                  </VStack>
                 </HStack>
                 {isExpanded && (
                   <VStack id={slotPickerId} gap="xs" paddingX="sm" paddingY="sm" className="border-t bg-muted/40">

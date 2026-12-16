@@ -14,7 +14,6 @@ import {
   Shirt,
   Sparkle,
   Sword,
-  Trash2,
   Undo2,
   X,
   type LucideIcon,
@@ -26,6 +25,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { TradeDialog } from "@/compare/TradeDialog";
+import { DeleteItemButton } from "./DeleteItemButton";
 import { Inventory } from "./Inventory";
 import { ItemEditor } from "./ItemEditor";
 import { Picker } from "./Picker";
@@ -461,11 +461,7 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
             <X />
           </IconButton>
         )}
-        {item && (
-          <IconButton label="Remove from the build" disabled={false} onClick={() => onEdit({ kind: "delete", item: item.id })}>
-            <Trash2 />
-          </IconButton>
-        )}
+        {item && <DeleteItemButton item={item} onEdit={onEdit} />}
       </HStack>
       {!slot.blocked_by && (
         <HStack padding="sm">

@@ -11,6 +11,9 @@ interface Fixture {
   gem_options: import("../src/engine").GemOptions;
   catalog: import("../src/engine").GemInfo[];
   items: Items;
+  deleted: Items;
+  restored: Items;
+  deleted_id: number;
   slot: string;
   tooltip: import("../src/bindings").ItemTooltip_Serialize;
   trade: Record<TradePreset, import("../src/bindings").TradeSearch_Serialize>;
@@ -35,7 +38,7 @@ function snapshot(data: CalcResult) {
   return { ...data, build_name: current.name, build_path: current.path };
 }
 
-async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; preset?: TradePreset; slot?: string; url?: string; item?: { slot?: string } }) {
+async function invoke(command: string, args?: { edit?: import("../src/engine").ItemEdit; name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; preset?: TradePreset; slot?: string; url?: string; item?: { slot?: string; id?: number } }) {
   const data = await fixture;
   switch (command) {
     case "check_update": return null;
@@ -71,8 +74,14 @@ async function invoke(command: string, args?: { name?: string; code?: string; pa
     case "gem_options": return data.gem_options;
     case "gem_list": return data.catalog;
     case "items": return data.items;
+    case "edit_items":
+      if (args?.edit?.kind === "delete" && args.edit.item === data.deleted_id)
+        return { items: data.deleted, result: null, added: null, message: null };
+      if (args?.edit?.kind === "undo")
+        return { items: data.restored, result: null, added: null, message: null };
+      break;
     case "item_tooltip":
-      if (args?.item?.slot === data.slot) return data.tooltip;
+      if (args?.item?.slot === data.slot || args?.item?.id === data.deleted_id) return data.tooltip;
       break;
     case "trade_search":
       if (args?.other === false && args.slot === data.slot && args.preset) return data.trade[args.preset];
