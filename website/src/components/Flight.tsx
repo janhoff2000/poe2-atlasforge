@@ -2,48 +2,47 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowDown } from "lucide-react";
 import { VStack } from "@/components/ui/layout";
 
-// Allocated path in tree.webp, in half-resolution screenshot coordinates.
 const path = [
-  [490, 326],
-  [503, 360],
-  [509, 371],
-  [511, 382],
-  [510, 396],
-  [518, 430],
-  [523, 443],
-  [522, 457],
-  [516, 469],
-  [496, 517],
-  [482, 557],
-  [468, 517],
-  [395, 517],
-  [351, 511],
-  [316, 503],
-  [290, 474],
-  [265, 442],
-  [311, 443],
-  [309, 426],
-  [326, 428],
-  [332, 449],
+  [1328, 493],
+  [1345, 539],
+  [1353, 552],
+  [1356, 567],
+  [1354, 587],
+  [1364, 633],
+  [1371, 651],
+  [1371, 670],
+  [1363, 686],
+  [1335, 752],
+  [1316, 805],
+  [1296, 752],
+  [1197, 752],
+  [1139, 743],
+  [1091, 733],
+  [1056, 693],
+  [1021, 650],
+  [1085, 650],
+  [1082, 627],
+  [1105, 630],
+  [1114, 659],
 ];
 
 export function PassivePath() {
   return (
-    <svg className="passive-path" aria-hidden="true" viewBox="0 0 1020 618">
+    <svg className="passive-path" aria-hidden="true" viewBox="0 28 1920 1004">
       <polyline
         points={path.join(" ")}
         fill="none"
         stroke="#ffda91"
-        strokeWidth="1.5"
+        strokeWidth="3"
         pathLength="1"
         strokeDasharray="1"
       />
       {path.map(([x, y], i) => (
         <circle
-          key={x}
+          key={i}
           cx={x}
           cy={y}
-          r="2.6"
+          r="5"
           fill="#fff2ca"
           style={{ opacity: `clamp(0, var(--trail) * ${path.length} - ${i}, 1)` }}
         />
