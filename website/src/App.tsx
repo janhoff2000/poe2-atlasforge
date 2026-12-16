@@ -1,0 +1,211 @@
+import { useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  ArrowRight,
+  Download,
+  Maximize2,
+  Plus,
+  X,
+  Network,
+  House,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { HStack, VStack } from "@/components/ui/layout";
+import { Text } from "@/components/ui/text";
+
+const repo = "https://github.com/janhoff2000/poe2-atlasforge";
+const release = repo + "/releases/latest";
+const screens = [
+  {
+    label: "Passive tree",
+    icon: Network,
+    src: "/tree.webp",
+    alt: "A level 61 Duelist’s allocated passives and character stats in Atlasforge",
+    title: "See where each point goes.",
+    copy: "Search for a passive and preview how it changes your stats. Try a different route, undo a choice, or plan a separate path for each weapon set.",
+  },
+  {
+    label: "Overview",
+    icon: House,
+    src: "/home.webp",
+    alt: "Duelist overview with equipment, active skills and key passives",
+    title: "Check your whole build at a glance.",
+    copy: "Review your main skill, gear and defences together. Save a variant before changing equipment so you can compare it with your original setup.",
+  },
+  {
+    label: "Optimize",
+    icon: SlidersHorizontal,
+    src: "/optimize.webp",
+    alt: "Optimizer set to maximize combined DPS for the Duelist",
+    title: "Find upgrades within your budget.",
+    copy: "Set a passive point budget and choose which stats matter. Compare ranked plans for passives and support gems, and lock the gems you want to keep.",
+  },
+] as const;
+const questions = [
+  [
+    "Can I use my Path of Building builds?",
+    "Yes. Open a PoB save, paste a build code or import a link. Atlasforge saves your edits separately so your original PoB file stays intact.",
+  ],
+  [
+    "Do I need to install Path of Building?",
+    "No. The Windows installer includes the Path of Building Community engine for PoE 2. Atlasforge uses it to calculate your character stats.",
+  ],
+  [
+    "How do I install Atlasforge?",
+    "Open the latest GitHub release and download the file ending in -setup.exe. Run the installer on 64-bit Windows. Atlasforge checks for updates automatically.",
+  ],
+  [
+    "Is Atlasforge free?",
+    "Yes. Atlasforge is free and open source under the MIT license. You can inspect the code, report issues and contribute on GitHub.",
+  ],
+] as const;
+
+function Brand() {
+  return (
+    <a className="brand" href="#top">
+      <img alt="" src="/atlasforge.svg" width="32" height="32" />
+      Atlasforge
+    </a>
+  );
+}
+
+function Tour() {
+  const [active, setActive] = useState<(typeof screens)[number]>(screens[0]);
+  const viewer = useRef<HTMLDialogElement>(null);
+  return (
+    <VStack as="section" id="features" className="tour wrap" aria-label="Planner features">
+      <HStack className="controls" justify="between">
+        <HStack gap="xs" role="group" aria-label="Choose a screen">
+          {screens.map((screen) => (
+            <button
+              type="button"
+              className="tab"
+              key={screen.label}
+              aria-pressed={screen === active}
+              onClick={() => setActive(screen)}
+            >
+              <screen.icon size={16} />
+              {screen.label}
+            </button>
+          ))}
+        </HStack>
+        <button
+          type="button"
+          className="expand"
+          aria-label="Expand screenshot"
+          onClick={() => viewer.current?.showModal()}
+        >
+          <Maximize2 size={17} />
+        </button>
+      </HStack>
+      <button
+        type="button"
+        className="capture"
+        onClick={() => viewer.current?.showModal()}
+        aria-label={"Enlarge " + active.label}
+      >
+        <img src={active.src} alt={active.alt} width="2040" height="1236" />
+      </button>
+      <VStack gap="sm" className="caption" aria-live="polite">
+        <Text as="h2">{active.title}</Text>
+        <Text>{active.copy}</Text>
+      </VStack>
+      <dialog
+        ref={viewer}
+        aria-label={active.label}
+        onClick={(e) => {
+          if (e.target === viewer.current) viewer.current.close();
+        }}
+      >
+        <button type="button" aria-label="Close screenshot" onClick={() => viewer.current?.close()}>
+          <X />
+        </button>
+        <img src={active.src} alt={active.alt} />
+      </dialog>
+    </VStack>
+  );
+}
+
+export function App() {
+  return (
+    <VStack id="top">
+      <HStack as="header" className="wrap mast" justify="between">
+        <Brand />
+        <HStack as="nav" gap="xl" aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#faq">FAQ</a>
+          <a href={repo}>
+            GitHub <ArrowUpRight size={14} />
+          </a>
+          <Button asChild variant="outline" className="small-download">
+            <a href={release}>
+              <Download />
+              Download
+            </a>
+          </Button>
+        </HStack>
+      </HStack>
+      <VStack as="main">
+        <VStack as="section" className="hero">
+          <VStack className="wrap intro" align="start">
+            <Text as="h1">
+              Plan your next
+              <br />
+              Path of Exile 2 build.
+            </Text>
+            <Text className="lead">
+              Explore the passive tree, compare gear, and optimize your build with the Path of
+              Building engine.
+            </Text>
+            <HStack gap="lg" className="actions" wrap>
+              <Button asChild size="lg" className="primary">
+                <a href={release}>
+                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z" />
+                  </svg>
+                  Download for Windows
+                </a>
+              </Button>
+              <a className="source" href={repo}>
+                View on GitHub <ArrowUpRight size={16} />
+              </a>
+            </HStack>
+            <Text className="meta">Free and open source · Windows x64</Text>
+          </VStack>
+        </VStack>
+        <Tour />
+        <VStack as="section" className="wrap faq" id="faq">
+          <Text as="h2">Frequently asked questions</Text>
+          <VStack>
+            {questions.map(([question, answer]) => (
+              <details key={question}>
+                <summary>
+                  {question}
+                  <Plus size={19} />
+                </summary>
+                <Text>{answer}</Text>
+              </details>
+            ))}
+          </VStack>
+        </VStack>
+      </VStack>
+      <HStack as="footer" className="wrap foot" justify="between" wrap gap="lg">
+        <VStack gap="md">
+          <Brand />
+          <Text>
+            Independent community project. Unaffiliated with Grinding Gear Games or the Path of
+            Building Community.
+          </Text>
+        </VStack>
+        <HStack gap="lg" wrap>
+          <a href={repo + "/releases"}>Releases</a>
+          <a href={repo + "/issues"}>Issues</a>
+          <a href={repo + "/blob/dev/CONTRIBUTING.md"}>
+            Contribute <ArrowRight size={15} />
+          </a>
+        </HStack>
+      </HStack>
+    </VStack>
+  );
+}

@@ -1,0 +1,36 @@
+{
+  "name": "atlasforge-website",
+  "packageManager": "bun@1.4.5",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "format": "oxfmt --write src tests *.ts *.html",
+    "build": "tsc && vite build && vite build --ssr src/render.tsx --outDir .ssr && bun .ssr/render.js",
+    "preview": "vite preview",
+    "verify": "oxfmt --check src tests *.ts *.html && oxlint --deny-warnings && bun run build && playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.91.0",
+    "radix-ui": "^1.8.4",
+    "react": "^19",
+    "react-dom": "^19",
+    "shadcn": "^4.24.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.0",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "1.96.0",
+    "tailwindcss": "^4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "oxfmt": "0.83.0"
+  }
+}

@@ -1,0 +1,496 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@custom-variant dark (&:is(.dark *));
+@theme {
+  --font-sans: "Inter Variable", sans-serif;
+}
+@layer base {
+  :root {
+    --lk-space-xs: 0.25rem;
+    --lk-space-sm: 0.5rem;
+    --lk-space-md: 1rem;
+    --lk-space-lg: 1.5rem;
+    --lk-space-xl: 2rem;
+    --lk-space-2xl: 3rem;
+  }
+}
+
+@utility type-display {
+  font-size: clamp(3rem, 2rem + 4vw, 5rem);
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+@utility type-large-title {
+  font-size: 2.125rem;
+  line-height: 2.5625rem;
+  font-weight: 700;
+}
+
+@utility type-title-1 {
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+  font-weight: 700;
+}
+
+@utility type-title-2 {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+}
+
+@utility type-title-3 {
+  font-size: 1.25rem;
+  line-height: 1.5625rem;
+  font-weight: 600;
+}
+
+@utility type-headline {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+}
+
+@utility type-body {
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+  font-weight: 400;
+}
+
+@utility type-callout {
+  font-size: 1rem;
+  line-height: 1.3125rem;
+  font-weight: 400;
+}
+
+@utility type-subheadline {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility type-footnote {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+}
+
+@utility type-caption-1 {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+@utility type-caption-2 {
+  font-size: 0.6875rem;
+  line-height: 0.8125rem;
+  font-weight: 400;
+}
+:root {
+  color-scheme: dark;
+  background: #08090b;
+  color: #f6f7fa;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  scroll-padding-top: 18px;
+}
+.wrap {
+  width: min(86%, 1160px);
+  margin-inline: auto;
+}
+a,
+button,
+summary {
+  cursor: pointer;
+  transition:
+    color 0.18s,
+    background-color 0.18s;
+}
+a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+a:hover,
+button:hover {
+  color: white;
+}
+:focus-visible {
+  outline: 2px solid #acb4ff;
+  outline-offset: 3px;
+}
+.mast {
+  height: 74px;
+}
+.brand {
+  font-size: 21px;
+  font-weight: 625;
+  letter-spacing: -0.05em;
+  gap: 10px;
+  color: #fafaff;
+}
+.mast nav,
+.foot {
+  font-size: 14px;
+  color: #b9bbc4;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.small-download {
+  color: #f3f3f5;
+  background: #1a1b20;
+  border: 1px solid #ffffff24;
+  padding: 0 15px;
+  height: 35px;
+}
+.small-download:hover,
+.expand:hover,
+.tab:hover {
+  background: #24252c;
+}
+.hero {
+  isolation: isolate;
+  position: relative;
+  border-top: 1px solid #ffffff12;
+}
+.hero:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -115px;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, #08090b, transparent 36%),
+    linear-gradient(90deg, #08090b 0%, #08090bd9 19%, #08090b4d 50%, transparent 73%),
+    url("/moonrise.webp") center top / cover no-repeat;
+  opacity: 0.93;
+}
+.intro {
+  padding-block: clamp(72px, 6.5vw, 110px) 57px;
+}
+h1 {
+  font-size: clamp(46px, 5.25vw, 80px);
+  letter-spacing: -0.067em;
+  line-height: 1.04;
+  font-weight: 555;
+}
+.lead {
+  font-size: clamp(17px, 1.42vw, 21px);
+  line-height: 1.5;
+  color: #bbbcc6;
+  letter-spacing: -0.022em;
+  max-width: 26em;
+  margin: 24px 0 32px;
+  text-wrap: pretty;
+}
+.primary {
+  height: 47px;
+  font-size: 15px;
+  letter-spacing: -0.018em;
+  background: #aeb6ff;
+  color: #101124;
+  box-shadow: inset 0 1px #ffffff55;
+  gap: 11px;
+  padding-inline: 20px;
+  font-weight: 600;
+}
+.primary:hover {
+  color: #101124;
+  background: #c5caff;
+}
+.source {
+  font-size: 15px;
+  font-weight: 500;
+  gap: 6px;
+  letter-spacing: -0.016em;
+  color: #e3e3ed;
+}
+.source svg,
+nav > a svg:not(.small-download svg) {
+  color: #999ca9;
+}
+.meta {
+  color: #9698a5;
+  font-size: 13px;
+  margin-top: 16px;
+  letter-spacing: -0.01em;
+}
+.tour {
+  position: relative;
+}
+.controls {
+  margin-bottom: 14px;
+  color: #b0b2bd;
+}
+.tab,
+.expand {
+  height: 37px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding-inline: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  border-radius: 8px;
+}
+.tab[aria-pressed="true"] {
+  background: #22232c;
+  color: #fafaff;
+  box-shadow: inset 0 0 0 1px #ffffff1a;
+}
+.tab[aria-pressed="true"] svg {
+  color: #afb6ff;
+}
+.expand {
+  padding: 9px;
+  color: #d4d4de;
+}
+.capture {
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1px solid #ffffff36;
+  cursor: zoom-in;
+  box-shadow:
+    0 16px 70px #0007,
+    0 0 0 5px #ffffff07;
+}
+.capture img {
+  width: 100%;
+  height: auto;
+}
+.caption {
+  margin: 36px 0 88px;
+}
+.caption h2 {
+  font-size: 26px;
+  font-weight: 550;
+  letter-spacing: -0.045em;
+}
+.caption p,
+.faq p {
+  color: #a7a9b5;
+  max-width: 64ch;
+  line-height: 1.65;
+  letter-spacing: -0.012em;
+}
+.faq {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 6%;
+  border-top: 1px solid #ffffff1c;
+  padding-block: 86px 104px;
+}
+.faq h2 {
+  font-size: clamp(32px, 3vw, 46px);
+  line-height: 1.1;
+  font-weight: 535;
+  max-width: 11em;
+  letter-spacing: -0.055em;
+}
+details {
+  border-bottom: 1px solid #ffffff1c;
+}
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  font-size: 18px;
+  padding: 22px 0;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary svg {
+  flex: none;
+  color: #b2b4c3;
+}
+details[open] svg {
+  transform: rotate(45deg);
+}
+.faq p {
+  padding-bottom: 22px;
+}
+.foot {
+  border-top: 1px solid #ffffff1c;
+  padding-block: 46px 64px;
+}
+.foot p {
+  font-size: 13px;
+  max-width: 52ch;
+  color: #93969f;
+  line-height: 1.6;
+}
+dialog {
+  margin: auto;
+  max-width: 96vw;
+  max-height: 96dvh;
+  background: #101114;
+  border-radius: 10px;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #030408ec;
+}
+dialog img {
+  max-height: 95dvh;
+  width: auto;
+}
+dialog button {
+  position: fixed;
+  right: 2vw;
+  top: 2vh;
+  background: #2c2d36;
+  padding: 10px;
+  border: 1px solid #ffffff33;
+  border-radius: 50%;
+  z-index: 1;
+}
+@media (min-width: 1700px) {
+  .hero:before {
+    background-size:
+      100% 100%,
+      100% 100%,
+      1700px auto;
+    width: 1700px;
+    margin-inline: auto;
+    mask-image: linear-gradient(90deg, transparent, black 12% 89%, transparent);
+  }
+}
+@media (max-width: 1050px) {
+  .wrap {
+    width: 91%;
+  }
+  .hero:before {
+    background-position: 66% top;
+  }
+  .lead {
+    max-width: 47vw;
+  }
+}
+@media (max-width: 760px) {
+  .mast {
+    height: 62px;
+  }
+  .mast nav {
+    gap: 16px;
+    font-size: 13px;
+  }
+  .mast nav > a:nth-child(3),
+  .small-download svg {
+    display: none;
+  }
+  .small-download {
+    padding-inline: 10px;
+    font-size: 13px;
+    height: 32px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 7px;
+  }
+  .brand img {
+    width: 27px;
+  }
+  .hero:before {
+    inset: 0 0 auto;
+    height: clamp(270px, 66vw, 365px);
+    background:
+      linear-gradient(0deg, #08090b 0%, transparent 43%),
+      url("/moonrise.webp") 89% top/cover;
+  }
+  .intro {
+    padding-block: clamp(202px, 48vw, 277px) 42px;
+  }
+  h1 {
+    font-size: clamp(32px, 9.3vw, 56px);
+    line-height: 1.07;
+  }
+  .lead {
+    max-width: 31em;
+    font-size: 16px;
+    margin: 17px 0 23px;
+  }
+  .actions {
+    gap: 16px;
+  }
+  .primary {
+    font-size: 14px;
+    padding-inline: 15px;
+    height: 44px;
+  }
+  .source {
+    font-size: 13px;
+  }
+  .meta {
+    font-size: 12px;
+    margin-top: 12px;
+  }
+  .tab {
+    padding-inline: 9px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .expand {
+    padding: 5px;
+  }
+  .capture {
+    border-radius: 7px;
+  }
+  .caption {
+    margin: 24px 0 50px;
+  }
+  .caption h2 {
+    font-size: 22px;
+  }
+  .caption p,
+  .faq p {
+    font-size: 15px;
+  }
+  .faq {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding-block: 45px;
+  }
+  summary {
+    font-size: 16px;
+  }
+  dialog img {
+    max-width: none;
+    height: 78dvh;
+  }
+}
+@media (max-width: 420px) {
+  .tab svg,
+  .source svg {
+    display: none;
+  }
+  .actions {
+    gap: 13px;
+  }
+  .primary {
+    padding-inline: 11px;
+    gap: 7px;
+  }
+  .mast nav {
+    gap: 12px;
+  }
+}
+@media (max-width: 365px) {
+  .mast nav > a:first-child {
+    display: none;
+  }
+  .tab {
+    padding-inline: 5px;
+  }
+  .source {
+    font-size: 12px;
+  }
+  .primary {
+    font-size: 13px;
+  }
+}
