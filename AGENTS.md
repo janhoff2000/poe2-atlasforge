@@ -70,3 +70,22 @@ cargo run -p atlasforge-core --release --example probe [-- build.xml]
 cargo test -p atlasforge-core --release
 cd app; bun install; bun tauri dev
 ```
+
+## Cloud UI Review Workflow
+
+Apply this workflow only to Atlasforge UI changes in Codex Cloud. Skip it in local sessions.
+If you can’t confirm the session is running in Codex Cloud, skip this workflow and follow
+the existing repository instructions.
+
+1. Work on a branch and open or update a PR. Leave the merge to the user.
+2. Run the relevant Playwright smoke tests once when the UI is ready for review. Avoid rerunning
+   them after every edit. Report what passed or failed and how long the suite took, excluding
+   dependency setup.
+3. Run the branch’s Vite preview on port 1420 with the test-only Tauri mock and sample data.
+   Leave it running and share the private HTTP Preview in the Codex task so the user can test
+   it on their iPhone. Don’t deploy it publicly.
+4. Attach before and after screenshots using the same viewport and sample data. Tell the user
+   what to click and what still needs native Windows or real PoB testing. If you can’t provide
+   a preview or screenshot, explain what blocked it.
+5. When the user asks you to address PR feedback, update the same branch and refresh the
+   preview and screenshots so the user can review the latest changes.
