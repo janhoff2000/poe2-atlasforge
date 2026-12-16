@@ -187,7 +187,7 @@ pub struct GemInfo {
     /// As [`Gem::icon`].
     pub icon: Option<String>,
     pub max_level: u32,
-    /// The character level the gem's first level needs.
+    /// The character level needed at the minimum cutting tier (level one for supports).
     pub required_level: u32,
     /// The first tag shown by the game, such as Attack or Spell.
     pub gem_type: Option<String>,

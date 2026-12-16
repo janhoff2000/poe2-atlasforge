@@ -1543,6 +1543,41 @@ function af_node_choices(id)
 	return choices
 end
 
+function af_ascendancy(name)
+	requireCalculated()
+	local spec = build.spec
+	local key = name
+	for _, class in pairs(spec.tree.classes) do
+		for _, option in ipairs(class.classes or {}) do
+			if option.id == name then key = option.replace or name end
+		end
+	end
+	local result = {}
+	for id, node in pairsSortByKey(spec.nodes) do
+		if node.ascendancyName == key then
+			local base = spec.tree.nodes[id]
+			local variant = base.isSwitchable and (base.options[name] or base) or node
+			local entry = treeNode(spec.tree, id, variant)
+			local grants, options = {}, {}
+			for _, grant in ipairs(variant.modList:List(nil, "ExtraSkill")) do
+				local skill = build.data.skills[grant.skillId]
+				table.insert(grants, { id = grant.skillId, name = skill and skill.name or grant.name, level = grant.level })
+			end
+			for _, other in ipairs(node.linked) do
+				if node.isMultipleChoice and other.isMultipleChoiceOption then table.insert(options, other.id) end
+			end
+			table.insert(result, {
+				id = id, name = entry.name, stats = entry.stats, kind = entry.kind,
+				allocated = node.alloc == true and (not base.isSwitchable or spec.curAscendClassName == name),
+				linked = node.linkedId, unlock = entry.unlock, choices = af_node_choices(id),
+				exclusive_options = options, granted_skills = grants,
+			})
+		end
+	end
+	assert(#result > 0, "Unknown ascendancy: " .. name)
+	return result
+end
+
 local function isGlobalNode(node)
 	return node.type == "Keystone" or node.type == "Socket" or node.containJewelSocket
 end
@@ -2287,6 +2322,57 @@ local function recommendedSupportTier()
 	return 1
 end
 
+local enemyConditions = {
+	shocked = "conditionEnemyShocked", chilled = "conditionEnemyChilled", frozen = "conditionEnemyFrozen",
+	ignited = "conditionEnemyIgnited", electrocuted = "conditionEnemyElectrocuted",
+}
+
+function af_hit_sample(groupId, skillId, statSet, part, conditions)
+	requireCalculated()
+	local group = assert(build.skillsTab.socketGroupList[groupId + 1], "Unknown socket group")
+	local skill = assert(group.displaySkillList and group.displaySkillList[skillId + 1], "Unknown skill in group")
+	local effect = skill.activeEffect
+	local source, granted = assert(effect.srcInstance, "Skill has no source"), effect.grantedEffect
+	local selected = groupSkill(group, skill)
+	assert(not statSet or selected.stat_sets[statSet + 1], "Unknown stat set")
+	assert(not part or selected.parts[part + 1], "Unknown skill part")
+	local main, active, sets, oldPart = build.mainSocketGroup, group.mainActiveSkill, source.statSet, source.skillPart
+	local tab = build.configTab
+	local previous = {}
+	for _, field in pairs(enemyConditions) do previous[field] = tab.input[field] end
+	local ok, result = pcall(function()
+		build.mainSocketGroup, group.mainActiveSkill = groupId + 1, skillId + 1
+		if statSet then
+			source.statSet = copyTable(sets or {})
+			source.statSet[granted.id] = statSet + 1
+		end
+		if part then source.skillPart = part + 1 end
+		for _, field in pairs(enemyConditions) do tab.input[field] = nil end
+		for _, condition in ipairs(conditions) do tab.input[enemyConditions[condition]] = true end
+		tab:BuildModList()
+		recalculateSettled()
+		local actual = build.calcsTab.mainEnv.player.mainSkill
+		assert(actual and actual.socketGroup == group and actual.activeEffect.grantedEffect.id == granted.id,
+			"PoB did not select the requested skill")
+		assert(not actual.activeEffect.statSet.skillFlags.disable, actual.disableReason or "Skill disabled")
+		local out = build.calcsTab.mainOutput
+		assert(out.Speed and out.Speed > 0 and out.TotalDPS, "No hit rate or damage for this skill")
+		return {
+			name = selected.name, conditions = conditions, pob_hit_dps = out.TotalDPS,
+			damage_per_use = out.TotalDPS / out.Speed,
+			uses_per_second = out.FiringRate or out.Speed,
+			magazine = out.EffectiveBoltCount and out.EffectiveBoltCount < math.huge and out.EffectiveBoltCount or nil,
+			reload_seconds = out.EffectiveReloadTime or 0, cooldown_seconds = out.Cooldown or 0,
+		}
+	end)
+	build.mainSocketGroup, group.mainActiveSkill, source.statSet, source.skillPart = main, active, sets, oldPart
+	for _, field in pairs(enemyConditions) do tab.input[field] = previous[field] end
+	tab:BuildModList()
+	recalculateSettled()
+	if not ok then error(result) end
+	return result
+end
+
 function af_skills()
 	requireCalculated()
 	local skillsTab = build.skillsTab
@@ -2391,7 +2477,8 @@ function af_gem_list()
 	for id, gemData in pairs(build.data.gems) do
 		local effect = gemData.grantedEffect
 		if not effect.fromItem and not effect.fromTree and not effect.hideFromSideBar and not gemData.uniqueTriggered then
-			local first = effect.levels and effect.levels[1]
+			local minimum = not effect.support and math.max(gemData.Tier or 0, 1) or 1
+			local first = effect.levels and effect.levels[minimum]
 			table.insert(gems, {
 				id = id,
 				game_id = gemData.gameId,
@@ -2402,7 +2489,7 @@ function af_gem_list()
 				color = attributeColor(effect),
 				icon = gemIcon(effect),
 				max_level = gemData.naturalMaxLevel or 1,
-				required_level = first and first.levelRequirement or 1,
+				required_level = math.max(first and first.levelRequirement or 1, 1),
 				gem_type = gemData.gemType,
 				tags = gemData.tagString or "",
 				tier = gemData.Tier and gemData.Tier > 0 and gemData.Tier or nil,
@@ -3248,7 +3335,7 @@ function af_edit_items(edit)
 	return { changed = true }
 end
 
-local function newCraftItem(baseName, rarity)
+local function newCraftItem(baseName, rarity, quality)
 	local base = craftBase(baseName)
 	rarity = (rarity or "RARE"):upper()
 	assert(rarity == "NORMAL" or rarity == "MAGIC" or rarity == "RARE", "invalid crafting rarity " .. rarity)
@@ -3287,8 +3374,22 @@ local function newCraftItem(baseName, rarity)
 		item.itemSocketCount = base.socketLimit
 	end
 	item:NormaliseQuality()
+	item.quality = quality or item.quality
 	item:BuildAndParseRaw()
 	return item
+end
+
+function af_base_details(name)
+	local item = newCraftItem(name, "NORMAL", 0)
+	local req = item.requirements or {}
+	local weapon = item.weaponData and item.weaponData[1]
+	return {
+		name = name, category = item.type, implicits = item.base.implicitLines,
+		requirements = { level = req.level or 0, str = req.strMod or 0, dex = req.dexMod or 0, int = req.intMod or 0 },
+		physical_dps = weapon and (weapon.PhysicalDPS or 0),
+		attacks_per_second = weapon and weapon.AttackRate,
+		reload_seconds = weapon and weapon.ReloadTime,
+	}
 end
 
 local function draftSourceText(existing)

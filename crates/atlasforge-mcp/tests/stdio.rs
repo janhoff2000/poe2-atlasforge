@@ -40,6 +40,23 @@ fn plan_and_compare_without_touching_saves() {
         .unwrap()
         .iter()
         .any(|t| t["name"] == "save_build"));
+    let edit = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "edit_build")
+        .unwrap();
+    let changes = &edit["inputSchema"]["properties"]["changes"];
+    assert!(!changes.to_string().contains("$ref"));
+    let variants = changes["items"]["oneOf"].as_array().unwrap();
+    assert_eq!(variants.len(), 10);
+    assert!(variants
+        .iter()
+        .any(|v| v["properties"]["edit"]["oneOf"]
+            .as_array()
+            .is_some_and(|options| options
+                .iter()
+                .any(|o| o["properties"]["kind"]["const"] == "add_gem"))));
     let mut call = |name: &str, args: Value, fail: bool| {
         let r = request("tools/call", json!({"name":name,"arguments":args}));
         assert_eq!(r["isError"] == true, fail, "{r}");
@@ -48,6 +65,10 @@ fn plan_and_compare_without_touching_saves() {
         }
         serde_json::from_str::<Value>(r["content"][0]["text"].as_str().unwrap()).unwrap()
     };
+    let kinds = call("edit_schema", json!({}), false);
+    assert!(kinds.as_array().unwrap().contains(&json!("skill")));
+    let skill_schema = call("edit_schema", json!({"change_type":"skill"}), false);
+    assert!(skill_schema.to_string().contains("new_group_with_gem"));
     let classes = call("classes", json!({}), false);
     let warrior = classes
         .as_array()
@@ -64,6 +85,115 @@ fn plan_and_compare_without_touching_saves() {
     let id = base["draft_id"].clone();
     assert_eq!(base["can_update_original"], false);
     call("update_build", json!({"draft_id":id}), true);
+    let batch = call(
+        "inspect_batch",
+        json!({"draft_id":id,"views":[
+            {"type":"gems","query":"Shockburst","max_character_level":30},
+            {"type":"gems","query":"Shockburst","max_character_level":31},
+            {"type":"ascendancy","name":"Missing"},
+            {"type":"ascendancy","name":"Infernalist"},
+            {"type":"bases","query":"Alloy Crossbow","slot":"Weapon 1"},
+            {"type":"ascendancy","name":"Abyssal Lich"}
+        ]}),
+        false,
+    );
+    assert_eq!(batch[0]["data"]["results"], json!([]));
+    let shock = &batch[1]["data"]["results"][0];
+    assert_eq!(shock["required_level"], 31);
+    assert!(batch[2]["error"].is_string());
+    let nodes = batch[3]["data"].as_array().unwrap();
+    assert!(nodes.iter().any(|node| node["granted_skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["name"] == "Demon Form")));
+    assert!(batch[5]["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|node| node["name"] == "Steward of Kulemak"));
+    let weapon = &batch[4]["data"]["results"][0];
+    for key in ["physical_dps", "attacks_per_second", "reload_seconds"] {
+        assert!(weapon[key].as_f64().unwrap() > 0.);
+    }
+    assert!(weapon["requirements"]["level"].as_u64().unwrap() > 0);
+    assert!(!weapon["implicits"].as_array().unwrap().is_empty());
+    let crossbow = call(
+        "edit_build",
+        json!({"draft_id":id,"changes":[
+            {"type":"item","edit":{"kind":"craft","draft":{"base":weapon["name"],"slot":"Weapon 1","copy":false,"affixes":[],"rolls":[]}}},
+            {"type":"skill","edit":{"kind":"new_group_with_gem","gem_id":shock["id"]}}
+        ]}),
+        false,
+    );
+    let crossbow_id = &crossbow["draft_id"];
+    let skills = call(
+        "inspect_build",
+        json!({"draft_id":crossbow_id,"view":{"type":"skills"}}),
+        false,
+    );
+    let group = skills["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|g| g["skills"][0]["name"] == "Shockburst Shards")
+        .unwrap();
+    let mut rotation = json!({"cycles":20,"steps":[{"group":group,"skill":0,"uses":1,"components":[
+        {"stat_set":0,"hits":1,"overlap":1.0},
+        {"stat_set":1,"hits":3,"overlap":0.5,"requires":"shocked"}
+    ]}]});
+    let off = call(
+        "simulate_rotation",
+        json!({"draft_id":crossbow_id,"rotation":rotation}),
+        false,
+    );
+    assert_eq!(off["result"]["steps"][0]["components"][1]["active_uses"], 0);
+    rotation["initial"] = json!(["shocked"]);
+    let on = call(
+        "simulate_rotation",
+        json!({"draft_id":crossbow_id,"rotation":rotation}),
+        false,
+    );
+    assert!(on["result"]["reload_seconds"].as_f64().unwrap() > 0.);
+    let parts = &on["result"]["steps"][0]["components"];
+    assert_eq!(parts[1]["active_uses"], 20);
+    assert_ne!(
+        parts[0]["samples"][0]["damage_per_use"],
+        parts[1]["samples"][0]["damage_per_use"]
+    );
+    let pulse = parts[1]["samples"][0]["damage_per_use"].as_f64().unwrap();
+    assert!((parts[1]["damage"].as_f64().unwrap() - 30. * pulse).abs() < 1e-6);
+    assert!(
+        parts[0]["samples"][0]["damage_per_use"].as_f64().unwrap()
+            > off["result"]["steps"][0]["components"][0]["samples"][0]["damage_per_use"]
+                .as_f64()
+                .unwrap()
+    );
+    let setup = skills["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|g| g["skills"][0]["name"] == "Crossbow Shot")
+        .unwrap();
+    let timed = call(
+        "simulate_rotation",
+        json!({"draft_id":crossbow_id,"rotation":{"cycles":2,"steps":[
+            {"group":setup,"skill":0,"uses":1,"applies":{"ailment":"shocked","seconds":5.0},"components":[{"hits":1,"overlap":1.0}]},
+            rotation["steps"][0]
+        ]}}),
+        false,
+    );
+    assert_eq!(
+        timed["result"]["steps"][1]["components"][1]["active_uses"],
+        2
+    );
+    assert!(timed["result"]["reload_seconds"].as_f64().unwrap() > 0.);
+    rotation["steps"][0]["components"][1]["overlap"] = json!(1.1);
+    call(
+        "simulate_rotation",
+        json!({"draft_id":crossbow_id,"rotation":rotation}),
+        true,
+    );
     let gems = call(
         "inspect_build",
         json!({"draft_id":id,"view":{"type":"gems","query":"Fireball","support":false}}),

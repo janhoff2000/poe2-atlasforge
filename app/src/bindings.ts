@@ -765,7 +765,7 @@ export type GemInfo_Deserialize = {
 	/**  As [`Gem::icon`]. */
 	icon?: string | null,
 	max_level: number,
-	/**  The character level the gem's first level needs. */
+	/**  The character level needed at the minimum cutting tier (level one for supports). */
 	required_level: number,
 	/**  The first tag shown by the game, such as Attack or Spell. */
 	gem_type?: string | null,
@@ -794,7 +794,7 @@ export type GemInfo_Serialize = {
 	/**  As [`Gem::icon`]. */
 	icon: string | null,
 	max_level: number,
-	/**  The character level the gem's first level needs. */
+	/**  The character level needed at the minimum cutting tier (level one for supports). */
 	required_level: number,
 	/**  The first tag shown by the game, such as Attack or Spell. */
 	gem_type: string | null,

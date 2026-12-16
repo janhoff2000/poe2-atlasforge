@@ -38,6 +38,9 @@ pub enum View {
     Configuration {
         query: Option<String>,
     },
+    Ascendancy {
+        name: String,
+    },
     Allocated,
     Passives {
         query: String,
@@ -48,6 +51,7 @@ pub enum View {
     Gems {
         query: String,
         support: Option<bool>,
+        max_character_level: Option<u32>,
     },
     Gem {
         gem: GemRef,
@@ -92,13 +96,18 @@ impl View {
             }
             Self::Bases { slot, query } => {
                 let q = query.to_lowercase();
-                page(
-                    e.item_bases(slot.as_deref())?
-                        .into_iter()
-                        .filter(|b| b.to_lowercase().contains(&q))
-                        .map(Value::String),
-                    offset,
-                )
+                let names = e.item_bases(slot.as_deref())?;
+                let mut matches = names
+                    .iter()
+                    .filter(|b| b.to_lowercase().contains(&q))
+                    .skip(offset);
+                let results = matches
+                    .by_ref()
+                    .take(20)
+                    .map(|name| e.base_details(name))
+                    .collect::<atlasforge_core::Result<Vec<_>>>()?;
+                let next_offset = matches.next().map(|_| offset + results.len());
+                json!({ "results": results, "next_offset": next_offset })
             }
             Self::Craft { draft, query } => {
                 let mut preview = e.item_draft(&draft)?;
@@ -139,6 +148,7 @@ impl View {
                 });
                 json!({"fields":page(fields.map(|f|json!(f)),offset),"modifiers":config.modifiers,"active":config.active,"sets":config.sets})
             }
+            Self::Ascendancy { name } => json!(e.ascendancy(&name)?),
             Self::Allocated | Self::Passives { .. } => {
                 let tree = e.tree_layout()?;
                 let allocation = e.tree_allocation()?;
@@ -156,12 +166,20 @@ impl View {
             Self::Node { id } => {
                 json!({"preview":e.node_preview(id)?,"choices":e.node_choices(id)?})
             }
-            Self::Gems { query, support } => {
+            Self::Gems {
+                query,
+                support,
+                max_character_level,
+            } => {
                 let q = query.to_lowercase();
+                if max_character_level.is_some_and(|level| !(1..=100).contains(&level)) {
+                    return Err("Character level must be 1–100".into());
+                }
                 let legacy = e.gem_options()?.show_legacy;
                 let gems = e.gem_list()?.into_iter().filter(|g| {
                     let matches = |s: &str| s.to_lowercase().contains(&q);
                     (legacy || !g.legacy)
+                        && max_character_level.is_none_or(|level| g.required_level <= level)
                         && support.is_none_or(|s| g.support == s)
                         && (matches(&g.name)
                             || matches(&g.tags)
@@ -170,7 +188,7 @@ impl View {
                 });
                 page(gems.map(|g| json!({
                     "id":g.id,"name":g.name,"tags":g.tags,"weapons":g.weapons,"support":g.support,
-                    "required_level":g.required_level,"max_level":g.max_level
+                    "tier":g.tier,"required_level":g.required_level,"max_level":g.max_level
                 })), offset)
             }
             Self::Gem { gem } => json!(e.gem_tooltip(&gem)?),
@@ -183,14 +201,18 @@ impl View {
                         .then(a.id.cmp(&b.id))
                 });
                 let gems = e.gem_list()?;
-                let rows = ranking.gems.iter().filter(|g| g.can_support).filter_map(|g| {
-                    let info = gems.iter().find(|info| info.id == g.id)?;
-                    if info.legacy || (!info.lineage && info.tier.is_none()) {
-                        return None;
-                    }
-                    Some(json!({"id":g.id,"value":g.value,"name":info.name,
+                let rows = ranking
+                    .gems
+                    .iter()
+                    .filter(|g| g.can_support)
+                    .filter_map(|g| {
+                        let info = gems.iter().find(|info| info.id == g.id)?;
+                        if info.legacy || (!info.lineage && info.tier.is_none()) {
+                            return None;
+                        }
+                        Some(json!({"id":g.id,"value":g.value,"name":info.name,
                         "tier":info.tier,"lineage":info.lineage}))
-                });
+                    });
                 json!({"base":ranking.base,"field":ranking.field,"supports":page(rows,offset)})
             }
             Self::Catalog {

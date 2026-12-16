@@ -28,6 +28,8 @@ mod handle;
 mod items;
 mod optimizer;
 pub use optimizer::*;
+mod planning;
+pub use planning::*;
 mod saved_builds;
 mod skills;
 mod stats;

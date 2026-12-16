@@ -62,6 +62,25 @@ pub struct Engine {
 }
 
 impl Engine {
+    pub fn simulate_rotation(&mut self, plan: &crate::Rotation) -> Result<crate::RotationResult> {
+        self.preview = None;
+        plan.simulate(|step, component, conditions| {
+            let conditions = self.lua.to_value(conditions)?;
+            let value: Value = self.call("af_hit_sample", (step.group, step.skill, component.stat_set, component.part, conditions))?;
+            Ok(self.lua.from_value(value)?)
+        })
+    }
+
+    pub fn base_details(&self, name: &str) -> Result<crate::BaseDetails> {
+        let value: Value = self.call("af_base_details", name)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn ascendancy(&self, name: &str) -> Result<Vec<crate::AscendancyNode>> {
+        let value: Value = self.call("af_ascendancy", name)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn item_bases(&mut self, slot: Option<&str>) -> Result<Vec<String>> {
         let value: Value = self.call("af_item_bases", slot)?;
         Ok(self.lua.from_value(value)?)

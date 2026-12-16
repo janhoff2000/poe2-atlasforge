@@ -10,10 +10,19 @@ use rmcp::{
     model::{ServerCapabilities, ServerConfig},
     tool, tool_router, ServerHandler, ServiceExt,
 };
-use schemars::JsonSchema;
+use schemars::{generate::SchemaSettings, JsonSchema};
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, OnceLock};
+
+fn inline_schema<T: JsonSchema>() -> Arc<serde_json::Map<String, Value>> {
+    let schema = SchemaSettings::draft2020_12()
+        .with(|settings| settings.inline_subschemas = true)
+        .into_generator()
+        .into_root_schema_for::<T>();
+    Arc::new(schema.as_object().unwrap().clone())
+}
 
 type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 type Reply = std::result::Result<String, String>;
@@ -50,8 +59,30 @@ struct Inspect {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct EditSchema {
+    change_type: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    draft_id: usize,
+    #[schemars(length(min = 1, max = 16))]
+    views: Vec<View>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Simulation {
+    draft_id: usize,
+    rotation: atlasforge_core::Rotation,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Edit {
     draft_id: usize,
+    #[schemars(length(min = 1, max = 64))]
     changes: Vec<Change>,
 }
 
@@ -325,7 +356,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Inspect a draft or search PoB data. Follow next_offset for more. Configuration without query shows changed fields. Search gems by name, tag or weapon. Supports ranks compatible gems. Catalog searches item text (rare=false for uniques). Node previews show path cost and effects."
+        input_schema = inline_schema::<Inspect>(),
+        description = "Inspect a draft or search PoB data. Follow next_offset for more. Configuration without query shows changed fields. Search gems by name, tag or weapon and max_character_level. Bases include zero-quality stats. Ascendancy takes a name from classes and returns nodes, links and grants. Supports ranks compatible gems. Catalog searches item text (rare=false for uniques). Node previews show path cost and effects."
     )]
     async fn inspect_build(&self, Parameters(p): Parameters<Inspect>) -> Reply {
         self.run(move |e, s| {
@@ -336,7 +368,64 @@ impl Server {
     }
 
     #[tool(
-        description = "Try 1–64 edits in order on a copy. Returns new draft_id and PoB before/after. Groups, skills and gems start at 0. Use skill add_gem for supports. Item craft accepts a base, existing item or pasted text and optional slot. Toggle allocates a path or removes dependent nodes. Branch from an older ID to undo. No files written."
+        input_schema = inline_schema::<Batch>(),
+        description = "Read 1–16 inspect_build views on one draft, in order. Each result contains data or error. For later pages use inspect_build."
+    )]
+    async fn inspect_batch(&self, Parameters(p): Parameters<Batch>) -> Reply {
+        self.run(move |e, s| {
+            if !(1..=16).contains(&p.views.len()) {
+                return Err("Provide 1–16 views".into());
+            }
+            e.load_xml(&s.draft(p.draft_id)?.xml, "Draft")?;
+            Ok(Value::Array(
+                p.views
+                    .into_iter()
+                    .map(|view| match view.read(e, 0) {
+                        Ok(data) => json!({"data":data}),
+                        Err(err) => json!({"error":err.to_string()}),
+                    })
+                    .collect(),
+            ))
+        })
+        .await
+    }
+
+    #[tool(
+        input_schema = inline_schema::<Simulation>(),
+        description = "Estimate sustained direct-hit DPS on a draft. Use skills for zero-based group, skill, stat_set and part. Supply hit counts, overlap (0–1) and conditional components. Repeat steps for reloads, ammo swaps, cooldowns and timed guaranteed ailments. Excludes DoT, resource limits and random proc simulation."
+    )]
+    async fn simulate_rotation(&self, Parameters(p): Parameters<Simulation>) -> Reply {
+        self.run(move |e, s| {
+            e.load_xml(&s.draft(p.draft_id)?.xml, "Draft")?;
+            Ok(json!({"assumptions":p.rotation,"result":e.simulate_rotation(&p.rotation)?}))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List valid edit_build change types or pass change_type to read its exact nested JSON schema when your client hides union fields."
+    )]
+    async fn edit_schema(&self, Parameters(p): Parameters<EditSchema>) -> Reply {
+        let schema = inline_schema::<Edit>();
+        let variants = schema["properties"]["changes"]["items"]["oneOf"]
+            .as_array()
+            .ok_or("Missing change schema")?;
+        let types = variants
+            .iter()
+            .map(|variant| &variant["properties"]["type"]["const"]);
+        match p.change_type {
+            Some(name) => types
+                .zip(variants)
+                .find(|(kind, _)| **kind == name)
+                .map(|(_, variant)| variant.to_string())
+                .ok_or_else(|| "Unknown change_type. Omit it to list types.".to_owned()),
+            None => Ok(json!(types.collect::<Vec<_>>()).to_string()),
+        }
+    }
+
+    #[tool(
+        input_schema = inline_schema::<Edit>(),
+        description = "Try 1–64 edits in order on a copy. Use edit_schema for exact fields. Returns new draft_id and PoB before/after. Groups, skills and gems start at 0. Use skill add_gem for supports. Item craft accepts a base, existing item or pasted text and optional slot. Toggle allocates a path or removes dependent nodes. Branch from an older ID to undo. No files written."
     )]
     async fn edit_build(&self, Parameters(p): Parameters<Edit>) -> Reply {
         self.run(move |e, s| {
