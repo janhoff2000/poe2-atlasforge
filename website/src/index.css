@@ -367,7 +367,7 @@ summary svg {
   flex: none;
   color: #b2b4c3;
 }
-details[open] svg {
+details[open]:not([data-closing]) svg {
   transform: rotate(45deg);
 }
 .faq p {
@@ -387,22 +387,9 @@ details[open] svg {
   summary svg {
     transition: transform 200ms ease;
   }
-  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
-    details::details-content {
-      interpolate-size: allow-keywords;
-      overflow: clip;
-      height: 0;
-      opacity: 0;
-      transition:
-        height 220ms ease,
-        opacity 180ms ease,
-        content-visibility 220ms allow-discrete;
-    }
-    details[open]::details-content {
-      height: auto;
-      opacity: 1;
-    }
-  }
+}
+.answer {
+  overflow: hidden;
 }
 
 html {

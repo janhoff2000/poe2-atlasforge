@@ -64,6 +64,68 @@ const questions = [
   ],
 ] as const;
 
+const foldDuration = 320;
+
+function Question({ question, answer }: { question: string; answer: string }) {
+  const panel = useRef<HTMLDetailsElement>(null);
+  const content = useRef<HTMLElement>(null);
+  const transition = useRef<Animation | null>(null);
+
+  function toggle(event: React.MouseEvent<HTMLElement>) {
+    const details = panel.current;
+    const body = content.current;
+    if (
+      !details ||
+      !body ||
+      !body.animate ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+
+    event.preventDefault();
+    if (transition.current) {
+      transition.current.playbackRate *= -1;
+      transition.current.play();
+      details.toggleAttribute("data-closing", transition.current.playbackRate < 0);
+      return;
+    }
+
+    // Keep the native disclosure open until the last frame of the collapse.
+    const closing = details.open;
+    details.open = true;
+    details.toggleAttribute("data-closing", closing);
+    const animation = body.animate(
+      [
+        { height: "0px", opacity: 0 },
+        { height: body.scrollHeight + "px", opacity: 1 },
+      ],
+      { duration: foldDuration, easing: "ease-in-out", fill: "both" },
+    );
+    transition.current = animation;
+    if (closing) {
+      animation.currentTime = foldDuration;
+      animation.playbackRate = -1;
+    }
+    animation.onfinish = () => {
+      details.open = animation.playbackRate > 0;
+      details.removeAttribute("data-closing");
+      animation.cancel();
+      transition.current = null;
+    };
+  }
+  return (
+    <details ref={panel}>
+      <summary onClick={toggle}>
+        {question}
+        <Plus size={19} />
+      </summary>
+      <VStack ref={content} className="answer">
+        <Text>{answer}</Text>
+      </VStack>
+    </details>
+  );
+}
+
 function Brand() {
   return (
     <a className="brand" href="#top">
@@ -216,13 +278,7 @@ export function App() {
           <Text as="h2">Frequently asked questions</Text>
           <VStack>
             {questions.map(([question, answer]) => (
-              <details key={question}>
-                <summary>
-                  {question}
-                  <Plus size={19} />
-                </summary>
-                <Text>{answer}</Text>
-              </details>
+              <Question key={question} question={question} answer={answer} />
             ))}
           </VStack>
         </VStack>
