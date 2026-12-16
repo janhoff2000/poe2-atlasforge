@@ -1,0 +1,46 @@
+{
+  "jsPlugins": [
+    "../app/lint/layout-kit-plugin.mjs",
+    "../app/lint/atlasforge-plugin.mjs"
+  ],
+  "rules": {
+    "layout-kit/no-raw-elements": "error",
+    "layout-kit/no-layout-classes": "error",
+    "layout-kit/require-disable-reason": "error",
+    "atlasforge/no-ignored-errors": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": [
+              "**/app/**",
+              "@tauri-apps/**",
+              "**/engine/**"
+            ],
+            "message": "Keep the site standalone. Use the site components and static captures."
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/components/ui/**"
+      ],
+      "rules": {
+        "layout-kit/no-raw-elements": "off",
+        "layout-kit/no-layout-classes": "off"
+      }
+    }
+  ],
+  "options": {
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    ".ssr/**",
+    "test-results/**"
+  ]
+}
