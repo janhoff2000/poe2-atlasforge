@@ -117,3 +117,30 @@ test("enlarged screenshots cycle without scrolling the page", async ({ page }, i
   await page.mouse.wheel(0, -350);
   await expect.poll(scrollY).toBeLessThan(position);
 });
+
+test("FAQ answers fold open and closed, respecting reduced motion", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "FAQ" }).click();
+  const panel = page.locator("details").first();
+  const answer = panel.locator(".answer");
+  for (const opening of [true, false]) {
+    const fraction = await panel.evaluate((details) => {
+      const body = details.querySelector<HTMLElement>(".answer")!;
+      details.querySelector("summary")!.click();
+      const effect = body.getAnimations()[0]!;
+      effect.pause();
+      effect.currentTime = Number(effect.effect!.getTiming().duration) / 2;
+      const ratio = body.getBoundingClientRect().height / body.scrollHeight;
+      effect.finish();
+      return ratio;
+    });
+    expect(fraction).toBeGreaterThan(0.25);
+    expect(fraction).toBeLessThan(0.75);
+    await expect(panel).toHaveJSProperty("open", opening);
+    await expect.poll(() => answer.evaluate((el) => el.getAnimations().length)).toBe(0);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await panel.locator("summary").click();
+  await expect(answer).toBeVisible();
+  expect(await answer.evaluate((el) => el.getAnimations().length)).toBe(0);
+});
