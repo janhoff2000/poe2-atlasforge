@@ -235,8 +235,16 @@ async fn comparison_search(engine: State<'_, EngineHandle>, query: String) -> Re
 }
 
 #[tauri::command]
-async fn trade_search(engine: State<'_, EngineHandle>, slot: String, league: String, status: u32, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
-    run(&engine, move |engine| engine.trade_search(&slot, &league, status, &filters)).await
+fn open_trade_search(url: String) -> Result<(), String> {
+    if !url.starts_with("https://www.pathofexile.com/trade2/search/") {
+        return Err("Expected a PoE 2 trade search link".into());
+    }
+    open::that(url).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
+    run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, &filters)).await
 }
 
 /// The passive tree of the current build's tree version, laid out as PoB draws it.
@@ -559,6 +567,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             comparison_tree,
             comparison_search,
             trade_search,
+            open_trade_search,
             tree_layout,
             node_preview,
             toggle_node,

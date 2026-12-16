@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
 import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { TradeDialog } from "@/compare/TradeDialog";
 import { Inventory } from "./Inventory";
 import { ItemEditor } from "./ItemEditor";
 import { Picker } from "./Picker";
@@ -473,6 +474,7 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
       )}
       <ScrollArea key={source} fillContent className="min-h-0 flex-1">
         <VStack fill gap="sm" padding="sm">
+          {item && !slot.blocked_by && source === 0 && <TradeDialog key={item.id} slot={slot.name} name={item.name} />}
           {slot.blocked_by ? (
             <VStack fill gap="sm" align="center" justify="center">
               <Shield aria-hidden className="size-5 text-muted-foreground" />

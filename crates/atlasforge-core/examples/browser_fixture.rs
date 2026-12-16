@@ -32,6 +32,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let build = snapshot(&mut engine, started)?;
     let skills = engine.skills()?;
     let items = engine.items()?;
+    let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
+    let tooltip = engine.item_tooltip(&atlasforge_core::ItemRef { id: item.id, slot: Some(slot.clone()) })?;
+    let trade = engine.trade_search(false, slot, "Standard", 1, &[])?;
     let layout = engine.tree_layout()?;
     fs::write(out.join("layout.json"), serde_json::to_vec(&layout)?)?;
 
@@ -61,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let undone = snapshot(&mut engine, started)?;
     assert_eq!(build["allocation"]["nodes"], undone["allocation"]["nodes"]);
     let data = json!({
-        "build": build, "skills": skills, "items": items, "passive": passive,
+        "build": build, "skills": skills, "items": items, "tooltip": tooltip, "trade": trade, "slot": slot, "passive": passive,
         "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
     });
     fs::write(out.join("data.json"), serde_json::to_vec(&data)?)?;

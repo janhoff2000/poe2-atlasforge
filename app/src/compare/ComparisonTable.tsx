@@ -122,7 +122,7 @@ function ItemRow({ row, expanded, edit, busy }: Editor & { row: CompareRow; expa
       {slot && <HStack gap="xs" wrap>
         <Button size="xs" variant="outline" disabled={busy} onClick={() => edit({ action: "copyItem", slot, equip: false })}>Copy</Button>
         <Button size="xs" variant="outline" disabled={busy} onClick={() => edit({ action: "copyItem", slot, equip: true })}>Copy and equip</Button>
-        <TradeDialog slot={slot} name={row.right.split("\n")[0]} />
+        <TradeDialog other slot={slot} name={row.right.split("\n")[0]} />
       </HStack>}
     </VStack></td>
   </tr>;

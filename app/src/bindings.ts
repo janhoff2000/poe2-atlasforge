@@ -37,7 +37,8 @@ export const commands = {
 	buildUrl: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("build_url", { link }, options),
 	comparisonTree: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("comparison_tree", undefined, options),
 	comparisonSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("comparison_search", { query }, options),
-	tradeSearch: (slot: string, league: string, status: number, filters: TradeFilter_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<TradeSearch_Serialize>("trade_search", { slot, league, status, filters }, options),
+	tradeSearch: (other: boolean, slot: string, league: string, status: number, filters: TradeFilter_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<TradeSearch_Serialize>("trade_search", { other, slot, league, status, filters }, options),
+	openTradeSearch: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_trade_search", { url }, options),
 	/** The passive tree of the current build's tree version, laid out as PoB draws it. */
 	treeLayout: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("tree_layout", undefined, options),
 	/** What hovering a passive node shows: its path and the stat changes it brings. */

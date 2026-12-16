@@ -93,6 +93,7 @@ export const {
   comparisonTree,
   comparisonSearch,
   tradeSearch,
+  openTradeSearch,
   latestTreeLayout,
   createBuild,
   calculations,

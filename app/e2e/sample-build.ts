@@ -9,6 +9,9 @@ interface Fixture {
   undone: CalcResult;
   skills: Skills;
   items: Items;
+  slot: string;
+  tooltip: import("../src/bindings").ItemTooltip_Serialize;
+  trade: import("../src/bindings").TradeSearch_Serialize;
   passive: number;
   preview: NodePreview;
   removal: NodePreview;
@@ -30,7 +33,7 @@ function snapshot(data: CalcResult) {
   return { ...data, build_name: current.name, build_path: current.path };
 }
 
-async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string }) {
+async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; slot?: string; url?: string; item?: { slot?: string } }) {
   const data = await fixture;
   switch (command) {
     case "check_update": return null;
@@ -64,6 +67,16 @@ async function invoke(command: string, args?: { name?: string; code?: string; pa
     case "tree_layout": return readFixture("layout.json");
     case "skills": return data.skills;
     case "items": return data.items;
+    case "item_tooltip":
+      if (args?.item?.slot === data.slot) return data.tooltip;
+      break;
+    case "trade_search":
+      if (args?.other === false && args.slot === data.slot) return data.trade;
+      break;
+    case "open_trade_search":
+      if (args?.url !== data.trade.url) break;
+      Object.assign(window, { openedTrade: args.url });
+      return null;
     case "node_preview":
       if (args?.id === data.passive) return allocated ? data.removal : data.preview;
       throw new Error("Only the sample Attack Speed node has a recorded preview.");

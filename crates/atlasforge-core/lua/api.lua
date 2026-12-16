@@ -4027,8 +4027,8 @@ end
 
 local buySimilar = LoadModule("Classes/CompareBuySimilar")
 
-function af_trade_search(slotName, league, status, filters)
-	local tab = treeOwner(true).itemsTab
+function af_trade_search(other, slotName, league, status, filters)
+	local tab = treeOwner(other).itemsTab
 	local slot = assert(tab.slots[slotName], "Unknown slot")
 	local item = assert(tab.items[slot.selItemId], "Empty slot")
 	local result = { filters = {}, statuses = {}, url = "" }
@@ -4048,6 +4048,9 @@ function af_trade_search(slotName, league, status, filters)
 		local min, max = controls[id .. "Min"], controls[id .. "Max"]
 		local value = values[id]
 		local enabled = not check or check:IsEnabled()
+		if not value and enabled and controls.baseTypeCheck and (id == "baseType" or id:match("^mod")) then
+			check.state = true
+		end
 		if value and enabled then
 			if check then check.state = value.checked end
 			if min then

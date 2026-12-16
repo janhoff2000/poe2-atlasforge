@@ -163,3 +163,24 @@ fn flasks_and_weapon_sets_switch_as_in_pob() {
     assert_eq!(slot(&items, "Weapon 1 Swap").place, "Weapon 1");
     assert!(engine.edit_items(&ItemEdit::WeaponSet { set: 3 }).is_err(), "no third set without the passive");
 }
+
+#[test]
+fn trade_filters_follow_the_selected_build() {
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    edit(&mut engine, ItemEdit::Paste { text: RING.into() });
+    let mut trade = engine.trade_search(false, "Ring 1", "Test League", 1, &[]).unwrap();
+    assert!(trade.url.starts_with("https://www.pathofexile.com/trade2/search/poe2/Test%20League/"));
+    let life = trade.filters.iter_mut().find(|f| f.label.contains("maximum Life")).unwrap();
+    assert!(life.checked && life.enabled);
+    assert_eq!(life.min.as_deref(), Some("40"));
+    life.checked = false;
+    let relaxed = engine.trade_search(false, "Ring 1", "Test League", 1, &trade.filters).unwrap();
+    assert_ne!(trade.url, relaxed.url);
+    let code = engine.snapshot_xml().unwrap();
+    edit(&mut engine, ItemEdit::Equip { slot: "Ring 1".into(), item: None });
+    engine.compare("Items", atlasforge_core::CompareEdit::Import { code, name: "Other".into() }).unwrap();
+    assert!(engine.trade_search(false, "Ring 1", "Standard", 1, &[]).is_err());
+    let other = engine.trade_search(true, "Ring 1", "Standard", 1, &[]).unwrap();
+    assert!(other.filters.iter().any(|f| f.label.contains("maximum Life") && f.checked));
+}

@@ -44,6 +44,20 @@ test("Import the 1.0 Duelist build", async ({ page }) => {
   await capture(page, "home");
 });
 
+test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  await page.getByRole("button", { name: "Buy similar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Buy similar" });
+  await expect(dialog.getByLabel("League")).toHaveValue("Standard");
+  const open = dialog.getByRole("button", { name: "Open trade search" });
+  await expect(open).toBeEnabled();
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await capture(page, "trade");
+  await open.click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "openedTrade")))
+    .toContain("https://www.pathofexile.com/trade2/search/poe2/Standard/");
+});
+
 test("Allocate one passive and undo it", async ({ page }) => {
   await page.getByRole("navigation").getByRole("button", { name: "Tree", exact: true }).click();
   const tree = page.getByRole("main", { name: "Tree" });

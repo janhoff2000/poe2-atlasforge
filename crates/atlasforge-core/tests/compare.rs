@@ -73,10 +73,10 @@ fn compare_saved_builds() {
         }
         let items = engine.compare("Items", Read).unwrap();
         if let Some(slot) = items.rows.into_iter().find_map(|r| r.slot) {
-            let trade = engine.trade_search(&slot, "Standard", 1, &[]).unwrap();
+            let trade = engine.trade_search(true, &slot, "Standard", 1, &[]).unwrap();
             assert!(trade.url.starts_with("https://www.pathofexile.com/trade2/search/"));
             assert!(!trade.statuses.is_empty());
-            let custom = engine.trade_search(&slot, "Hardcore", 2, &trade.filters).unwrap();
+            let custom = engine.trade_search(true, &slot, "Hardcore", 2, &trade.filters).unwrap();
             assert!(custom.url.contains("/Hardcore/"));
             engine.compare("Items", CopyItem { slot, equip: false }).unwrap();
         }
