@@ -36,7 +36,7 @@ mod stats;
 mod tree;
 
 pub use codec::{decode_build_code, encode_build_code};
-pub use engine::{default_engine_dir, default_user_dir, Engine, EngineConfig};
+pub use engine::{default_engine_dir, default_user_dir, engine_snapshot, installed_engine_dir, Engine, EngineConfig};
 pub use error::{Error, Result};
 pub use handle::EngineHandle;
 pub use items::{ItemComparison, ItemEdit, ItemEditResult, ItemEntry, ItemRef, ItemSet, ItemSlot, ItemSummary, ItemTooltip, Items};

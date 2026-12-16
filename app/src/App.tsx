@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { version } from "../package.json";
+import { AssistantSetup } from "./AssistantSetup";
 import { UpdateNotice } from "./UpdateNotice";
 import { NoteProvider, NotesView } from "./notes/Notes";
 import {
@@ -468,6 +469,7 @@ function Sidebar({
         </VStack>
       </VStack>
       <VStack gap="sm" className="shrink-0">
+        <AssistantSetup />
         <UpdateNotice busy={busy} />
         <hr />
         {children}

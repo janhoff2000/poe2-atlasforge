@@ -6,6 +6,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	mcpExecutable: (options?: InvokeOptions) => __TAURI_INVOKE<string>("mcp_executable", undefined, options),
 	checkUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<Offer | null>("check_update", undefined, options),
 	downloadUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("download_update", undefined, options),
 	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),

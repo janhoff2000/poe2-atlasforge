@@ -32,10 +32,31 @@ impl Default for EngineConfig {
     }
 }
 
-/// `ATLASFORGE_ENGINE_DIR` if set, else the submodule in this repository.
+pub fn engine_snapshot(root: &Path, version: &str) -> PathBuf {
+    root.join("atlasforge-updates").join(version).join("pob2")
+}
+
+pub fn installed_engine_dir(root: &Path) -> PathBuf {
+    let installed = engine_snapshot(root, env!("CARGO_PKG_VERSION"));
+    if installed.is_dir() {
+        installed
+    } else {
+        root.join("pob2")
+    }
+}
+
+/// Explicit override, installed engine, or the development checkout.
 pub fn default_engine_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("ATLASFORGE_ENGINE_DIR") {
         return dir.into();
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(root) = exe.parent() {
+            let engine = installed_engine_dir(root);
+            if engine.is_dir() || root.join("uninstall.exe").is_file() {
+                return engine;
+            }
+        }
     }
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/pob2")
 }

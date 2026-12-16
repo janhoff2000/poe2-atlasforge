@@ -1,5 +1,17 @@
 # Planning with the Atlasforge MCP
 
+## Connect on Windows
+
+Install Atlasforge, then open **AI assistants** in the sidebar. Select Codex, Claude Desktop, Claude Code or Gemini CLI. The guide uses the actual installation path and supplies the command or configuration for that client. If you already registered a development build, edit its command to use the installed executable.
+
+The assistant starts the local server over standard input and output. Atlasforge can stay closed. No startup task or listening port is needed. Connect only a client you trust with your builds. Atlasforge asks for confirmation before writing a build file. To disconnect, remove the server from the client.
+
+Close connected assistants before updating Atlasforge so Windows can replace the server. Reopen them afterward. The installed path stays the same.
+
+See the setup references for [Codex](https://developers.openai.com/codex/mcp/), [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers), [Claude Code](https://code.claude.com/docs/en/mcp) and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/).
+
+## Work with drafts
+
 Start or open a draft with `start_build`. Use the returned `draft_id` throughout. Inspection and simulation do not create or save drafts. Each successful `edit_build` returns a new draft ID.
 
 ## Find valid edits

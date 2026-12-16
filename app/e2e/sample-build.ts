@@ -29,6 +29,7 @@ async function invoke(command: string, args?: { code?: string; path?: string; id
   const data = await fixture;
   switch (command) {
     case "check_update": return null;
+    case "mcp_executable": return String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
     case "build_libraries":
       return [{ source: "Atlasforge", dir: "", error: null, builds: [{
         ...data.build.stats.character, name: "Duelist 1.0", folder: "", path, modified: null,

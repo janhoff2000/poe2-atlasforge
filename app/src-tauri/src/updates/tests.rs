@@ -83,6 +83,20 @@ fn rejects_bad_paths_and_corrupt_packs() -> Result<()> {
 }
 
 #[test]
+fn desktop_and_mcp_use_the_engine_for_the_installed_version() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let original = root.join("pob2");
+    let current = snapshot(root, env!("CARGO_PKG_VERSION"));
+    fs::create_dir_all(&original)?;
+    fs::create_dir_all(snapshot(root, "9999.0.0"))?;
+    assert_eq!(engine_dir(root), original);
+    fs::create_dir_all(&current)?;
+    assert_eq!(engine_dir(root), current);
+    Ok(())
+}
+
+#[test]
 fn cleanup_keeps_the_running_and_pending_engines() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();

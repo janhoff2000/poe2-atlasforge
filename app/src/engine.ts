@@ -75,6 +75,7 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  mcpExecutable,
   checkUpdate,
   downloadUpdate,
   installUpdate,

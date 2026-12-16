@@ -522,6 +522,7 @@ fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            mcp_executable,
             updates::check_update,
             updates::download_update,
             updates::install_update,
@@ -582,11 +583,24 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
         .semantic_types(specta_typescript::semantic::Configuration::empty().enable_lossless_floats())
 }
 
+fn mcp_path() -> PathBuf {
+    updates::app_dir().join("atlasforge-mcp.exe")
+}
+
+#[tauri::command]
+fn mcp_executable() -> Result<String, String> {
+    let path = mcp_path();
+    if !path.is_file() {
+        return Err("The MCP server is missing. Install the latest Windows setup to connect an assistant.".into());
+    }
+    path.into_os_string().into_string().map_err(|_| "The installation path contains invalid Unicode.".into())
+}
+
 fn desktop_engine_config() -> EngineConfig {
     if cfg!(dev) {
         return EngineConfig::default();
     }
-    EngineConfig::new(updates::engine_dir(&updates::app_dir()))
+    EngineConfig::new(atlasforge_core::installed_engine_dir(&updates::app_dir()))
 }
 
 fn main() {

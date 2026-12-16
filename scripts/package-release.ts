@@ -8,7 +8,7 @@ const { version } = config;
 const root = resolve(import.meta.dir, "..");
 const app = join(root, "app");
 const release = join(root, "target/release");
-const output = join(root, "target/releases", version);
+const output = join(root, Bun.argv.includes("--preview") ? "target/preview-releases" : "target/releases", version);
 const installer = join(release, "bundle/nsis", config.productName + "_" + version + "_x64-setup.exe");
 const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
 
@@ -23,12 +23,20 @@ if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== "v"
   throw new Error("The release tag must match v" + version);
 
 mkdirSync(output, { recursive: true });
-tauri("build");
+const mcp = Bun.spawnSync(["cargo", "build", "--locked", "--release", "-p", "atlasforge-mcp"], {
+  cwd: root, stdout: "inherit", stderr: "inherit",
+});
+if (!mcp.success) throw new Error("Could not build the Atlasforge MCP server.");
+const sidecars = join(root, "target/sidecars");
+mkdirSync(sidecars, { recursive: true });
+copyFileSync(join(release, "atlasforge-mcp.exe"), join(sidecars, "atlasforge-mcp-x86_64-pc-windows-msvc.exe"));
+const externalBin = ["../../target/sidecars/atlasforge-mcp"];
+tauri("build", "--config", JSON.stringify({ bundle: { externalBin } }));
 const setup = join(output, "Atlasforge-" + version + "-setup.exe");
 copyFileSync(installer, setup);
 const thin = join(output, "update.exe");
 tauri("bundle", "--config", JSON.stringify({ bundle: {
-  resources: [], windows: { nsis: { installerHooks: "update.nsh" } }
+  externalBin, resources: [], windows: { nsis: { installerHooks: "update.nsh" } }
 } }));
 copyFileSync(installer, thin);
 copyFileSync(setup, installer);

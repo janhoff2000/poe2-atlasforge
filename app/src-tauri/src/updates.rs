@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use atlasforge_core::EngineHandle;
+use atlasforge_core::{engine_snapshot as snapshot, installed_engine_dir as engine_dir, EngineHandle};
 use reqwest::{header::RANGE, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,19 +19,6 @@ pub fn app_dir() -> PathBuf {
         .parent()
         .expect("missing application directory")
         .into()
-}
-
-fn snapshot(root: &Path, version: &str) -> PathBuf {
-    root.join("atlasforge-updates").join(version).join("pob2")
-}
-
-pub fn engine_dir(root: &Path) -> PathBuf {
-    let installed = snapshot(root, env!("CARGO_PKG_VERSION"));
-    if installed.is_dir() {
-        installed
-    } else {
-        root.join("pob2")
-    }
 }
 
 fn prune_updates(root: &Path, current: &semver::Version) -> Result<()> {
@@ -363,6 +350,11 @@ pub async fn install_update(
         .contains(&true)
     {
         return Err("The staged game files failed verification".into());
+    }
+    let server = super::mcp_path();
+    if server.is_file() {
+        fs::OpenOptions::new().write(true).open(server)
+            .map_err(|error| format!("Close any assistants using Atlasforge and retry the update. The MCP server could not be replaced ({error})."))?;
     }
     // Edits autosave on the engine thread. Drain queued work before NSIS exits the process.
     super::run(&engine, |_| Ok(())).await?;

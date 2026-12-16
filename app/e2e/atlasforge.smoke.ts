@@ -106,3 +106,32 @@ test("Refine switches the passive budget to refunds", async ({ page }) => {
   await expect(refunds).toBeInViewport();
   await capture(page, "refine");
 });
+
+test("Connect a local AI assistant", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "AI assistants" });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Connect an AI assistant" });
+  const path = String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
+  const quoted = "'" + path.replaceAll("'", "''") + "'";
+  await expect(dialog.getByText(path, { exact: true })).toBeVisible();
+  await expect(dialog.getByText("codex mcp add atlasforge -- " + quoted)).toBeVisible();
+  await capture(page, "assistant");
+  await dialog.getByRole("radio", { name: "Claude Desktop" }).click();
+  await expect(dialog.getByText(JSON.stringify({ mcpServers: { atlasforge: { command: path } } }, null, 2))).toBeVisible();
+  await dialog.getByRole("radio", { name: "Claude Code" }).click();
+  await expect(dialog.getByText("claude mcp add --transport stdio --scope user atlasforge -- " + quoted)).toBeVisible();
+  await dialog.getByRole("radio", { name: "Gemini CLI" }).click();
+  await expect(dialog.getByText("gemini mcp add --scope user atlasforge " + quoted)).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { Reflect.set(window, "copiedCommand", value); },
+    } });
+  });
+  const copy = dialog.getByRole("button", { name: "Copy PowerShell command" });
+  await expect(copy).toHaveText("");
+  await copy.click();
+  await expect(dialog.getByRole("button", { name: "Copied PowerShell command" })).toHaveText("");
+  expect(await page.evaluate(() => Reflect.get(window, "copiedCommand"))).toBe("gemini mcp add --scope user atlasforge " + quoted);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+});
