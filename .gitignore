@@ -14,3 +14,5 @@ node_modules/
 
 # Personal reference builds (tested locally, never published)
 /tests/reference/local/
+/app/test-results/
+/docs/screenshots/smoke/
