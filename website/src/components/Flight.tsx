@@ -68,7 +68,9 @@ export function Flight({ children }: { children: ReactNode }) {
     const intro = track.querySelector<HTMLElement>(".intro");
     const skip = track.querySelector<HTMLElement>(".skip-flight");
     if (!stage) return;
-    const motion = matchMedia("(prefers-reduced-motion: no-preference) and (min-height: 640px)");
+    const motion = matchMedia(
+      "(prefers-reduced-motion: no-preference) and (min-width: 1024px) and (min-height: 640px)",
+    );
     let target = 0;
     function seek() {
       if (
@@ -107,7 +109,7 @@ export function Flight({ children }: { children: ReactNode }) {
     const configure = () => {
       reset();
       if (motion.matches) {
-        video.src = matchMedia("(max-width:760px)").matches ? "/glide-small.mp4" : "/glide.mp4";
+        video.src = "/glide.mp4";
       } else {
         video.removeAttribute("src");
         video.load();
