@@ -19,6 +19,9 @@ tempfile = "3"
 url = "2"
 specta = { version = "=2.0.0-rc.29", features = ["derive"], optional = true }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
 [features]
 # TypeScript descriptions of the types the app sends to its page (app/src/bindings.ts).
 specta = ["dep:specta"]

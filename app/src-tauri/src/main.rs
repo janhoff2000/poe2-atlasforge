@@ -26,6 +26,7 @@ struct CalcResult {
     variants: Vec<atlasforge_core::BuildVariant>,
     notes: Vec<atlasforge_core::BuildNote>,
     build_name: String,
+    build_path: Option<PathBuf>,
     stats: BuildStats,
     /// Allocated passive nodes, so the tree redraws with every change.
     allocation: TreeAllocation,
@@ -50,7 +51,7 @@ impl CalcResult {
 
     fn read(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-        Ok(CalcResult { variants: engine.variants()?, notes: engine.notes()?, build_name: engine.document_name()?, stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
+        Ok(CalcResult { variants: engine.variants()?, notes: engine.notes()?, build_name: engine.document_name()?, build_path: engine.document_path().map(Path::to_owned), stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
     }
 }
 
@@ -185,6 +186,11 @@ async fn build_libraries() -> Result<Vec<BuildLibrary>, String> {
 #[tauri::command]
 async fn open_saved_build(engine: State<'_, EngineHandle>, path: PathBuf) -> Result<CalcResult, String> {
     open_document(&engine, DocumentSource::Open(path)).await
+}
+
+#[tauri::command]
+async fn rename_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: Option<u64>, name: String) -> Result<Option<PathBuf>, String> {
+    run(&engine, move |engine| engine.rename_build(&path, modified, &name)).await
 }
 
 #[tauri::command]
@@ -544,6 +550,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             export::open_planner_folder,
             build_libraries,
             open_saved_build,
+            rename_build,
             recycle_build,
             compare,
             party,

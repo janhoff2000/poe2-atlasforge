@@ -23,22 +23,44 @@ async function readFixture(file: string) {
 const fixture: Promise<Fixture> = readFixture("data.json");
 const unexpected: string[] = [];
 let allocated = false;
-const path = "duelist.pob";
+const saved = [{ name: "Duelist 1.0", path: "Duelist 1.0.xml" }];
+let current = saved[0];
 
-async function invoke(command: string, args?: { code?: string; path?: string; id?: number; action?: string }) {
+function snapshot(data: CalcResult) {
+  return { ...data, build_name: current.name, build_path: current.path };
+}
+
+async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string }) {
   const data = await fixture;
   switch (command) {
     case "check_update": return null;
     case "mcp_executable": return String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
     case "build_libraries":
-      return [{ source: "Atlasforge", dir: "", error: null, builds: [{
-        ...data.build.stats.character, name: "Duelist 1.0", folder: "", path, modified: null,
-      }] }];
+      return [{ source: "Atlasforge", dir: "", error: null, builds: saved.map(build => ({
+        ...data.build.stats.character, ...build, folder: "", modified: null,
+      })) }];
     case "load_build":
-    case "open_saved_build":
-      if (command === "load_build" ? args?.code !== code.trim() : args?.path !== path) break;
+    case "open_saved_build": {
+      if (command === "load_build") {
+        if (args?.code !== code.trim()) break;
+        current = { name: data.build.build_name, path: data.build.build_name + ".xml" };
+        saved.push(current);
+      } else {
+        const build = saved.find(entry => entry.path === args?.path);
+        if (!build) break;
+        current = build;
+      }
       allocated = false;
-      return data.build;
+      return snapshot(data.build);
+    }
+    case "rename_build": {
+      const build = saved.find(entry => entry.path === args?.path);
+      if (!build || !args?.name) break;
+      if (saved.some(entry => entry.name === args.name)) throw new Error("A build with that name already exists in this folder.");
+      build.name = args.name;
+      build.path = args.name + ".xml";
+      return build === current ? build.path : null;
+    }
     case "tree_layout": return readFixture("layout.json");
     case "skills": return data.skills;
     case "items": return data.items;
@@ -48,11 +70,11 @@ async function invoke(command: string, args?: { code?: string; path?: string; id
     case "toggle_node":
       if (args?.id !== data.passive || allocated) break;
       allocated = true;
-      return { result: data.allocated, choices: [], message: null };
+      return { result: snapshot(data.allocated), choices: [], message: null };
     case "edit_tree":
       if (args?.action !== "undo" || !allocated) break;
       allocated = false;
-      return data.undone;
+      return snapshot(data.undone);
   }
   unexpected.push(command);
   throw new Error("Unexpected IPC: " + command);

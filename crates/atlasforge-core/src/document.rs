@@ -17,6 +17,7 @@ pub enum DocumentSource {
 pub(crate) struct Document {
     root: PathBuf,
     path: Option<PathBuf>,
+    copy_on_edit: bool,
     name: String,
     xml: String,
 }
@@ -28,7 +29,7 @@ fn stage(root: &Path, xml: &str) -> Result<NamedTempFile> {
     Ok(temp)
 }
 
-pub fn create_build_file(root: &Path, name: &str, xml: &str) -> Result<PathBuf> {
+fn build_stem(name: &str) -> String {
     let safe: String = name
         .chars()
         .take(100)
@@ -62,6 +63,11 @@ pub fn create_build_file(root: &Path, name: &str, xml: &str) -> Result<PathBuf> 
     }) {
         stem.insert(0, '_');
     }
+    stem
+}
+
+pub fn create_build_file(root: &Path, name: &str, xml: &str) -> Result<PathBuf> {
+    let stem = build_stem(name);
     let mut temp = stage(root, xml)?;
     for index in 1..=10000 {
         let file = if index == 1 {
@@ -79,11 +85,7 @@ pub fn create_build_file(root: &Path, name: &str, xml: &str) -> Result<PathBuf> 
     Err(Error::Io("Choose a different build name".into()))
 }
 
-pub fn update_build_file(path: &Path, expected: &str, xml: &str) -> Result<()> {
-    let dir = path
-        .parent()
-        .ok_or_else(|| Error::Io("Missing build directory".into()))?;
-    let temp = stage(dir, xml)?;
+fn lock_builds() -> Result<std::fs::File> {
     let lock_dir = crate::default_user_dir();
     std::fs::create_dir_all(&lock_dir)?;
     let lock = std::fs::File::options()
@@ -93,6 +95,15 @@ pub fn update_build_file(path: &Path, expected: &str, xml: &str) -> Result<()> {
         .truncate(false)
         .open(lock_dir.join("build-write.lock"))?;
     lock.lock()?;
+    Ok(lock)
+}
+
+pub fn update_build_file(path: &Path, expected: &str, xml: &str) -> Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| Error::Io("Missing build directory".into()))?;
+    let temp = stage(dir, xml)?;
+    let _lock = lock_builds()?;
     if !std::fs::symlink_metadata(path)?.is_file() || std::fs::read(path)? != expected.as_bytes() {
         return Err(Error::Io(
             "Build changed on disk. Reopen it before editing.".into(),
@@ -102,9 +113,32 @@ pub fn update_build_file(path: &Path, expected: &str, xml: &str) -> Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn move_build(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>()
+    };
+    let (from, to) = (wide(from), wide(to));
+    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn move_build(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::hard_link(from, to)?;
+    std::fs::remove_file(from)
+}
+
 impl Document {
     fn save(&mut self, xml: String) -> Result<()> {
-        if let Some(path) = &self.path {
+        if let Some(path) = self.path.as_ref().filter(|_| !self.copy_on_edit) {
             if xml == self.xml {
                 return Ok(());
             }
@@ -117,6 +151,7 @@ impl Document {
                 .to_string_lossy()
                 .into_owned();
             self.path = Some(path);
+            self.copy_on_edit = false;
         }
         self.xml = xml;
         Ok(())
@@ -137,6 +172,7 @@ impl Engine {
         let mut doc = Document {
             root,
             path: None,
+            copy_on_edit: false,
             name: "Unnamed build".into(),
             xml: String::new(),
         };
@@ -155,9 +191,8 @@ impl Engine {
                     doc.name = saved.name.clone();
                     doc.xml = std::fs::read_to_string(&path)?;
                     self.load_xml(&doc.xml, &doc.name)?;
-                    if libraries[0].builds.iter().any(|b| b.path == path) {
-                        doc.path = Some(path)
-                    }
+                    doc.copy_on_edit = !libraries[0].builds.iter().any(|b| b.path == path);
+                    doc.path = Some(path);
                 }
                 DocumentSource::Create {
                     name,
@@ -198,8 +233,69 @@ impl Engine {
             .ok_or_else(|| Error::Io("No open build".into()))
     }
 
+    pub fn document_path(&self) -> Option<&Path> {
+        self.document.as_ref().and_then(|d| d.path.as_deref())
+    }
+
+    pub fn rename_build(
+        &mut self,
+        path: &Path,
+        modified: Option<u64>,
+        name: &str,
+    ) -> Result<Option<PathBuf>> {
+        let _lock = lock_builds()?;
+        self.rename_in(path, modified, name, &build_libraries()?)
+    }
+
+    fn rename_in(
+        &mut self,
+        path: &Path,
+        modified: Option<u64>,
+        name: &str,
+        libraries: &[BuildLibrary],
+    ) -> Result<Option<PathBuf>> {
+        if name.is_empty() || name != build_stem(name) {
+            return Err(Error::Io("Choose a valid Windows file name of up to 100 characters, without leading or trailing dots or spaces.".into()));
+        }
+        let current = self
+            .document
+            .as_mut()
+            .filter(|doc| doc.path.as_deref() == Some(path));
+        let saved = libraries
+            .iter()
+            .flat_map(|library| &library.builds)
+            .find(|build| build.path == path && (current.is_some() || build.modified == modified))
+            .ok_or_else(|| {
+                Error::Io("The build changed or moved. Refresh the list and try again.".into())
+            })?;
+        if let Some(doc) = &current {
+            if std::fs::read(path)? != doc.xml.as_bytes() {
+                return Err(Error::Io(
+                    "Build changed on disk. Reopen it before renaming.".into(),
+                ));
+            }
+        }
+        let target = saved.path.with_file_name(format!("{name}.xml"));
+        if target != saved.path {
+            move_build(&saved.path, &target).map_err(|error| {
+                if error.kind() == ErrorKind::AlreadyExists {
+                    Error::Io("A build with that name already exists in this folder.".into())
+                } else {
+                    error.into()
+                }
+            })?;
+        }
+        if let Some(doc) = current {
+            doc.name = name.to_owned();
+            doc.path = Some(target.clone());
+            Ok(Some(target))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub fn is_open_document(&self, path: &Path) -> bool {
-        self.document.as_ref().and_then(|d| d.path.as_deref()) == Some(path)
+        self.document_path() == Some(path)
     }
 
     pub fn close_if_open(&mut self, path: &Path) -> bool {
@@ -249,7 +345,12 @@ mod tests {
         let layout = e.latest_tree_layout().unwrap();
         assert!(e.document_name().is_err());
         assert!(libraries()[0].builds.is_empty());
-        let class_id = layout.classes.iter().find(|class| class.name == "Ranger").unwrap().id;
+        let class_id = layout
+            .classes
+            .iter()
+            .find(|class| class.name == "Ranger")
+            .unwrap()
+            .id;
         let create = || DocumentSource::Create {
             name: "First".into(),
             class_id,
@@ -259,6 +360,28 @@ mod tests {
         let path = root.join("First.xml");
         assert!(e.is_open_document(&path));
         let initial = fs::read_to_string(&path).unwrap();
+        for name in ["", " ", "../outside", "invalid?", "con", "trailing."] {
+            assert!(e.rename_in(&path, None, name, &libraries()).is_err());
+        }
+        let renamed = root.join("Ranger 1.0.xml");
+        assert_eq!(
+            e.rename_in(&path, None, "Ranger 1.0", &libraries())
+                .unwrap(),
+            Some(renamed.clone())
+        );
+        assert_eq!(e.document_name().unwrap(), "Ranger 1.0");
+        assert!(!path.exists());
+        assert_eq!(fs::read_to_string(&renamed).unwrap(), initial);
+        e.set_level(24).unwrap();
+        e.autosave().unwrap();
+        assert_ne!(fs::read_to_string(&renamed).unwrap(), initial);
+        assert!(!path.exists());
+        e.rename_in(&renamed, None, "first", &libraries()).unwrap();
+        e.rename_in(&root.join("first.xml"), None, "First", &libraries())
+            .unwrap();
+        assert!(fs::read_dir(&root)
+            .unwrap()
+            .any(|entry| entry.unwrap().file_name() == "First.xml"));
         let gem = e
             .gem_list()
             .unwrap()
@@ -270,6 +393,29 @@ mod tests {
         e.autosave().unwrap();
         e.open_in(create(), &libraries()).unwrap();
         assert_eq!(e.document_name().unwrap(), "First (2)");
+        let second = root.join("First (2).xml");
+        let before = fs::read(&path).unwrap();
+        assert!(e.rename_in(&second, None, "First", &libraries()).is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(second.exists());
+        assert_eq!(e.document_name().unwrap(), "First (2)");
+        assert!(e.rename_in(&path, Some(0), "Stale", &libraries()).is_err());
+        let folder = root.join("League");
+        fs::create_dir(&folder).unwrap();
+        let other_path = create_build_file(&folder, "Other", &initial).unwrap();
+        let other_library = libraries();
+        let other_build = other_library[0]
+            .builds
+            .iter()
+            .find(|b| b.path == other_path)
+            .unwrap();
+        assert_eq!(
+            e.rename_in(&other_path, other_build.modified, "New", &other_library)
+                .unwrap(),
+            None
+        );
+        assert_eq!(fs::read_to_string(folder.join("New.xml")).unwrap(), initial);
+        assert!(e.is_open_document(&second));
         e.open_in(DocumentSource::Open(path.clone()), &libraries())
             .unwrap();
         assert_eq!(e.skills().unwrap().groups[0].gems[0].name, "Fireball");
@@ -286,6 +432,7 @@ mod tests {
             Some(81)
         );
         fs::write(&path, &initial).unwrap();
+        assert!(e.rename_in(&path, None, "Changed", &libraries()).is_err());
         e.set_level(82).unwrap();
         assert!(e.autosave().is_err());
         assert_eq!(e.stats().unwrap().character.level, Some(81));
@@ -314,9 +461,19 @@ mod tests {
         )
         .unwrap();
         assert!(!root.join("Original.xml").exists());
+        e.rename_in(
+            &other,
+            None,
+            "Renamed",
+            &[library(&root), library(pob.path())],
+        )
+        .unwrap();
+        assert!(!other.exists());
+        let other = pob.path().join("Renamed.xml");
         e.set_level(84).unwrap();
         e.autosave().unwrap();
-        assert!(root.join("Original.xml").exists());
+        assert!(root.join("Renamed.xml").exists());
+        assert!(e.is_open_document(&root.join("Renamed.xml")));
         assert_eq!(fs::read_to_string(other).unwrap(), saved);
     }
 }
