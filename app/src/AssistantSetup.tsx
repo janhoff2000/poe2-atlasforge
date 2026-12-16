@@ -96,7 +96,7 @@ export function AssistantSetup() {
           <DialogTitle><Text as="span" variant="title3">Connect an AI assistant</Text></DialogTitle>
           <DialogDescription>
             <Text as="span" variant="footnote">
-              Your assistant starts the Atlasforge MCP server on this PC. It can read saved builds and test changes. Atlasforge asks for approval before saving changes.
+              Your assistant starts the Atlasforge MCP server on this PC. It can read saved builds and test changes. Keep Atlasforge open to approve saves here.
             </Text>
           </DialogDescription>
         </DialogHeader>

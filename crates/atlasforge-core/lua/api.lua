@@ -2861,6 +2861,24 @@ local function itemRunes(item)
 	return runes
 end
 
+local function runeOptions(item, equipped)
+	local choices = {}
+	for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(item)) do
+		if not equipped or equipped[rune.name] then
+			table.insert(choices, { name = rune.name, category = rune.type or "None", lines = rune.lines, level = rune.req, limit = rune.limit })
+		end
+	end
+	return choices
+end
+
+local function equippedRunes(item)
+	local equipped = {}
+	for _, name in ipairs(itemRunes(item)) do
+		if name ~= "None" then equipped[name] = true end
+	end
+	return next(equipped) and runeOptions(item, equipped) or {}
+end
+
 local function itemSummary(item)
 	return {
 		id = item.id,
@@ -2941,6 +2959,7 @@ function af_items()
 				parent = slot.parentSlot and slot.parentSlot.slotName,
 				item = item and itemSummary(item),
 				runes = item and itemRunes(item) or {},
+				equipped_runes = item and equippedRunes(item) or {},
 				active = slotActive(slot),
 				choices = choices,
 			})
@@ -3617,9 +3636,7 @@ function af_item_draft(draft)
 	end
 	local maxSockets = draftMaxSockets(item)
 	if maxSockets > 0 then
-		for _, rune in ipairs(itemsTab:GetValidRunesForItem(item)) do
-			table.insert(runeChoices, { name = rune.name, category = rune.type or "None", lines = rune.lines, level = rune.req, limit = rune.limit })
-		end
+		runeChoices = runeOptions(item)
 	end
 	if existing and not draft.copy and not slot then
 		local equipped, otherSet = itemsTab:GetEquippedSlotForItem(existing)

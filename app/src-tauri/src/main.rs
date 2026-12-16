@@ -1,6 +1,7 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod approvals;
 mod gem_icons;
 mod export;
 mod updates;
@@ -536,6 +537,8 @@ fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            approvals::watch_saves,
+            approvals::answer_save,
             mcp_executable,
             updates::check_update,
             updates::download_update,
@@ -628,6 +631,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
+        .manage(approvals::Approvals::default())
         .manage(engine)
         .manage(SearchState::default())
         .register_asynchronous_uri_scheme_protocol("pob", move |_ctx, request, responder| {

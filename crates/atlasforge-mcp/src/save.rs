@@ -2,30 +2,10 @@ use crate::{
     draft::{Draft, Original},
     Result,
 };
+use atlasforge_approval::{OnSaved, SaveRequest};
 use atlasforge_core::BuildLibrary;
 use std::path::Path;
 use std::sync::Arc;
-
-#[cfg(windows)]
-pub fn confirm(message: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_SETFOREGROUND, MB_YESNO,
-    };
-    let body: Vec<u16> = message.encode_utf16().chain([0]).collect();
-    unsafe {
-        MessageBoxW(
-            std::ptr::null_mut(),
-            body.as_ptr(),
-            windows_sys::w!("Atlasforge MCP"),
-            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND,
-        ) == IDYES
-    }
-}
-
-#[cfg(not(windows))]
-pub fn confirm(_: &str) -> bool {
-    false
-}
 
 fn character(draft: &Draft) -> String {
     let character = &draft.summary["character"];
@@ -42,7 +22,7 @@ fn character(draft: &Draft) -> String {
 
 pub fn update(
     draft: &mut Draft,
-    approve: impl FnOnce(&str) -> bool,
+    approve: impl FnOnce(&SaveRequest) -> std::io::Result<Option<OnSaved>>,
     libraries: impl Fn() -> atlasforge_core::Result<Vec<BuildLibrary>>,
 ) -> Result<String> {
     let original = draft
@@ -64,14 +44,19 @@ pub fn update(
     if original.xml == draft.xml {
         return Err("This draft is already saved.".into());
     }
-    let message = format!("Replace this {library} build in place?\n\n{}\n\n{}\n\nThis overwrites the original file. Reopen it in the desktop app to see the changes.", path.display(), character(draft));
-    if !approve(&message) {
+    let request = SaveRequest {
+        destination: path.display().to_string(),
+        replace_library: Some(library.clone()),
+        character: character(draft),
+    };
+    let Some(saved) = approve(&request)? else {
         return Err("Update declined. Do not retry or save a copy without permission.".into());
-    }
+    };
     if listed()? != library {
         return Err("Build library changed. Reopen the build.".into());
     }
     atlasforge_core::update_build_file(path, &original.xml, &draft.xml)?;
+    saved(path);
     let name = path
         .file_name()
         .unwrap_or_default()
@@ -88,7 +73,7 @@ pub fn copy(
     root: &Path,
     name: &str,
     draft: &Draft,
-    approve: impl FnOnce(&str) -> bool,
+    approve: impl FnOnce(&SaveRequest) -> std::io::Result<Option<OnSaved>>,
 ) -> Result<String> {
     if name.is_empty()
         || name.len() > 80
@@ -106,12 +91,17 @@ pub fn copy(
     if path.try_exists()? {
         return Err("Name taken. Choose a new name.".into());
     }
-    let message = format!("Save a new build in your Atlasforge library?\n\n{file}\n{}\n\nExisting builds will be kept.", character(draft));
-    if !approve(&message) {
+    let request = SaveRequest {
+        destination: file,
+        replace_library: None,
+        character: character(draft),
+    };
+    let Some(saved) = approve(&request)? else {
         return Err("Save declined. Do not retry without permission.".into());
-    }
-    let saved = atlasforge_core::create_build_file(root, &format!("AI - {name}"), &draft.xml)?;
-    Ok(saved
+    };
+    let file_path = atlasforge_core::create_build_file(root, &format!("AI - {name}"), &draft.xml)?;
+    saved(&file_path);
+    Ok(file_path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
@@ -145,17 +135,26 @@ mod tests {
             xml: xml(15),
             summary: serde_json::Value::Null,
         };
-        assert!(update(&mut draft, |_| false, libraries).is_err());
+        assert!(update(&mut draft, |_| Ok(None), libraries).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), xml(10));
         update(
             &mut draft,
-            |message| message.contains("First.xml") && message.contains("overwrites"),
+            |request| {
+                assert!(request.destination.ends_with("First.xml"));
+                assert_eq!(request.replace_library.as_deref(), Some("Atlasforge"));
+                Ok(Some(Box::new(|path| {
+                    assert_eq!(
+                        std::fs::read_to_string(path).unwrap(),
+                        r#"<Build level="15"/>"#
+                    )
+                })))
+            },
             libraries,
         )
         .unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), xml(15));
         draft.xml = xml(20);
-        update(&mut draft, |_| true, libraries).unwrap();
+        update(&mut draft, |_| Ok(Some(Box::new(|_| {}))), libraries).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), xml(20));
         assert_eq!(original.xml, xml(10));
         assert_eq!(root.read_dir().unwrap().count(), 1);
@@ -164,7 +163,7 @@ mod tests {
             &mut draft,
             |_| {
                 std::fs::write(&path, xml(30)).unwrap();
-                true
+                Ok(Some(Box::new(|_| panic!("stale write"))))
             },
             libraries
         )
@@ -185,11 +184,11 @@ mod tests {
             xml: "<Build />".into(),
             summary: serde_json::Value::Null,
         };
-        assert!(copy(root, "Test", &draft, |_| false).is_err());
-        assert!(copy(root, "../Test", &draft, |_| true).is_err());
+        assert!(copy(root, "Test", &draft, |_| Ok(None)).is_err());
+        assert!(copy(root, "../Test", &draft, |_| Ok(Some(Box::new(|_| {})))).is_err());
         assert_eq!(root.read_dir().unwrap().count(), 0);
-        let file = copy(root, "Test", &draft, |_| true).unwrap();
+        let file = copy(root, "Test", &draft, |_| Ok(Some(Box::new(|_| {})))).unwrap();
         assert_eq!(std::fs::read_to_string(root.join(file)).unwrap(), draft.xml);
-        assert!(copy(root, "Test", &draft, |_| true).is_err());
+        assert!(copy(root, "Test", &draft, |_| Ok(Some(Box::new(|_| {})))).is_err());
     }
 }

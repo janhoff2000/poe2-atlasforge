@@ -35,7 +35,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let catalog = engine.gem_list()?;
     let items = engine.items()?;
     let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
-    let tooltip = engine.item_tooltip(&atlasforge_core::ItemRef { id: item.id, slot: Some(slot.clone()) })?;
+    let mut tooltips = std::collections::BTreeMap::new();
+    for slot in &items.slots {
+        if let Some(item) = &slot.item {
+            let target = atlasforge_core::ItemRef { id: item.id, slot: Some(slot.name.clone()) };
+            tooltips.insert(slot.name.clone(), engine.item_tooltip(&target)?);
+        }
+    }
     use atlasforge_core::TradePreset::*;
     let mut trade = serde_json::Map::new();
     for preset in [Exact, Similar, Budget] {
@@ -81,7 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data = json!({
         "supported": engine.skills()?,
         "deleted": deleted, "restored": restored, "deleted_id": item.id,
-        "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltip": tooltip, "trade": trade, "slot": slot, "passive": passive,
+        "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltips": tooltips, "trade": trade, "slot": slot, "passive": passive,
         "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
     });
     fs::write(out.join("data.json"), serde_json::to_vec(&data)?)?;

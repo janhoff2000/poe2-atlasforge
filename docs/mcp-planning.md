@@ -4,7 +4,7 @@
 
 Install Atlasforge, then open **AI assistants** in the sidebar. Select Codex, Claude Desktop, Claude Code or Gemini CLI. The guide uses the actual installation path and supplies the command or configuration for that client. If you already registered a development build, edit its command to use the installed executable.
 
-The assistant starts the local server over standard input and output. Atlasforge can stay closed. No startup task or listening port is needed. Connect only a client you trust with your builds. Atlasforge asks for confirmation before writing a build file. To disconnect, remove the server from the client.
+The assistant starts the local server over standard input and output. Atlasforge can stay closed while you plan. No startup task or listening port is needed. Connect only a client you trust with your builds. Open Atlasforge before asking to save. Review the file and character in the app, then choose **Save build** to keep your current view or **Save and open** to switch to the new copy. **Replace build** refreshes the current build in place when it matches the saved file. Cancel or press Escape to decline. Requests expire after two minutes. To disconnect, remove the server from the client.
 
 Close connected assistants before updating Atlasforge so Windows can replace the server. Reopen them afterward. The installed path stays the same.
 

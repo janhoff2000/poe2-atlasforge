@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { version } from "../package.json";
 import { RenameBuildDialog, type RenameTarget } from "./RenameBuildDialog";
+import { AssistantSaveDialog } from "./AssistantSaveDialog";
 import { AssistantSetup } from "./AssistantSetup";
 import { UpdateNotice } from "./UpdateNotice";
 import { NoteProvider, NotesView } from "./notes/Notes";
@@ -160,14 +161,16 @@ export default function App() {
   const dialogLayout = creating ? latest.value : layout;
   usePreloadClassPortraits(dialogLayout);
 
-  async function run(message: string, action: () => Promise<CalcResult>) {
+  async function run(message: string, action: () => Promise<CalcResult>, keepScreen = false) {
     setStatus({ kind: "busy", message });
     try {
       setResult(await action());
       setDraft(null);
       setBuildId(id => id + 1);
       setStatus({ kind: "ready" });
-      setDestination(homeScreen);
+      if (!keepScreen) setDestination(homeScreen);
+      setRenaming(null);
+      setPaletteOpen(false);
       setCharacterMode(null);
       setCodeOpen(false);
     } catch (err) {
@@ -337,6 +340,13 @@ export default function App() {
           </NoteProvider>
         </SkillProvider>
       </VStack>
+
+      <AssistantSaveDialog busy={status.kind === "busy"} currentPath={currentPath} onSaved={async (path, open) => {
+        void refreshSaved();
+        if (open || path === currentPath) {
+          await run("Opening saved build…", () => openSavedBuild(path), path === currentPath);
+        }
+      }} />
 
       {renaming && <RenameBuildDialog build={renaming} onClose={() => setRenaming(null)} onRenamed={(name, openPath) => {
         if (openPath) {

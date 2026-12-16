@@ -4,10 +4,10 @@ import type { TreeLayout } from "../src/engine";
 
 const code = readFileSync("e2e/duelist.pob", "utf8").trim();
 
-async function capture(page: Page, step: string) {
+async function capture(page: Page, step: string, keepPointer = false) {
   const info = test.info();
   const file = `${step}-${info.project.name}.png`;
-  await page.mouse.move(0, 0);
+  if (!keepPointer) await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
   await info.attach(file, { path: info.outputPath(file), contentType: "image/png" });
@@ -232,4 +232,66 @@ test("Rename from the header and library without changing the open build", async
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: "Final build", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rename Final build in Atlasforge" })).toBeVisible();
+});
+
+test("Assistant save approval", async ({ page }) => {
+  const cases = [
+    [1, "AI - Duelist.xml", "Save build", null],
+    [2, "Duelist 1.0.xml", "Escape", null],
+    [3, "Imported build.xml", "Replace build", "Imported build.xml"],
+    [4, "Duelist 1.0.xml", "Replace build", "Imported build.xml"],
+    [5, "AI - Duelist (2).xml", "Save and open", "AI - Duelist (2).xml"],
+  ] as const;
+  for (const [id, destination, action, opened] of cases) {
+    await page.evaluate(({ id, destination }) => {
+      Reflect.get(window, "requestSave")({
+        id,
+        request: {
+          destination,
+          replace_library: destination.startsWith("AI -") ? null : "Atlasforge",
+          character: "Level 50 Duelist\nMain skill: Parry",
+        },
+      });
+    }, { id, destination });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(destination)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    if (id === 1 || id === 3) await capture(page, id === 1 ? "save" : "replace");
+    if (action === "Escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: action }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await page.evaluate(() => Reflect.get(window, "saveAnswer"))).toEqual([id, action !== "Escape"]);
+    expect(await page.evaluate(() => Reflect.get(window, "openedPath") ?? null)).toEqual(opened);
+  }
+  await expect(page.getByText("AI - Duelist (2)", { exact: true }).first()).toBeVisible();
+});
+
+test("Filled rune sockets show their effects", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const armour = page.getByRole("button", { name: /^Body Armour:/ });
+  await armour.click();
+  const sockets = page.getByRole("list", { name: "Rune sockets" });
+  await sockets.scrollIntoViewIfNeeded();
+  const socket = sockets.getByRole("listitem").first();
+  await socket.hover();
+  const tip = page.getByRole("tooltip", { name: /^Greater Glacial Rune/ });
+  await expect(tip).toContainText("Greater Glacial Rune");
+  await expect(tip).toContainText("Requires: Level 30");
+  await expect(tip).toContainText("Cold Resistance");
+  await capture(page, "rune", true);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await socket.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("tooltip", { name: /^Lesser Glacial Rune/ })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(socket).toBeFocused();
+
+  await expect(tip).toContainText("Greater Glacial Rune");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await armour.locator('[data-slot="tooltip-trigger"]').first().hover();
+  await expect(tip).toContainText("Greater Glacial Rune");
 });

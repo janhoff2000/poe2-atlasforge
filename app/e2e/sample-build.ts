@@ -1,4 +1,4 @@
-import type { CalcResult, Items, NodePreview, Skills, TradePreset } from "../src/engine";
+import type { CalcResult, Items, ItemTooltip, NodePreview, Skills, TradePreset } from "../src/engine";
 import code from "./duelist.pob?raw";
 
 // Rust imports the pinned export and records the three tree states before Vite starts.
@@ -15,7 +15,7 @@ interface Fixture {
   restored: Items;
   deleted_id: number;
   slot: string;
-  tooltip: import("../src/bindings").ItemTooltip_Serialize;
+  tooltips: Record<string, ItemTooltip>;
   trade: Record<TradePreset, import("../src/bindings").TradeSearch_Serialize>;
   passive: number;
   preview: NodePreview;
@@ -38,9 +38,21 @@ function snapshot(data: CalcResult) {
   return { ...data, build_name: current.name, build_path: current.path };
 }
 
-async function invoke(command: string, args?: { edit?: import("../src/engine").ItemEdit; name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; preset?: TradePreset; slot?: string; url?: string; item?: { slot?: string; id?: number } }) {
+async function invoke(command: string, args?: { channel?: { onmessage: (value: unknown) => void }; approved?: boolean; edit?: import("../src/engine").ItemEdit; name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; preset?: TradePreset; slot?: string; url?: string; item?: { slot?: string; id?: number } }) {
   const data = await fixture;
   switch (command) {
+    case "watch_saves":
+      Object.assign(window, { requestSave: args?.channel?.onmessage });
+      return null;
+    case "answer_save": {
+      Object.assign(window, { saveAnswer: [args?.id, args?.approved] });
+      if (!args?.approved) return null;
+      if (args.id === 3) return current.path;
+      if (args.id === 4) return saved[0].path;
+      const name = args.id === 5 ? "AI - Duelist (2)" : "AI - Duelist";
+      saved.push({ name, path: name + ".xml" });
+      return name + ".xml";
+    }
     case "check_update": return null;
     case "mcp_executable": return String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
     case "build_libraries":
@@ -57,6 +69,7 @@ async function invoke(command: string, args?: { edit?: import("../src/engine").I
         const build = saved.find(entry => entry.path === args?.path);
         if (!build) break;
         current = build;
+        Object.assign(window, { openedPath: build.path });
       }
       allocated = false;
       return snapshot(data.build);
@@ -81,7 +94,8 @@ async function invoke(command: string, args?: { edit?: import("../src/engine").I
         return { items: data.restored, result: null, added: null, message: null };
       break;
     case "item_tooltip":
-      if (args?.item?.slot === data.slot || args?.item?.id === data.deleted_id) return data.tooltip;
+      if (args?.item?.slot && data.tooltips[args.item.slot]) return data.tooltips[args.item.slot];
+      if (args?.item?.id === data.deleted_id) return data.tooltips[data.slot];
       break;
     case "trade_search":
       if (args?.other === false && args.slot === data.slot && args.preset) return data.trade[args.preset];
@@ -106,4 +120,4 @@ async function invoke(command: string, args?: { edit?: import("../src/engine").I
   throw new Error("Unexpected IPC: " + command);
 }
 
-Object.assign(window, { unexpected, __TAURI_INTERNALS__: { invoke } });
+Object.assign(window, { unexpected, __TAURI_INTERNALS__: { invoke, transformCallback: () => 1 } });

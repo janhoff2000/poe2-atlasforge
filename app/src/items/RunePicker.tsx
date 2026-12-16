@@ -10,6 +10,7 @@ import { HelpTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/componen
 import { rankRunes, type ItemDraft, type ItemPreview } from "@/engine";
 import { dpsHelp } from "@/lib/stat-help";
 import { useEngine } from "@/use-engine";
+import { RuneTooltip } from "./RuneTooltip";
 import { RuneIcon } from "./RuneIcon";
 import { EMPTY_RUNE, runeGroups, type Rune } from "./rune-catalog";
 
@@ -61,7 +62,7 @@ export function RunePicker({ index, draft, preview, disabled, onChange }: Props)
     <HStack gap="sm" justify="between">
       <Text variant="caption1" tone="secondary">{label}</Text>
       <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(""); }}>
-        <HelpTooltip hint={selected?.lines.join("\n")}>
+        <RuneTooltip name={name} rune={selected}>
           <PopoverTrigger asChild>
             <Button type="button" aria-label={label} disabled={disabled} variant="outline" className="max-w-[75%]">
               <RuneIcon name={name} className="size-5" />
@@ -69,7 +70,7 @@ export function RunePicker({ index, draft, preview, disabled, onChange }: Props)
               <ChevronDown className="size-4 text-muted-foreground" />
             </Button>
           </PopoverTrigger>
-        </HelpTooltip>
+        </RuneTooltip>
         <PopoverContent aria-label={label} side="left" align="start" collisionPadding={12}
           className="w-[min(26rem,90vw)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto"
           onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus(); }}>
@@ -120,13 +121,13 @@ export function RunePicker({ index, draft, preview, disabled, onChange }: Props)
                     const copies = preview.runes.filter((other, i) => i !== index && other === choice.name).length;
                     const limited = choice.limit != null && copies >= choice.limit;
                     return (
-                      <HelpTooltip key={choice.name} hint={choice.lines.join("\n")}>
+                      <RuneTooltip key={choice.name} name={choice.name} rune={choice}>
                         <CommandItem value={choice.name} disabled={limited} data-checked={choice.name === name || undefined}
                           className="data-[disabled=true]:pointer-events-auto" onSelect={() => choose(choice.name)}>
                           <RuneDetails name={choice.name} choice={choice} />
                           {limited && <Text variant="caption1" tone="secondary">Limit reached</Text>}
                         </CommandItem>
-                      </HelpTooltip>
+                      </RuneTooltip>
                     );
                   })}
                 </CommandGroup>

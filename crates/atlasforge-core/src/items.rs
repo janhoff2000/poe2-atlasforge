@@ -50,6 +50,7 @@ pub struct ItemSlot {
     pub parent: Option<String>,
     pub item: Option<ItemSummary>,
     pub runes: Vec<String>,
+    pub equipped_runes: Vec<crate::ItemRuneChoice>,
     /// Whether the flask or charm in it is switched on; `None` for slots without that switch.
     pub active: Option<bool>,
     /// The ids of the build's items that can go in this slot, as its dropdown in PoB lists them.
