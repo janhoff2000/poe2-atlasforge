@@ -84,7 +84,9 @@ the existing repository instructions.
 3. Run the branch’s Vite preview on port 1420 with the test-only Tauri mock and sample data.
    Leave it running and share the private HTTP Preview in the Codex task so the user can test
    it on their iPhone. Don’t deploy it publicly.
-4. Attach before and after screenshots using the same viewport and sample data. Tell the user
+4. Attach before and after screenshots directly to the PR using the same viewport and sample
+   data. Keep review screenshots in ignored test output and never commit them. If GitHub
+   attachments are unavailable, explain the blocker. Tell the user
    what to click and what still needs native Windows or real PoB testing. If you can’t provide
    a preview or screenshot, explain what blocked it.
 5. When the user asks you to address PR feedback, update the same branch and refresh the
