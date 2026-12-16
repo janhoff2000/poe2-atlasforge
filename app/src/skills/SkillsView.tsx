@@ -108,6 +108,7 @@ export function SkillsView({
         leading={<GroupIcon group={g} size="sm" />}
         title={<SkillNames group={g} />}
         subtitle={<GroupSummary group={g} />}
+        wrapSubtitle
         aria-current={i === shown ? "true" : undefined}
         className={`${i === shown ? "bg-accent" : ""} ${g.enabled ? "" : "opacity-50"}`}
         onClick={() => setSelected(i)}
@@ -288,30 +289,48 @@ function SkillNames({ group }: { group: SocketGroup }) {
 /** The quieter line under a skill in the list: what PoB marks in its list, in colour so it stands
  * out, then the label the build gives it and its supports. */
 function GroupSummary({ group }: { group: SocketGroup }) {
-  const supports = group.gems.filter((gem) => gem.support).length;
-  const names = group.gems.filter((gem) => !gem.support).map((gem) => gem.name);
+  const supports = group.gems.filter((gem) => gem.support);
+  const skills = group.gems.filter((gem) => !gem.support);
+  const levels = skills.map(gem => [
+    skills.length > 1 && gem.name,
+    `Lv ${gem.level}`,
+    gem.tier && `Tier ${gem.tier}`,
+  ].filter(Boolean).join(" · ")).join(" / ");
+  const supportTiers = supports.map(gem => gem.tier ? `T${gem.tier}` : "—");
+  const supportNames = supports.map(gem => gem.tier ? `${gem.name} · Tier ${gem.tier}` : gem.name);
+  const names = skills.map(gem => gem.name);
   const label = group.label && !names.includes(group.label) ? group.label : null;
   const marks = [
     group.full_dps && { text: "Full DPS", className: "text-primary" },
     group.skills.some((skill) => skill.disabled) && { text: "Can't be used", className: "text-loss" },
   ].filter((mark) => mark !== false);
-  const rest = [!group.enabled && "Off", label, supports === 1 ? "1 support" : `${supports} supports`].filter(Boolean);
+  const rest = [!group.enabled && "Off", label, !supports.length && !group.granted_by && group.takes_supports && "0 supports"].filter(Boolean);
   return (
-    <>
+    <Text as="span" variant="caption1" tone="secondary">
+      {levels}
+      {levels && supports.length > 0 && <br />}
+      {supports.length > 0 && (
+        <HelpTooltip hint={supportNames.join("\n")} side="right">
+          <Text as="span" variant="caption1" tone="secondary">
+            {supports.length === 1 ? "1 support" : `${supports.length} supports`} · {supportTiers.join(" ")}
+          </Text>
+        </HelpTooltip>
+      )}
+      {(levels || supports.length > 0) && (group.granted_by || marks.length > 0 || rest.length > 0) && <br />}
       {group.granted_by && (
         <>
-          <GrantedSource source={group.granted_by} variant="caption1" /> ·{" "}
+          <GrantedSource source={group.granted_by} variant="caption1" />{(marks.length > 0 || rest.length > 0) && " · "}
         </>
       )}
-      {marks.map((mark) => (
+      {marks.map((mark, index) => (
         <HelpTooltip key={mark.text} hint={dpsHelp(mark.text)}>
           <Text as="span" variant="caption1" weight="medium" className={mark.className}>
-            {mark.text} ·{" "}
+            {mark.text}{(index < marks.length - 1 || rest.length > 0) && " · "}
           </Text>
         </HelpTooltip>
       ))}
       {rest.join(" · ")}
-    </>
+    </Text>
   );
 }
 
@@ -762,9 +781,9 @@ function GemNotes({ gem }: { gem: Gem }) {
           {gem.error}
         </Text>
       )}
-      {(gem.required_level ?? 0) > 1 && (
-        <Text variant="caption1" tone="tertiary">
-          Needs level {gem.required_level}
+      {(gem.tier !== null || (gem.required_level ?? 0) > 1) && (
+        <Text variant="caption1" tone="secondary">
+          {[gem.tier && `Tier ${gem.tier}`, (gem.required_level ?? 0) > 1 && `Requires character level ${gem.required_level}`].filter(Boolean).join(" · ")}
         </Text>
       )}
     </>

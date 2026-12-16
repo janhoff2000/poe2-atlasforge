@@ -243,7 +243,7 @@ impl Server {
                 CopyTree { activate } => CompareEdit::CopyTree { activate },
                 CopyItem { slot, equip } => CompareEdit::CopyItem { slot, equip },
                 CopyConfig => CompareEdit::CopyConfig,
-                Trade { slot,league,status,filters } => return Ok(json!(e.trade_search(&slot,&league,status,&filters)?)),
+                Trade { slot,league,status,filters } => return Ok(json!(e.trade_search(true,&slot,&league,status,None,&filters)?)),
                 _ => return Ok(json!({"rows":data.rows,"controls":data.controls,"right_tree":data.allocation})),
             };
             e.compare(view,edit)?;
@@ -441,18 +441,18 @@ impl Server {
     }
 
     #[tool(
-        description = "Ask for Windows approval to update the original saved build in place. Only on explicit request. Refuses stale drafts. Continue editing the same draft_id after success."
+        description = "Ask for approval in the open Atlasforge desktop app to update the original saved build in place. Only on explicit request. Refuses stale drafts. Continue editing the same draft_id after success."
     )]
     async fn update_build(&self, Parameters(p): Parameters<Update>) -> Reply {
         self.run(move |_, s| {
             let draft = s.drafts.get_mut(p.draft_id).ok_or("Unknown draft")?;
-            let file = save::update(draft, save::confirm, build_libraries)?;
-            Ok(json!({"updated":file,"draft_id":p.draft_id,"message":"Reopen the build if it is already open in the desktop app."}))
+            let file = save::update(draft, atlasforge_approval::confirm, build_libraries)?;
+            Ok(json!({"updated":file,"draft_id":p.draft_id}))
         }).await
     }
 
     #[tool(
-        description = "Request Windows user confirmation to save this draft as a new Atlasforge build. Use update_build instead for approved in-place edits."
+        description = "Request approval in the open Atlasforge desktop app to save this draft as a new Atlasforge build. Use update_build instead for approved in-place edits."
     )]
     async fn save_build(&self, Parameters(p): Parameters<Save>) -> Reply {
         self.run(move |_, s| {
@@ -462,7 +462,7 @@ impl Server {
                 .ok_or("Atlasforge library unavailable")?
                 .dir;
             let draft = s.draft(p.draft_id)?;
-            let file = save::copy(&root, &p.name, draft, save::confirm)?;
+            let file = save::copy(&root, &p.name, draft, atlasforge_approval::confirm)?;
             let saved = Draft {
                 original: Some(Arc::new(Original {
                     path: root.join(&file),

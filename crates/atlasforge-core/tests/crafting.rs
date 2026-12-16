@@ -42,7 +42,11 @@ fn variant_edits_fork_shared_gear_only_on_change() -> atlasforge_core::Result<()
     assert_eq!(copy.owners, ["Maps"]);
     assert_eq!(copy.runes, ["None", "Adept Rune"]);
     assert_eq!(weapon(&mut engine).item.unwrap().id, fork);
-    assert_eq!(weapon(&mut engine).runes, ["None", "Adept Rune"]);
+    let equipped = weapon(&mut engine);
+    assert_eq!(equipped.runes, ["None", "Adept Rune"]);
+    assert_eq!(equipped.equipped_runes.len(), 1);
+    assert_eq!(equipped.equipped_runes[0].name, "Adept Rune");
+    assert!(!equipped.equipped_runes[0].lines.is_empty());
     engine.edit_items(&ItemEdit::Undo)?;
     assert_eq!(weapon(&mut engine).runes, ["Iron Rune"]);
     assert_eq!(engine.items()?.items.len(), 1);

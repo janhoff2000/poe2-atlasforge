@@ -4,16 +4,23 @@ import type { TreeLayout } from "../src/engine";
 
 const code = readFileSync("e2e/duelist.pob", "utf8").trim();
 
-async function capture(page: Page, step: string) {
+async function capture(page: Page, step: string, keepPointer = false) {
   const info = test.info();
   const file = `${step}-${info.project.name}.png`;
-  await page.mouse.move(0, 0);
+  if (!keepPointer) await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
   await info.attach(file, { path: info.outputPath(file), contentType: "image/png" });
 }
 
 test.beforeEach(async ({ page }) => {
+  if (test.info().tags.includes("@supports")) {
+    await page.route("**/review/data.json", async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({ response, json: { ...data, skills: data.supported } });
+    });
+  }
   await page.goto("/");
   await expect(page.getByText("Duelist 1.0", { exact: true })).toBeVisible();
   await capture(page, "library");
@@ -42,6 +49,70 @@ test("Import the 1.0 Duelist build", async ({ page }) => {
   await expect(home.getByText("Herald of Blood", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Character stats")).toContainText("1,817");
   await capture(page, "home");
+});
+
+test("Show gem tiers in the skill list and details", { tag: "@supports" }, async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Skills", exact: true }).click();
+  const list = page.getByRole("complementary", { name: "Skills" });
+  const row = list.getByRole("button", { name: /Herald of Blood/ });
+  await expect(row).toContainText("Lv 12 · Tier 4");
+  await expect(row).toContainText("1 support · T1");
+  await expect(list.getByRole("button", { name: /Parry/ })).not.toContainText("Tier");
+  await row.getByText("1 support · T1").hover();
+  await expect(page.getByRole("tooltip", { name: "Brutality I · Tier 1" })).toBeVisible();
+  await row.click();
+  await expect(page.getByText("Tier 4 · Requires character level 46")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Brutality I" }).last()).toContainText("Tier 1");
+  await capture(page, "skills");
+});
+
+test("Delete a filtered inventory row and undo", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const inventory = page.getByRole("button", { name: /^Inventory \(/ });
+  await inventory.click();
+  const list = page.getByRole("list", { name: "Inventory items" });
+  const rows = list.getByRole("listitem");
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(1);
+  await expect(list.getByRole("button", { name: /^Delete / })).toHaveCount(count);
+  await page.getByLabel("Search inventory").fill("Phoenix Dome");
+  await expect(rows).toHaveCount(1);
+  const remove = list.getByRole("button", { name: /Delete Phoenix Dome/ });
+  await remove.scrollIntoViewIfNeeded();
+  await capture(page, "inventory");
+  await remove.click();
+  await expect(inventory).toHaveText(`Inventory (${count - 1})`);
+  await expect(remove).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(inventory).toHaveText(`Inventory (${count})`);
+  await expect(remove).toBeVisible();
+});
+
+test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  await page.getByRole("button", { name: "Buy similar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Buy similar" });
+  await expect(dialog.getByLabel("League")).toHaveValue("Standard");
+  const open = dialog.getByRole("button", { name: "Open trade search" });
+  await expect(dialog.getByRole("radio", { name: "Similar" })).toBeChecked();
+  for (const [name, rule] of [["Exact", "both limits"], ["Similar", "25%"], ["Budget", "10 Exalted Orbs"]]) {
+    await dialog.getByRole("radio", { name }).hover();
+    await expect(page.getByRole("tooltip").filter({ hasText: rule })).toBeVisible();
+  }
+  const base = dialog.getByRole("checkbox", { name: /Use specific base/ });
+  await expect(base).not.toBeChecked();
+  await dialog.getByRole("radio", { name: "Exact" }).click();
+  await expect(base).toBeChecked();
+  await expect(dialog.getByLabel("+145 to maximum Life max")).toHaveValue("145");
+  await dialog.getByRole("radio", { name: "Budget" }).click();
+  await expect(dialog.getByLabel("Max price (Exalted Orbs) max")).toHaveValue("10");
+  await expect(base).not.toBeChecked();
+  await expect(open).toBeEnabled();
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await capture(page, "trade");
+  await open.click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "openedTrade")))
+    .toContain("https://www.pathofexile.com/trade2/search/poe2/Standard/");
 });
 
 test("Allocate one passive and undo it", async ({ page }) => {
@@ -161,4 +232,66 @@ test("Rename from the header and library without changing the open build", async
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: "Final build", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Rename Final build in Atlasforge" })).toBeVisible();
+});
+
+test("Assistant save approval", async ({ page }) => {
+  const cases = [
+    [1, "AI - Duelist.xml", "Save build", null],
+    [2, "Duelist 1.0.xml", "Escape", null],
+    [3, "Imported build.xml", "Replace build", "Imported build.xml"],
+    [4, "Duelist 1.0.xml", "Replace build", "Imported build.xml"],
+    [5, "AI - Duelist (2).xml", "Save and open", "AI - Duelist (2).xml"],
+  ] as const;
+  for (const [id, destination, action, opened] of cases) {
+    await page.evaluate(({ id, destination }) => {
+      Reflect.get(window, "requestSave")({
+        id,
+        request: {
+          destination,
+          replace_library: destination.startsWith("AI -") ? null : "Atlasforge",
+          character: "Level 50 Duelist\nMain skill: Parry",
+        },
+      });
+    }, { id, destination });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(destination)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    if (id === 1 || id === 3) await capture(page, id === 1 ? "save" : "replace");
+    if (action === "Escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: action }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await page.evaluate(() => Reflect.get(window, "saveAnswer"))).toEqual([id, action !== "Escape"]);
+    expect(await page.evaluate(() => Reflect.get(window, "openedPath") ?? null)).toEqual(opened);
+  }
+  await expect(page.getByText("AI - Duelist (2)", { exact: true }).first()).toBeVisible();
+});
+
+test("Filled rune sockets show their effects", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const armour = page.getByRole("button", { name: /^Body Armour:/ });
+  await armour.click();
+  const sockets = page.getByRole("list", { name: "Rune sockets" });
+  await sockets.scrollIntoViewIfNeeded();
+  const socket = sockets.getByRole("listitem").first();
+  await socket.hover();
+  const tip = page.getByRole("tooltip", { name: /^Greater Glacial Rune/ });
+  await expect(tip).toContainText("Greater Glacial Rune");
+  await expect(tip).toContainText("Requires: Level 30");
+  await expect(tip).toContainText("Cold Resistance");
+  await capture(page, "rune", true);
+
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await socket.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("tooltip", { name: /^Lesser Glacial Rune/ })).toBeVisible();
+  await page.keyboard.press("Shift+Tab");
+  await expect(socket).toBeFocused();
+
+  await expect(tip).toContainText("Greater Glacial Rune");
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await armour.locator('[data-slot="tooltip-trigger"]').first().hover();
+  await expect(tip).toContainText("Greater Glacial Rune");
 });

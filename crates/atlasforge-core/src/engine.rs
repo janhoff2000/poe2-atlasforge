@@ -340,8 +340,8 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
-    pub fn trade_search(&self, slot: &str, league: &str, status: u32, filters: &[crate::TradeFilter]) -> Result<crate::TradeSearch> {
-        let value: Value = self.call("af_trade_search", (slot, league, status, self.lua.to_value(filters)?))?;
+    pub fn trade_search(&self, other: bool, slot: &str, league: &str, status: u32, preset: Option<crate::TradePreset>, filters: &[crate::TradeFilter]) -> Result<crate::TradeSearch> {
+        let value: Value = self.call("af_trade_search", (other, slot, league, status, self.lua.to_value(filters)?, self.lua.to_value(&preset)?))?;
         Ok(self.lua.from_value(value)?)
     }
 

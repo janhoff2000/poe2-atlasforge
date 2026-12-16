@@ -1,6 +1,15 @@
 use crate::{Calculations, Configuration, TreeAllocation};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(deny_unknown_fields)]
+pub enum TradePreset {
+    Exact,
+    Similar,
+    Budget,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "action", rename_all = "camelCase")]

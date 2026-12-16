@@ -31,7 +31,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     engine.load_build_code(&code)?;
     let build = snapshot(&mut engine, started)?;
     let skills = engine.skills()?;
+    let gem_options = engine.gem_options()?;
+    let catalog = engine.gem_list()?;
     let items = engine.items()?;
+    let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
+    let mut tooltips = std::collections::BTreeMap::new();
+    for slot in &items.slots {
+        if let Some(item) = &slot.item {
+            let target = atlasforge_core::ItemRef { id: item.id, slot: Some(slot.name.clone()) };
+            tooltips.insert(slot.name.clone(), engine.item_tooltip(&target)?);
+        }
+    }
+    use atlasforge_core::TradePreset::*;
+    let mut trade = serde_json::Map::new();
+    for preset in [Exact, Similar, Budget] {
+        let search = engine.trade_search(false, slot, "Standard", 1, Some(preset), &[])?;
+        trade.insert(format!("{preset:?}"), json!(search));
+    }
     let layout = engine.tree_layout()?;
     fs::write(out.join("layout.json"), serde_json::to_vec(&layout)?)?;
 
@@ -60,8 +76,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(engine.undo_tree()?);
     let undone = snapshot(&mut engine, started)?;
     assert_eq!(build["allocation"]["nodes"], undone["allocation"]["nodes"]);
+    let removed = engine.edit_items(&atlasforge_core::ItemEdit::Delete { item: item.id })?;
+    assert!(removed.changed, "{removed:?}");
+    let deleted = engine.items()?;
+    assert!(engine.edit_items(&atlasforge_core::ItemEdit::Undo)?.changed);
+    let restored = engine.items()?;
+    let group = skills.groups.iter().position(|g| g.gems.iter().any(|gem| gem.name == "Herald of Blood")).unwrap();
+    let support = catalog.iter().find(|gem| gem.name == "Brutality I").unwrap();
+    engine.edit_skills(&atlasforge_core::SkillEdit::AddGem { group: group as u32, gem_id: support.id.clone() })?;
     let data = json!({
-        "build": build, "skills": skills, "items": items, "passive": passive,
+        "supported": engine.skills()?,
+        "deleted": deleted, "restored": restored, "deleted_id": item.id,
+        "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltips": tooltips, "trade": trade, "slot": slot, "passive": passive,
         "preview": preview, "allocated": allocated, "removal": removal, "undone": undone,
     });
     fs::write(out.join("data.json"), serde_json::to_vec(&data)?)?;

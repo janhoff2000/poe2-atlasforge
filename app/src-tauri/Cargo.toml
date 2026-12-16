@@ -9,6 +9,8 @@ license.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+atlasforge-approval = { path = "../../crates/atlasforge-approval", features = ["specta"] }
+tokio = { version = "1", features = ["sync"] }
 tempfile = "3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 tauri = { version = "2", features = [] }
@@ -25,6 +27,7 @@ trash = { version = "5.4.2", default-features = false, features = ["coinit_apart
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 sha2 = "0.11"
 semver = "1"
+open = "5"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

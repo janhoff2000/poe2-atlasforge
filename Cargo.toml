@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/atlasforge-core", "crates/atlasforge-mcp", "app/src-tauri"]
+members = ["crates/atlasforge-approval", "crates/atlasforge-core", "crates/atlasforge-mcp", "app/src-tauri"]
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.8"
 edition = "2021"
 license = "MIT"
 

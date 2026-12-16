@@ -4,6 +4,7 @@
 import * as bindings from "./bindings";
 import { commands } from "./bindings";
 
+export type TradePreset = bindings.TradePreset;
 export type AllocatedNode = bindings.AllocatedNode_Serialize;
 export type ExportOptions = bindings.ExportOptions_Serialize;
 export type PlannerExport = bindings.PlannerExport;
@@ -58,6 +59,7 @@ export type NodeTooltip = bindings.NodeTooltip;
 export type PassivePoints = bindings.PassivePoints_Serialize;
 export type PointCount = bindings.PointCount_Serialize;
 export type RankedGem = bindings.RankedGem_Serialize;
+export type SavePrompt = bindings.Prompt_Serialize;
 export type SavedBuild = bindings.SavedBuild_Serialize;
 export type BuildLibrary = bindings.BuildLibrary_Serialize;
 export type SkillEdit = bindings.SkillEdit_Deserialize;
@@ -75,6 +77,8 @@ export type TreeLayout = bindings.TreeLayout_Serialize;
 export type TreeNode = bindings.TreeNode_Serialize;
 
 export const {
+  watchSaves,
+  answerSave,
   mcpExecutable,
   checkUpdate,
   downloadUpdate,
@@ -93,6 +97,7 @@ export const {
   comparisonTree,
   comparisonSearch,
   tradeSearch,
+  openTradeSearch,
   latestTreeLayout,
   createBuild,
   calculations,

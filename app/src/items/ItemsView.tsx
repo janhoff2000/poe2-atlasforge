@@ -14,7 +14,6 @@ import {
   Shirt,
   Sparkle,
   Sword,
-  Trash2,
   Undo2,
   X,
   type LucideIcon,
@@ -25,6 +24,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { IconButton } from "@/components/ui/icon-button";
 import { HStack, Spacer, VStack, ZStack } from "@/components/ui/layout";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { TradeDialog } from "@/compare/TradeDialog";
+import { DeleteItemButton } from "./DeleteItemButton";
 import { Inventory } from "./Inventory";
 import { ItemEditor } from "./ItemEditor";
 import { Picker } from "./Picker";
@@ -36,6 +37,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Text } from "@/components/ui/text";
 import { ItemArt } from "./ItemArt";
 import { RuneSocket } from "./RuneIcon";
+import { RuneTooltip } from "./RuneTooltip";
 import { EMPTY_RUNE } from "./rune-catalog";
 import {
   type CalcResult,
@@ -344,7 +346,8 @@ function OtherSlots({ items, selected, onSelect }: { items: Items; selected: str
   );
 }
 
-function SocketOverlay({ runes }: { runes: string[] }) {
+function SocketOverlay({ slot }: { slot: ItemSlot }) {
+  const { runes } = slot;
   const columns = runes.length === 4 ? 2 : Math.min(3, runes.length);
   const rows = Math.ceil(runes.length / columns);
   const size = `min(26px, 34cqw, (100cqw - ${(columns - 1) * 4}px) / ${columns}, (100cqh - ${(rows - 1) * 4}px) / ${rows})`;
@@ -354,7 +357,11 @@ function SocketOverlay({ runes }: { runes: string[] }) {
         {Array.from({ length: rows }, (_, row) => (
           <HStack key={row} gap="xs">
             {runes.slice(row * columns, (row + 1) * columns).map((name, i) => (
-              <RuneSocket key={i} name={name} size={size} />
+              <RuneTooltip key={i} name={name} rune={slot.equipped_runes.find(rune => rune.name === name)}>
+                <ZStack className={name === EMPTY_RUNE ? undefined : "pointer-events-auto"} onPointerMove={event => event.stopPropagation()}>
+                  <RuneSocket name={name} size={size} />
+                </ZStack>
+              </RuneTooltip>
             ))}
           </HStack>
         ))}
@@ -410,7 +417,7 @@ function SlotCell({ slot, selected, onSelect }: { slot: ItemSlot; selected: bool
           {displayItem ? <ItemArt item={displayItem} icon={shape.icon} /> : (
             <shape.icon aria-hidden className="text-muted-foreground/50" size={`clamp(20px, ${CELL} * 0.4, 36px)`} />
           )}
-          {slot.runes.length > 0 && <SocketOverlay runes={slot.runes} />}
+          {slot.runes.length > 0 && <SocketOverlay slot={slot} />}
           {note?.note.text && <ZStack.Layer align="top-end">
             <NotebookPen aria-hidden className="size-3.5 rounded-sm bg-background text-primary" />
           </ZStack.Layer>}
@@ -460,11 +467,7 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
             <X />
           </IconButton>
         )}
-        {item && (
-          <IconButton label="Remove from the build" disabled={false} onClick={() => onEdit({ kind: "delete", item: item.id })}>
-            <Trash2 />
-          </IconButton>
-        )}
+        {item && <DeleteItemButton item={item} onEdit={onEdit} />}
       </HStack>
       {!slot.blocked_by && (
         <HStack padding="sm">
@@ -473,6 +476,7 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
       )}
       <ScrollArea key={source} fillContent className="min-h-0 flex-1">
         <VStack fill gap="sm" padding="sm">
+          {item && !slot.blocked_by && source === 0 && <TradeDialog key={item.id} slot={slot.name} name={item.name} />}
           {slot.blocked_by ? (
             <VStack fill gap="sm" align="center" justify="center">
               <Shield aria-hidden className="size-5 text-muted-foreground" />
@@ -497,11 +501,14 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
                 {slot.runes.length > 0 && (
                   <VStack as="ul" gap="xs" aria-label="Rune sockets">
                     {slot.runes.map((name, i) => (
-                      <HStack as="li" key={i} gap="sm" aria-description={name === EMPTY_RUNE ? "Empty" : undefined}>
-                        <RuneSocket name={name} />
-                        <Text variant="caption1" tone="secondary">Socket {i + 1}</Text>
-                        {name !== EMPTY_RUNE && <Text variant="subheadline">{name}</Text>}
-                      </HStack>
+                      <RuneTooltip key={i} name={name} rune={slot.equipped_runes.find(rune => rune.name === name)}>
+                        <HStack as="li" gap="sm" tabIndex={name === EMPTY_RUNE ? undefined : 0}
+                          className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                          <RuneSocket name={name} />
+                          <Text variant="caption1" tone="secondary">Socket {i + 1}</Text>
+                          <Text variant="subheadline">{name === EMPTY_RUNE ? "Empty" : name}</Text>
+                        </HStack>
+                      </RuneTooltip>
                     ))}
                   </VStack>
                 )}

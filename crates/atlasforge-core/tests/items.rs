@@ -163,3 +163,53 @@ fn flasks_and_weapon_sets_switch_as_in_pob() {
     assert_eq!(slot(&items, "Weapon 1 Swap").place, "Weapon 1");
     assert!(engine.edit_items(&ItemEdit::WeaponSet { set: 3 }).is_err(), "no third set without the passive");
 }
+
+#[test]
+fn trade_filters_follow_the_selected_build() {
+    use atlasforge_core::TradePreset::{Budget, Exact, Similar};
+    use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+
+    fn query(trade: &atlasforge_core::TradeSearch) -> serde_json::Value {
+        let bytes = URL_SAFE.decode(trade.url.rsplit('/').next().unwrap()).unwrap();
+        serde_json::from_reader(flate2::read::GzDecoder::new(bytes.as_slice())).unwrap()
+    }
+
+    let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    engine.new_build().unwrap();
+    edit(&mut engine, ItemEdit::Paste { text: RING.into() });
+    let mut trade = engine.trade_search(false, "Ring 1", "Test League", 1, Some(Exact), &[]).unwrap();
+    assert!(trade.url.starts_with("https://www.pathofexile.com/trade2/search/poe2/Test%20League/"));
+    let life = trade.filters.iter_mut().find(|f| f.label.contains("maximum Life")).unwrap();
+    assert!(life.checked && life.enabled);
+    assert_eq!(life.min.as_deref(), Some("40"));
+    assert_eq!(life.max, life.min);
+    life.checked = false;
+    let relaxed = engine.trade_search(false, "Ring 1", "Test League", 1, Some(Exact), &trade.filters).unwrap();
+    assert_ne!(query(&trade), query(&relaxed));
+    assert_eq!(query(&trade)["type"], "Ruby Ring");
+
+    let similar = engine.trade_search(false, "Ring 1", "Standard", 1, Some(Similar), &[]).unwrap();
+    let similar_query = query(&similar);
+    assert!(similar_query.get("type").is_none());
+    assert_eq!(similar_query["stats"][0]["value"]["min"], 2);
+    assert!(similar.filters.iter().any(|f| f.label.contains("maximum Life") && f.min.as_deref() == Some("30")));
+
+    let mut budget = engine.trade_search(false, "Ring 1", "Standard", 1, Some(Budget), &[]).unwrap();
+    let budget_query = query(&budget);
+    assert_eq!(budget_query["stats"][0]["value"]["min"], 1);
+    let price = "/filters/trade_filters/filters/price";
+    assert_eq!(budget_query.pointer(price).unwrap(), &serde_json::json!({"option":"exalted","max":10}));
+    let limit = budget.filters.iter().position(|f| f.id == "price").unwrap();
+    let with_limit = |filters: &[atlasforge_core::TradeFilter]| engine.trade_search(false, "Ring 1", "Standard", 1, Some(Budget), filters);
+    budget.filters[limit].max = Some("3".into());
+    assert_eq!(query(&with_limit(&budget.filters).unwrap()).pointer(price).unwrap()["max"], 3);
+    budget.filters[limit].max = Some("0".into());
+    assert!(with_limit(&budget.filters).is_err());
+
+    let code = engine.snapshot_xml().unwrap();
+    edit(&mut engine, ItemEdit::Equip { slot: "Ring 1".into(), item: None });
+    engine.compare("Items", atlasforge_core::CompareEdit::Import { code, name: "Other".into() }).unwrap();
+    assert!(engine.trade_search(false, "Ring 1", "Standard", 1, None, &[]).is_err());
+    let other = engine.trade_search(true, "Ring 1", "Standard", 1, None, &[]).unwrap();
+    assert!(other.filters.iter().any(|f| f.label.contains("maximum Life") && f.checked));
+}

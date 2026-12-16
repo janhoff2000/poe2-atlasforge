@@ -121,7 +121,7 @@ fn editing_skills_works_as_in_pob() {
     assert!(gems.iter().filter(|g| !g.support).filter(|g| g.icon.is_some()).count() > 100, "most skills have art");
     let support = gems
         .iter()
-        .find(|g| g.support && !g.lineage && g.tags.contains("Melee"))
+        .find(|g| g.support && g.tier.is_some() && g.tags.contains("Melee"))
         .expect("a melee support");
 
     let start = engine.skills().expect("skills");
@@ -143,6 +143,8 @@ fn editing_skills_works_as_in_pob() {
     assert_eq!(added.gems.len(), 2);
     assert_eq!(added.gems[0].name, "Spark");
     assert_eq!(added.gems[0].icon, skill.icon);
+    assert_eq!(added.gems[0].tier, skill.tier);
+    assert_eq!(added.gems[1].tier, support.tier);
     assert_eq!(added.gems[0].game_id, skill.game_id);
     assert!(gems.iter().all(|g| g.game_id.as_deref().is_some_and(|id| id.starts_with("Metadata/Items/Gem"))));
     assert_eq!(added.gems[0].level, skill.max_level, "PoB's default level is the gem's maximum");

@@ -2373,6 +2373,12 @@ function af_hit_sample(groupId, skillId, statSet, part, conditions)
 	return result
 end
 
+local function gemTier(data)
+	if data and data.Tier and data.Tier > 0 and not data.grantedEffect.isLineage then
+		return data.Tier
+	end
+end
+
 function af_skills()
 	requireCalculated()
 	local skillsTab = build.skillsTab
@@ -2391,6 +2397,7 @@ function af_skills()
 			table.insert(gems, {
 				name = (gem.nameSpec or "") ~= "" and gem.nameSpec or (effect and effect.name) or "?",
 				gem_id = gem.gemId,
+				tier = not generatedGem(group, index) and gemTier(gem.gemData) or nil,
 				has_tooltip = gem.gemData ~= nil,
 				game_id = gem.gemData and gem.gemData.gameId,
 				level = gem.level or 1,
@@ -2477,7 +2484,7 @@ function af_gem_list()
 	for id, gemData in pairs(build.data.gems) do
 		local effect = gemData.grantedEffect
 		if not effect.fromItem and not effect.fromTree and not effect.hideFromSideBar and not gemData.uniqueTriggered then
-			local minimum = not effect.support and math.max(gemData.Tier or 0, 1) or 1
+			local minimum = not effect.support and (gemTier(gemData) or 1) or 1
 			local first = effect.levels and effect.levels[minimum]
 			table.insert(gems, {
 				id = id,
@@ -2492,7 +2499,7 @@ function af_gem_list()
 				required_level = math.max(first and first.levelRequirement or 1, 1),
 				gem_type = gemData.gemType,
 				tags = gemData.tagString or "",
-				tier = gemData.Tier and gemData.Tier > 0 and gemData.Tier or nil,
+				tier = gemTier(gemData),
 				weapons = gemWeapons(gemData),
 				persistent = gemData.tags and gemData.tags.persistent == true or false,
 				reserves_spirit = gemReservesSpirit(gemData),
@@ -2854,6 +2861,24 @@ local function itemRunes(item)
 	return runes
 end
 
+local function runeOptions(item, equipped)
+	local choices = {}
+	for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(item)) do
+		if not equipped or equipped[rune.name] then
+			table.insert(choices, { name = rune.name, category = rune.type or "None", lines = rune.lines, level = rune.req, limit = rune.limit })
+		end
+	end
+	return choices
+end
+
+local function equippedRunes(item)
+	local equipped = {}
+	for _, name in ipairs(itemRunes(item)) do
+		if name ~= "None" then equipped[name] = true end
+	end
+	return next(equipped) and runeOptions(item, equipped) or {}
+end
+
 local function itemSummary(item)
 	return {
 		id = item.id,
@@ -2934,6 +2959,7 @@ function af_items()
 				parent = slot.parentSlot and slot.parentSlot.slotName,
 				item = item and itemSummary(item),
 				runes = item and itemRunes(item) or {},
+				equipped_runes = item and equippedRunes(item) or {},
 				active = slotActive(slot),
 				choices = choices,
 			})
@@ -3610,9 +3636,7 @@ function af_item_draft(draft)
 	end
 	local maxSockets = draftMaxSockets(item)
 	if maxSockets > 0 then
-		for _, rune in ipairs(itemsTab:GetValidRunesForItem(item)) do
-			table.insert(runeChoices, { name = rune.name, category = rune.type or "None", lines = rune.lines, level = rune.req, limit = rune.limit })
-		end
+		runeChoices = runeOptions(item)
 	end
 	if existing and not draft.copy and not slot then
 		local equipped, otherSet = itemsTab:GetEquippedSlotForItem(existing)
@@ -4027,8 +4051,30 @@ end
 
 local buySimilar = LoadModule("Classes/CompareBuySimilar")
 
-function af_trade_search(slotName, league, status, filters)
-	local tab = treeOwner(true).itemsTab
+local function applyTradeLimits(url, required, price)
+	local prefix, code = url:match("^(.+/)([^/]+)$")
+	local json = require("dkjson")
+	local query = assert(json.decode(assert(tradeHelpers.B64GzipDecode(code))))
+	local stats = {}
+	for _, group in ipairs(query.stats) do
+		for _, stat in ipairs(group.filters) do
+			table.insert(stats, stat)
+		end
+	end
+	if #stats > 0 then
+		query.stats = { { type = "count", value = { min = required }, filters = stats } }
+	end
+	if price then
+		query.filters = query.filters or {}
+		query.filters.trade_filters = { filters = { price = { option = "exalted", max = price } } }
+	end
+	return prefix .. tradeHelpers.B64GzipEncode(json.encode(query))
+end
+
+function af_trade_search(other, slotName, league, status, filters, preset)
+	local relaxed = preset == "Similar" or preset == "Budget"
+	local selected = 0
+	local tab = treeOwner(other).itemsTab
 	local slot = assert(tab.slots[slotName], "Unknown slot")
 	local item = assert(tab.items[slot.selItemId], "Empty slot")
 	local result = { filters = {}, statuses = {}, url = "" }
@@ -4048,6 +4094,19 @@ function af_trade_search(slotName, league, status, filters)
 		local min, max = controls[id .. "Min"], controls[id .. "Max"]
 		local value = values[id]
 		local enabled = not check or check:IsEnabled()
+		local modifier = id:match("^mod")
+		if not value and enabled and (id == "baseType" or modifier) then
+			check.state = preset == "Exact" or (controls.baseTypeCheck ~= nil and (not relaxed or id ~= "baseType"))
+			if min and tonumber(min.buf) then
+				if preset == "Exact" then
+					max.buf = min.buf
+				elseif relaxed then
+					local amount = tonumber(min.buf)
+					local reduction = preset == "Budget" and 0.4 or 0.25
+					min.buf = tostring(math.floor(amount - math.abs(amount) * reduction))
+				end
+			end
+		end
 		if value and enabled then
 			if check then check.state = value.checked end
 			if min then
@@ -4055,6 +4114,7 @@ function af_trade_search(slotName, league, status, filters)
 				max.buf = tonumber(value.max) and value.max or ""
 			end
 		end
+		if modifier and enabled and check.state then selected = selected + 1 end
 		table.insert(result.filters, {
 			id = id, label = stripColors(controls[id .. "Label"].label), enabled = not not enabled,
 			checked = not check or not not check.state, min = min and min.buf, max = max and max.buf,
@@ -4076,6 +4136,16 @@ function af_trade_search(slotName, league, status, filters)
 	controls.listedDrop.selIndex = status
 	controls.leagueDrop.selFunc(1, league)
 	controls.search.onClick()
+	if relaxed then
+		local price
+		if preset == "Budget" then
+			local limit = values.price and values.price.max or "10"
+			price = tonumber(limit)
+			assert(price and price > 0, "Enter a positive price in Exalted Orbs.")
+			table.insert(result.filters, 1, { id = "price", label = "Max price (Exalted Orbs)", enabled = true, checked = true, max = limit })
+		end
+		result.url = applyTradeLimits(result.url, math.min(selected, preset == "Budget" and 1 or 2), price)
+	end
 	return result
 end
 

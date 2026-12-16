@@ -1,6 +1,7 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod approvals;
 mod gem_icons;
 mod export;
 mod updates;
@@ -235,8 +236,16 @@ async fn comparison_search(engine: State<'_, EngineHandle>, query: String) -> Re
 }
 
 #[tauri::command]
-async fn trade_search(engine: State<'_, EngineHandle>, slot: String, league: String, status: u32, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
-    run(&engine, move |engine| engine.trade_search(&slot, &league, status, &filters)).await
+fn open_trade_search(url: String) -> Result<(), String> {
+    if !url.starts_with("https://www.pathofexile.com/trade2/search/") {
+        return Err("Expected a PoE 2 trade search link".into());
+    }
+    open::that(url).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, preset: atlasforge_core::TradePreset, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
+    run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, Some(preset), &filters)).await
 }
 
 /// The passive tree of the current build's tree version, laid out as PoB draws it.
@@ -528,6 +537,8 @@ fn art_response(path: &str, body: Result<Vec<u8>, IconError>, content_type: &str
 fn commands() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
+            approvals::watch_saves,
+            approvals::answer_save,
             mcp_executable,
             updates::check_update,
             updates::download_update,
@@ -559,6 +570,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             comparison_tree,
             comparison_search,
             trade_search,
+            open_trade_search,
             tree_layout,
             node_preview,
             toggle_node,
@@ -619,6 +631,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
+        .manage(approvals::Approvals::default())
         .manage(engine)
         .manage(SearchState::default())
         .register_asynchronous_uri_scheme_protocol("pob", move |_ctx, request, responder| {

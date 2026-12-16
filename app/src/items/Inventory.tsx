@@ -1,5 +1,6 @@
 import { ArrowDownWideNarrow, Copy, Pencil, Trash2 } from "lucide-react";
 import { useContext, useId, useState } from "react";
+import { DeleteItemButton } from "./DeleteItemButton";
 import { GearDrag } from "./drag";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,10 +13,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ShortcutHint } from "@/components/ui/kbd";
-import { HStack, VStack } from "@/components/ui/layout";
+import { HStack, Spacer, VStack } from "@/components/ui/layout";
 import { ListRow } from "@/components/ui/list-row";
 import { Text } from "@/components/ui/text";
 import type { ItemEdit, Items } from "@/engine";
@@ -144,7 +144,7 @@ export function Inventory({
             const choices = isExpanded ? items.slots.filter(({ choices }) => choices.includes(item.id)) : [];
             return (
               <VStack as="li" gap="none" key={item.id} className="border-b last:border-b-0">
-                <HStack gap="xs" paddingX="xs" paddingY="xs">
+                <VStack gap="none" padding="xs">
                   <ItemHover item={{ id: item.id }}>
                     <ListRow
                       draggable
@@ -153,9 +153,10 @@ export function Inventory({
                         drag?.start({ id: item.id });
                       }}
                       onDragEnd={() => drag?.start(null)}
-                      className="min-w-0 flex-1"
+                      className="min-w-0"
                       leading={<ItemThumbnail item={item} />}
-                      title={<Text as="span" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
+                      title={<Text as="span" variant="subheadline" style={{ color: item.color ?? undefined }}>{item.name}</Text>}
+                      wrapTitle
                       wrapSubtitle
                       subtitle={[owners.length ? "Used by " + owners.join(", ") : "Spare", slot && (slotLabels.get(slot) ?? slot),
                         runes.length ? `${runes.length} socket${runes.length === 1 ? "" : "s"} · ${runes.map(r => r === "None" ? "Empty" : r).join(", ")}` : ""].filter(Boolean).join(" · ")}
@@ -175,17 +176,21 @@ export function Inventory({
                       }}
                     />
                   </ItemHover>
-                  <IconButton label={`Edit ${item.name}`} disabled={false} onClick={() => openItem(item.id)}>
-                    <Pencil />
-                  </IconButton>
-                  <IconButton
-                    label={`Duplicate ${item.name}`}
-                    disabled={false}
-                    onClick={() => onEdit({ kind: "duplicate", item: item.id })}
-                  >
-                    <Copy />
-                  </IconButton>
-                </HStack>
+                  <HStack gap="xs" paddingX="xs" className="text-muted-foreground">
+                    <Button variant="ghost" size="xs" aria-label={`Edit ${item.name}`} onClick={() => openItem(item.id)}>
+                      <Pencil /> Edit
+                    </Button>
+                    <Button variant="ghost" size="xs" aria-label={`Duplicate ${item.name}`}
+                      onClick={() => onEdit({ kind: "duplicate", item: item.id })}>
+                      <Copy /> Duplicate
+                    </Button>
+                    <Spacer />
+                    <DeleteItemButton item={item} onEdit={edit => {
+                      if (isExpanded) setExpanded(null);
+                      onEdit(edit);
+                    }} />
+                  </HStack>
+                </VStack>
                 {isExpanded && (
                   <VStack id={slotPickerId} gap="xs" paddingX="sm" paddingY="sm" className="border-t bg-muted/40">
                     <Text variant="footnote" tone="secondary">
