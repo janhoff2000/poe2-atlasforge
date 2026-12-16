@@ -22,24 +22,24 @@ const screens = [
     icon: Network,
     src: "/tree.webp",
     alt: "A level 61 Duelist’s allocated passives and character stats in Atlasforge",
-    title: "See where each point goes.",
-    copy: "Search for a passive and preview how it changes your stats. Try a different route, undo a choice, or plan a separate path for each weapon set.",
+    title: "Preview a passive before spending a point",
+    copy: "Hover over a node to see how your stats would change. You can undo allocations and plan separate paths for each weapon set.",
   },
   {
     label: "Overview",
     icon: House,
     src: "/home.webp",
     alt: "Duelist overview with equipment, active skills and key passives",
-    title: "Check your whole build at a glance.",
-    copy: "Review your main skill, gear and defences together. Save a variant before changing equipment so you can compare it with your original setup.",
+    title: "Skills, gear and defences",
+    copy: "Save a variant of your build, swap an item and compare the new stats with your original setup.",
   },
   {
     label: "Optimize",
     icon: SlidersHorizontal,
     src: "/optimize.webp",
     alt: "Optimizer set to maximize combined DPS for the Duelist",
-    title: "Find upgrades within your budget.",
-    copy: "Set a passive point budget and choose which stats matter. Compare ranked plans for passives and support gems, and lock the gems you want to keep.",
+    title: "Passive and support gem optimization",
+    copy: "Choose a stat to improve and how many passive points to spend. Atlasforge ranks the options and keeps any support gems you lock.",
   },
 ] as const;
 const questions = [
@@ -134,7 +134,7 @@ export function App() {
         <Brand />
         <HStack as="nav" gap="xl" aria-label="Main">
           <a href="#features">Features</a>
-          <a href="#faq">FAQ</a>
+          <a href="#getting-started">Help</a>
           <a href={repo}>
             GitHub <ArrowUpRight size={14} />
           </a>
@@ -175,8 +175,8 @@ export function App() {
           </VStack>
         </VStack>
         <Tour />
-        <VStack as="section" className="wrap faq" id="faq">
-          <Text as="h2">Frequently asked questions</Text>
+        <VStack as="section" className="wrap faq" id="getting-started">
+          <Text as="h2">Getting started</Text>
           <VStack>
             {questions.map(([question, answer]) => (
               <details key={question}>

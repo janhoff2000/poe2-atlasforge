@@ -9,7 +9,7 @@ test("download is available without scripts", async ({ browser, baseURL }) => {
   );
   await page.close();
 });
-test("browse the planner and FAQ", async ({ page }, info) => {
+test("browse the planner and getting started guide", async ({ page }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
   page.on("console", (msg) => {
@@ -31,7 +31,8 @@ test("browse the planner and FAQ", async ({ page }, info) => {
     await viewer.getByRole("button", { name: "Close screenshot" }).click();
     await expect(viewer).toBeHidden();
   }
-  await page.getByRole("link", { name: "FAQ" }).click();
+  await page.getByRole("link", { name: "Help" }).click();
+  await expect(page.getByRole("heading", { name: "Getting started" })).toBeInViewport();
   await page.getByText("Is Atlasforge free?").click();
   await expect(page.getByText(/Yes. Atlasforge is free/)).toBeVisible();
   expect(errors).toEqual([]);
