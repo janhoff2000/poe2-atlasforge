@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "smoke:optimize": "playwright test --config playwright.config.ts",
+    "smoke": "playwright test --config playwright.config.ts",
+    "smoke:optimize": "bun run smoke --grep Refine",
     "build": "tsc && vite build",
     "lint": "oxlint --deny-warnings",
     "fetch-gem-art": "bun scripts/fetch-gem-art.ts",
