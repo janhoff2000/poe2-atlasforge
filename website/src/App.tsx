@@ -134,7 +134,7 @@ export function App() {
         <Brand />
         <HStack as="nav" gap="xl" aria-label="Main">
           <a href="#features">Features</a>
-          <a href="#getting-started">Help</a>
+          <a href="#faq">FAQ</a>
           <a href={repo}>
             GitHub <ArrowUpRight size={14} />
           </a>
@@ -175,8 +175,8 @@ export function App() {
           </VStack>
         </VStack>
         <Tour />
-        <VStack as="section" className="wrap faq" id="getting-started">
-          <Text as="h2">Getting started</Text>
+        <VStack as="section" className="wrap faq" id="faq">
+          <Text as="h2">Frequently asked questions</Text>
           <VStack>
             {questions.map(([question, answer]) => (
               <details key={question}>
