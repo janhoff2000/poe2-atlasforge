@@ -243,7 +243,7 @@ impl Server {
                 CopyTree { activate } => CompareEdit::CopyTree { activate },
                 CopyItem { slot, equip } => CompareEdit::CopyItem { slot, equip },
                 CopyConfig => CompareEdit::CopyConfig,
-                Trade { slot,league,status,filters } => return Ok(json!(e.trade_search(true,&slot,&league,status,&filters)?)),
+                Trade { slot,league,status,filters } => return Ok(json!(e.trade_search(true,&slot,&league,status,None,&filters)?)),
                 _ => return Ok(json!({"rows":data.rows,"controls":data.controls,"right_tree":data.allocation})),
             };
             e.compare(view,edit)?;

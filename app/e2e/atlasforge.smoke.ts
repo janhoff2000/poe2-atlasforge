@@ -50,6 +50,15 @@ test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: "Buy similar" });
   await expect(dialog.getByLabel("League")).toHaveValue("Standard");
   const open = dialog.getByRole("button", { name: "Open trade search" });
+  await expect(dialog.getByRole("radio", { name: "Similar" })).toBeChecked();
+  const base = dialog.getByRole("checkbox", { name: /Use specific base/ });
+  await expect(base).not.toBeChecked();
+  await dialog.getByRole("radio", { name: "Exact" }).click();
+  await expect(base).toBeChecked();
+  await expect(dialog.getByLabel("+145 to maximum Life max")).toHaveValue("145");
+  await dialog.getByRole("radio", { name: "Budget" }).click();
+  await expect(dialog.getByLabel("Max price (Exalted Orbs) max")).toHaveValue("10");
+  await expect(base).not.toBeChecked();
   await expect(open).toBeEnabled();
   await expect(open).toBeInViewport({ ratio: 1 });
   await capture(page, "trade");

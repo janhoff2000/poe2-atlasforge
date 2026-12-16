@@ -4,6 +4,7 @@
 import * as bindings from "./bindings";
 import { commands } from "./bindings";
 
+export type TradePreset = bindings.TradePreset;
 export type AllocatedNode = bindings.AllocatedNode_Serialize;
 export type ExportOptions = bindings.ExportOptions_Serialize;
 export type PlannerExport = bindings.PlannerExport;

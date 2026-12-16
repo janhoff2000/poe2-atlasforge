@@ -34,7 +34,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let items = engine.items()?;
     let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
     let tooltip = engine.item_tooltip(&atlasforge_core::ItemRef { id: item.id, slot: Some(slot.clone()) })?;
-    let trade = engine.trade_search(false, slot, "Standard", 1, &[])?;
+    use atlasforge_core::TradePreset::*;
+    let mut trade = serde_json::Map::new();
+    for preset in [Exact, Similar, Budget] {
+        let search = engine.trade_search(false, slot, "Standard", 1, Some(preset), &[])?;
+        trade.insert(format!("{preset:?}"), json!(search));
+    }
     let layout = engine.tree_layout()?;
     fs::write(out.join("layout.json"), serde_json::to_vec(&layout)?)?;
 

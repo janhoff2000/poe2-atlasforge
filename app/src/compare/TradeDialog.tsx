@@ -2,34 +2,53 @@ import { ExternalLink, Search } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Input } from "@/components/ui/input";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Text } from "@/components/ui/text";
-import { openTradeSearch, tradeSearch } from "@/engine";
+import { openTradeSearch, tradeSearch, type TradePreset } from "@/engine";
 import { useEngine } from "@/use-engine";
 import { Choice } from "./Controls";
 
 type Filters = Awaited<ReturnType<typeof tradeSearch>>["filters"];
 
+const presets: TradePreset[] = ["Exact", "Similar", "Budget"];
+
 function TradeForm({ slot, other }: { slot: string; other: boolean }) {
+  const [preset, setPreset] = useState<TradePreset>("Similar");
   const [league, setLeague] = useState("Standard");
   const [status, setStatus] = useState("1");
   const [filters, setFilters] = useState<Filters>();
   const [message, setMessage] = useState("");
   const search = useEngine(async () => ({
-    ...await tradeSearch(other, slot, league.trim(), Number(status), filters ?? []),
-    league, status, filtersUsed: filters,
-  }), [other, slot, league, status, filters]);
-  const fields = filters ?? search.value?.filters ?? [];
+    ...await tradeSearch(other, slot, league.trim(), Number(status), preset, filters ?? []),
+    league, status, preset, filtersUsed: filters,
+  }), [other, slot, league, status, preset, filters]);
+  const fields = filters ?? (search.value?.preset === preset ? search.value.filters : []);
+  const hasModifiers = fields.some(field => field.id.startsWith("mod") && field.checked);
   const options = search.value?.statuses ?? [];
   const current = search.value;
-  const url = current && current.league === league && current.status === status && current.filtersUsed === filters ? current.url : null;
+  const url = current && current.preset === preset && current.league === league && current.status === status && current.filtersUsed === filters ? current.url : null;
   function change(index: number, patch: Partial<Filters[number]>) {
     setFilters(fields.map((f, i) => i === index ? { ...f, ...patch } : f));
     setMessage("");
   }
   return <VStack gap="md" className="min-h-0">
+    <VStack gap="xs">
+      <SegmentedControl stretch label="Trade preset" options={presets} value={presets.indexOf(preset)}
+        onChange={index => {
+          setPreset(presets[index]);
+          setFilters(undefined);
+          setMessage("");
+        }} />
+      <Text variant="footnote" tone="secondary">
+        {!hasModifiers ? "No modifiers required. Select stats below to narrow the search." :
+          preset === "Exact" ? "Match all selected rolls within the specified ranges." :
+          preset === "Similar" ? "Match at least two selected modifiers, or one if only one is selected." :
+          "Match at least one selected modifier within your price limit."}
+      </Text>
+    </VStack>
     <Grid columns={2} gap="sm">
       <VStack gap="xs">
         <Text variant="footnote" tone="secondary">League</Text>
@@ -40,9 +59,9 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
         <Choice label="Listed" busy={false} value={status} options={options} change={v => { setStatus(v); setMessage(""); }} />
       </VStack>
     </Grid>
-    <VStack gap="sm" className="max-h-[calc(85vh-16rem)] overflow-y-auto" paddingX="xs" paddingY="xs">
+    <VStack gap="sm" className="max-h-[max(6rem,calc(85vh-19rem))] overflow-y-auto" paddingX="xs" paddingY="xs">
       {fields.map((field, i) => <HStack key={field.id} gap="sm">
-        {field.id !== "ilvl" && <Checkbox aria-label={field.label} checked={field.checked} disabled={!field.enabled}
+        {field.id !== "ilvl" && field.id !== "price" && <Checkbox aria-label={field.label} checked={field.checked} disabled={!field.enabled}
           onCheckedChange={v => change(i, { checked: v === true })} />}
         <VStack fill gap="none"><Text variant="subheadline" tone={field.enabled ? "primary" : "tertiary"}>{field.label}</Text></VStack>
         {(["min", "max"] as const).map(key => field[key] !== null &&
@@ -83,7 +102,7 @@ export function TradeDialog({ slot, name, other = false }: { slot: string; name:
     <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>Buy similar</DialogTitle>
-        <DialogDescription>{name} · Uncheck filters or lower minimums to see more listings on PoE 2 Trade.</DialogDescription>
+        <DialogDescription>{name}</DialogDescription>
       </DialogHeader>
       <TradeForm other={other} slot={slot} />
     </DialogContent>

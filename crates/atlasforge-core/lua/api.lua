@@ -4027,7 +4027,29 @@ end
 
 local buySimilar = LoadModule("Classes/CompareBuySimilar")
 
-function af_trade_search(other, slotName, league, status, filters)
+local function applyTradeLimits(url, required, price)
+	local prefix, code = url:match("^(.+/)([^/]+)$")
+	local json = require("dkjson")
+	local query = assert(json.decode(assert(tradeHelpers.B64GzipDecode(code))))
+	local stats = {}
+	for _, group in ipairs(query.stats) do
+		for _, stat in ipairs(group.filters) do
+			table.insert(stats, stat)
+		end
+	end
+	if #stats > 0 then
+		query.stats = { { type = "count", value = { min = required }, filters = stats } }
+	end
+	if price then
+		query.filters = query.filters or {}
+		query.filters.trade_filters = { filters = { price = { option = "exalted", max = price } } }
+	end
+	return prefix .. tradeHelpers.B64GzipEncode(json.encode(query))
+end
+
+function af_trade_search(other, slotName, league, status, filters, preset)
+	local relaxed = preset == "Similar" or preset == "Budget"
+	local selected = 0
 	local tab = treeOwner(other).itemsTab
 	local slot = assert(tab.slots[slotName], "Unknown slot")
 	local item = assert(tab.items[slot.selItemId], "Empty slot")
@@ -4048,8 +4070,18 @@ function af_trade_search(other, slotName, league, status, filters)
 		local min, max = controls[id .. "Min"], controls[id .. "Max"]
 		local value = values[id]
 		local enabled = not check or check:IsEnabled()
-		if not value and enabled and controls.baseTypeCheck and (id == "baseType" or id:match("^mod")) then
-			check.state = true
+		local modifier = id:match("^mod")
+		if not value and enabled and (id == "baseType" or modifier) then
+			check.state = preset == "Exact" or (controls.baseTypeCheck ~= nil and (not relaxed or id ~= "baseType"))
+			if min and tonumber(min.buf) then
+				if preset == "Exact" then
+					max.buf = min.buf
+				elseif relaxed then
+					local amount = tonumber(min.buf)
+					local reduction = preset == "Budget" and 0.4 or 0.25
+					min.buf = tostring(math.floor(amount - math.abs(amount) * reduction))
+				end
+			end
 		end
 		if value and enabled then
 			if check then check.state = value.checked end
@@ -4058,6 +4090,7 @@ function af_trade_search(other, slotName, league, status, filters)
 				max.buf = tonumber(value.max) and value.max or ""
 			end
 		end
+		if modifier and enabled and check.state then selected = selected + 1 end
 		table.insert(result.filters, {
 			id = id, label = stripColors(controls[id .. "Label"].label), enabled = not not enabled,
 			checked = not check or not not check.state, min = min and min.buf, max = max and max.buf,
@@ -4079,6 +4112,16 @@ function af_trade_search(other, slotName, league, status, filters)
 	controls.listedDrop.selIndex = status
 	controls.leagueDrop.selFunc(1, league)
 	controls.search.onClick()
+	if relaxed then
+		local price
+		if preset == "Budget" then
+			local limit = values.price and values.price.max or "10"
+			price = tonumber(limit)
+			assert(price and price > 0, "Enter a positive price in Exalted Orbs.")
+			table.insert(result.filters, 1, { id = "price", label = "Max price (Exalted Orbs)", enabled = true, checked = true, max = limit })
+		end
+		result.url = applyTradeLimits(result.url, math.min(selected, preset == "Budget" and 1 or 2), price)
+	end
 	return result
 end
 

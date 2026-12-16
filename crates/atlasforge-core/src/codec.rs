@@ -47,6 +47,10 @@ pub fn encode_build_code(xml: &str) -> Result<String> {
 /// zlib first (what PoB writes), raw deflate as a fallback.
 pub(crate) fn inflate(data: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::new();
+    if data.starts_with(&[0x1f, 0x8b]) {
+        flate2::read::GzDecoder::new(data).read_to_end(&mut out)?;
+        return Ok(out);
+    }
     if ZlibDecoder::new(data).read_to_end(&mut out).is_ok() {
         return Ok(out);
     }

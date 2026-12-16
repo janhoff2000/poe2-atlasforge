@@ -243,8 +243,8 @@ fn open_trade_search(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
-    run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, &filters)).await
+async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, preset: atlasforge_core::TradePreset, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
+    run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, Some(preset), &filters)).await
 }
 
 /// The passive tree of the current build's tree version, laid out as PoB draws it.

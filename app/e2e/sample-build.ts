@@ -1,4 +1,4 @@
-import type { CalcResult, Items, NodePreview, Skills } from "../src/engine";
+import type { CalcResult, Items, NodePreview, Skills, TradePreset } from "../src/engine";
 import code from "./duelist.pob?raw";
 
 // Rust imports the pinned export and records the three tree states before Vite starts.
@@ -11,7 +11,7 @@ interface Fixture {
   items: Items;
   slot: string;
   tooltip: import("../src/bindings").ItemTooltip_Serialize;
-  trade: import("../src/bindings").TradeSearch_Serialize;
+  trade: Record<TradePreset, import("../src/bindings").TradeSearch_Serialize>;
   passive: number;
   preview: NodePreview;
   removal: NodePreview;
@@ -33,7 +33,7 @@ function snapshot(data: CalcResult) {
   return { ...data, build_name: current.name, build_path: current.path };
 }
 
-async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; slot?: string; url?: string; item?: { slot?: string } }) {
+async function invoke(command: string, args?: { name?: string; code?: string; path?: string; id?: number; action?: string; other?: boolean; preset?: TradePreset; slot?: string; url?: string; item?: { slot?: string } }) {
   const data = await fixture;
   switch (command) {
     case "check_update": return null;
@@ -71,10 +71,10 @@ async function invoke(command: string, args?: { name?: string; code?: string; pa
       if (args?.item?.slot === data.slot) return data.tooltip;
       break;
     case "trade_search":
-      if (args?.other === false && args.slot === data.slot) return data.trade;
+      if (args?.other === false && args.slot === data.slot && args.preset) return data.trade[args.preset];
       break;
     case "open_trade_search":
-      if (args?.url !== data.trade.url) break;
+      if (!args || !Object.values(data.trade).some(search => search.url === args.url)) break;
       Object.assign(window, { openedTrade: args.url });
       return null;
     case "node_preview":
