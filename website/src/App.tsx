@@ -2,6 +2,8 @@ import { Flight, PassivePath } from "@/components/Flight";
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   ArrowRight,
   Download,
   Maximize2,
@@ -74,6 +76,22 @@ function Brand() {
 function Tour() {
   const [active, setActive] = useState<(typeof screens)[number]>(screens[0]);
   const viewer = useRef<HTMLDialogElement>(null);
+  const screenshot = useRef<HTMLImageElement>(null);
+  function openViewer() {
+    const dialog = viewer.current;
+    if (!dialog) return;
+    dialog.showModal();
+    screenshot.current?.focus({ preventScroll: true });
+    dialog.scrollTo(0, 0);
+  }
+  function move(direction: 1 | -1) {
+    setActive(
+      (current) =>
+        screens[(screens.indexOf(current) + direction + screens.length) % screens.length] ??
+        screens[0],
+    );
+    viewer.current?.scrollTo(0, 0);
+  }
   return (
     <VStack as="section" id="features" className="tour wrap" aria-label="Planner features">
       <HStack className="controls" justify="between">
@@ -95,7 +113,7 @@ function Tour() {
           type="button"
           className="expand"
           aria-label="Expand screenshot"
-          onClick={() => viewer.current?.showModal()}
+          onClick={openViewer}
         >
           <Maximize2 size={17} />
         </button>
@@ -103,7 +121,7 @@ function Tour() {
       <button
         type="button"
         className="capture"
-        onClick={() => viewer.current?.showModal()}
+        onClick={openViewer}
         aria-label={"Enlarge " + active.label}
       >
         <img src={active.src} alt={active.alt} width="2040" height="1236" />
@@ -116,14 +134,31 @@ function Tour() {
       <dialog
         ref={viewer}
         aria-label={active.label}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          move(event.key === "ArrowLeft" ? -1 : 1);
+        }}
         onClick={(e) => {
           if (e.target === viewer.current) viewer.current.close();
         }}
       >
+        <img ref={screenshot} tabIndex={-1} src={active.src} alt={active.alt} aria-live="polite" />
         <button type="button" aria-label="Close screenshot" onClick={() => viewer.current?.close()}>
           <X />
         </button>
-        <img src={active.src} alt={active.alt} />
+        <button
+          type="button"
+          className="previous"
+          aria-label="Previous screenshot"
+          onClick={() => move(-1)}
+        >
+          <ChevronLeft />
+        </button>
+        <button type="button" className="next" aria-label="Next screenshot" onClick={() => move(1)}>
+          <ChevronRight />
+        </button>
       </dialog>
     </VStack>
   );

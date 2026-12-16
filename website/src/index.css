@@ -333,6 +333,7 @@ nav > a svg:not(.small-download svg) {
   letter-spacing: -0.012em;
 }
 .faq {
+  position: relative;
   display: grid;
   grid-template-columns: 2fr 3fr;
   gap: 6%;
@@ -382,9 +383,42 @@ details[open] svg {
   color: #93969f;
   line-height: 1.6;
 }
+@media (prefers-reduced-motion: no-preference) {
+  summary svg {
+    transition: transform 200ms ease;
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      height: 0;
+      opacity: 0;
+      transition:
+        height 220ms ease,
+        opacity 180ms ease,
+        content-visibility 220ms allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+      opacity: 1;
+    }
+  }
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
+dialog img:focus {
+  outline: none;
+}
 dialog {
+  overscroll-behavior: contain;
   margin: auto;
-  max-width: 96vw;
+  max-width: calc(100% - 136px);
   max-height: 96dvh;
   background: #101114;
   border-radius: 10px;
@@ -399,13 +433,24 @@ dialog img {
 }
 dialog button {
   position: fixed;
-  right: 2vw;
-  top: 2vh;
+  right: 10px;
+  top: 10px;
   background: #2c2d36;
   padding: 10px;
   border: 1px solid #ffffff33;
   border-radius: 50%;
   z-index: 1;
+}
+dialog button:hover {
+  background: #444552;
+}
+dialog .previous,
+dialog .next {
+  top: calc(50% - 23px);
+}
+dialog .previous {
+  left: 10px;
+  right: auto;
 }
 @media (max-width: 1050px) {
   .wrap {
@@ -522,9 +567,17 @@ dialog button {
   summary {
     font-size: 16px;
   }
+  dialog {
+    max-width: 96vw;
+  }
+  dialog .previous,
+  dialog .next {
+    top: auto;
+    bottom: 10px;
+  }
   dialog img {
     max-width: none;
-    height: 78dvh;
+    height: min(78dvh, 100dvh - 128px);
   }
 }
 @media (max-width: 420px) {
