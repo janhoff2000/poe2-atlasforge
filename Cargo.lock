@@ -74,81 +74,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wraeforge-app"
-version = "0.1.8"
-dependencies = [
- "wraeforge-approval",
- "wraeforge-core",
- "open",
- "png",
- "reqwest",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "specta",
- "specta-typescript",
- "tauri",
- "tauri-build",
- "tauri-plugin-updater",
- "tauri-specta",
- "tempfile",
- "texture2ddecoder",
- "tokio",
- "trash",
- "zstd",
-]
-
-[[package]]
-name = "wraeforge-approval"
-version = "0.1.8"
-dependencies = [
- "serde",
- "serde_json",
- "specta",
- "tempfile",
- "tokio",
- "uuid",
-]
-
-[[package]]
-name = "wraeforge-core"
-version = "0.1.8"
-dependencies = [
- "base64 0.22.1",
- "dirs 6.0.0",
- "flate2",
- "memory-stats",
- "mlua",
- "png",
- "roxmltree",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "specta",
- "tempfile",
- "texture2ddecoder",
- "thiserror 2.0.21",
- "url",
- "windows-sys 0.61.2",
- "zstd",
-]
-
-[[package]]
-name = "wraeforge-mcp"
-version = "0.1.8"
-dependencies = [
- "wraeforge-approval",
- "wraeforge-core",
- "rmcp",
- "schemars 1.2.3",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4766,6 +4691,81 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
+
+[[package]]
+name = "wraeforge-app"
+version = "0.1.9"
+dependencies = [
+ "open",
+ "png",
+ "reqwest",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "specta",
+ "specta-typescript",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-updater",
+ "tauri-specta",
+ "tempfile",
+ "texture2ddecoder",
+ "tokio",
+ "trash",
+ "wraeforge-approval",
+ "wraeforge-core",
+ "zstd",
+]
+
+[[package]]
+name = "wraeforge-approval"
+version = "0.1.9"
+dependencies = [
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "wraeforge-core"
+version = "0.1.9"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "flate2",
+ "memory-stats",
+ "mlua",
+ "png",
+ "roxmltree",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "texture2ddecoder",
+ "thiserror 2.0.21",
+ "url",
+ "windows-sys 0.61.2",
+ "zstd",
+]
+
+[[package]]
+name = "wraeforge-mcp"
+version = "0.1.9"
+dependencies = [
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "wraeforge-approval",
+ "wraeforge-core",
+]
 
 [[package]]
 name = "writeable"
