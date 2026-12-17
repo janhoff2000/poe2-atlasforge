@@ -105,13 +105,34 @@ export function Flight({ children }: { children: ReactNode }) {
       if (intro) intro.inert = false;
       if (skip) skip.hidden = false;
     };
-    const configure = () => {
-      reset();
-      if (motion.matches) {
-        video.src = "/glide.mp4";
-      } else {
+    let request: AbortController | undefined;
+    let source: string | undefined;
+    const unload = () => {
+      request?.abort();
+      if (source) {
         video.removeAttribute("src");
         video.load();
+        URL.revokeObjectURL(source);
+        source = undefined;
+      }
+    };
+    const configure = async () => {
+      unload();
+      reset();
+      if (!motion.matches) return;
+      // Chrome may expose no seekable range when the host returns the entire
+      // MP4 for a range request. A local blob supports seeking in either case.
+      request = new AbortController();
+      const { signal } = request;
+      try {
+        const response = await fetch("/glide.mp4", { signal });
+        if (!response.ok) throw new Error(`Video request failed (${response.status})`);
+        const blob = await response.blob();
+        if (signal.aborted) return;
+        source = URL.createObjectURL(blob);
+        video.src = source;
+      } catch (error) {
+        if (!signal.aborted) console.error("Could not load the hero video", error);
       }
     };
     video.addEventListener("loadeddata", draw);
@@ -122,6 +143,7 @@ export function Flight({ children }: { children: ReactNode }) {
     window.addEventListener("resize", draw);
     configure();
     return () => {
+      unload();
       motion.removeEventListener("change", configure);
       window.removeEventListener("scroll", draw);
       window.removeEventListener("resize", draw);

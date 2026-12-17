@@ -115,7 +115,8 @@ async function openWithDelayedVideo(page: Page) {
   });
   await page.route("**/glide.mp4", async (route) => {
     await paused;
-    await route.continue();
+    // Simulate a host that ignores Range and always sends the whole file.
+    await route.fulfill({ status: 200, path: "public/glide.mp4", contentType: "video/mp4" });
   });
   const requested = page.waitForRequest("**/glide.mp4");
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -162,12 +163,25 @@ test("hero uses a static poster on phones and scrolls on larger screens", async 
   releaseVideo();
   await page.waitForSelector("main.animated");
   expect(await layout()).toEqual(posterLayout);
+  const video = page.locator("video");
+  const pixels = () =>
+    video.evaluate((source: HTMLVideoElement) => {
+      if (source.seeking || source.readyState < 2) return null;
+      const sample = document.createElement("canvas");
+      sample.width = sample.height = 16;
+      const ctx = sample.getContext("2d")!;
+      ctx.drawImage(source, 0, 0, 16, 16);
+      return sample.toDataURL();
+    });
+  const firstFrame = await pixels();
   const time = () => page.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime);
   await page.evaluate(() => window.scrollTo(0, innerHeight));
   await expect.poll(time).toBeGreaterThan(2);
+  await expect.poll(async () => (await pixels()) ?? firstFrame).not.toEqual(firstFrame);
   await expect(page.locator("video")).toHaveJSProperty("paused", true);
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect.poll(time).toBeLessThan(0.05);
+  await expect.poll(pixels).toEqual(firstFrame);
   await page.getByRole("link", { name: "Explore features" }).click();
   await expect(page.getByRole("button", { name: "Passive tree", exact: true })).toBeInViewport();
 });
