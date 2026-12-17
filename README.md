@@ -37,6 +37,18 @@ Set guide levels such as **1–20** and **21–40** to combine compatible stages
 | **Party** | Import a support build to see how party effects change your stats. |
 | **Export build** | Share a PoB code or link, or save a guide to the detected PoE2 planner folder. |
 
+## Find similar gear on PoE2 Trade
+
+Select an equipped item in **Items**, or use the item on the right in **Compare**. Click **Buy similar** and enter your league.
+
+- **Exact** keeps the base and matches supported rolls. Listings can have extra modifiers.
+- **Similar** allows other bases and lowers minimum rolls by 25%.
+- **Budget** starts with a 10 Exalted Orb price cap. Change it to fit your budget.
+
+Adjust the modifiers you care about, then choose **Open trade search** to see listings on the official Path of Exile 2 Trade site or **Copy trade URL** to share the search.
+
+[See the trade filters and an example search](https://wraeforge.jandavidhoffmann.com/poe2-trade-search/)
+
 ## Plan your next upgrade
 
 ![A Duelist’s allocated passive path with character stats on the right](website/public/tree.webp)

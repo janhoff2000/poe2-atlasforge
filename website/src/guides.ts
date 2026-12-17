@@ -112,6 +112,28 @@ export const guides = [
       ],
     ],
   },
+  {
+    path: "/poe2-trade-search/",
+    title: "How to find similar items on PoE2 Trade",
+    description:
+      "Start with an item in your build or another player’s gear. Wraeforge turns its stats into a search on the official Path of Exile 2 Trade site.",
+    image: "/trade.webp",
+    alt: "Buy similar for a Goliath Greathelm with the Budget preset and a 10 Exalted Orb price cap",
+    steps: [
+      [
+        "Pick an item and your league",
+        "In Items, select a piece of equipped gear and click Buy similar. If you’re following another build, use Buy similar on the right side of Compare. Enter your league and choose which listings to include.",
+      ],
+      [
+        "Choose how closely the gear should match",
+        "Exact keeps the base and matches supported rolls, but allows extra modifiers. Similar allows other bases and lowers minimum rolls by 25%. It looks for at least two selected modifiers, or one if you select only one. For a unique item, Similar starts with its name.",
+      ],
+      [
+        "Find a helmet within your budget",
+        "Budget lowers minimum rolls by 40% and matches any one selected modifier. To find a helmet with at least 100 maximum Life, select only that modifier and set its minimum to 100. Adjust the 10 Exalted Orb cap, then choose Open trade search to view listings in your browser or Copy trade URL to share the search.",
+      ],
+    ],
+  },
 ] as const;
 
 export type Guide = (typeof guides)[number];

@@ -278,8 +278,9 @@ function GuideLinks({ current }: { current: Guide | undefined }) {
         <Text>
           Wraeforge is a free, open-source Path of Exile 2 build planner and optimizer for Windows.
           Import a PoB build, compare gear in separate variants and rank passive paths and support
-          gems using the Path of Building Community engine. The included MCP server lets compatible
-          AI assistants analyze your saved build and suggest upgrades.
+          gems using the Path of Building Community engine. Select Buy similar on an item to find
+          gear on PoE2 Trade within your budget. The included MCP server lets compatible AI
+          assistants analyze your saved build and suggest upgrades.
         </Text>
       )}
       <VStack>
