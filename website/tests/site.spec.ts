@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { installerUrl } from "../download";
 
 test("a late font cannot resize the headline or download links", async ({ page }) => {
@@ -108,6 +108,21 @@ test("browse the planner and FAQ", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+async function openWithDelayedVideo(page: Page) {
+  let releaseVideo!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    releaseVideo = resolve;
+  });
+  await page.route("**/glide.mp4", async (route) => {
+    await paused;
+    await route.continue();
+  });
+  const requested = page.waitForRequest("**/glide.mp4");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await requested;
+  return releaseVideo;
+}
+
 test("hero uses a static poster on phones and scrolls on larger screens", async ({
   page,
   isMobile,
@@ -133,17 +148,7 @@ test("hero uses a static poster on phones and scrolls on larger screens", async 
     expect(videos).toEqual([]);
     return;
   }
-  let releaseVideo!: () => void;
-  const paused = new Promise<void>((resolve) => {
-    releaseVideo = resolve;
-  });
-  await page.route("**/glide.mp4", async (route) => {
-    await paused;
-    await route.continue();
-  });
-  const requested = page.waitForRequest("**/glide.mp4");
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await requested;
+  const releaseVideo = await openWithDelayedVideo(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -165,6 +170,17 @@ test("hero uses a static poster on phones and scrolls on larger screens", async 
   await expect.poll(time).toBeLessThan(0.05);
   await page.getByRole("link", { name: "Explore features" }).click();
   await expect(page.getByRole("button", { name: "Passive tree", exact: true })).toBeInViewport();
+});
+test("scrolling while the first frame loads still scrubs the hero", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  const releaseVideo = await openWithDelayedVideo(page);
+  await page.evaluate(() => window.scrollTo(0, innerHeight / 4));
+  releaseVideo();
+  await expect(page.locator("main")).toHaveClass(/animated/);
+  const video = page.locator("video");
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => (v.seeking ? 0 : v.currentTime)))
+    .toBeGreaterThan(0.3);
 });
 test("reduced motion keeps the poster and skips video loading", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
