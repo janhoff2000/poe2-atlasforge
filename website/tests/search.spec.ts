@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { guides } from "../src/guides";
 
-const origin = "https://atlasforge.jandavidhoffmann.com";
+const origin = "https://wraeforge.jandavidhoffmann.com";
 test.describe("crawlable pages", () => {
   test.use({ javaScriptEnabled: false });
   test("sitemap, metadata and guide text work without scripts", async ({ page, request }) => {
@@ -29,11 +29,11 @@ test.describe("crawlable pages", () => {
         "summary_large_image",
       );
       const title = await page.title();
-      expect(title).toContain("Atlasforge");
+      expect(title).toContain("Wraeforge");
       expect(title).toContain("PoE2");
       await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
         "content",
-        "Atlasforge for PoE2",
+        "Wraeforge for PoE2",
       );
       titles.add(title);
       const description = await page.locator('meta[name="description"]').getAttribute("content");
@@ -43,11 +43,11 @@ test.describe("crawlable pages", () => {
         const schema = JSON.parse(
           await page.locator('script[type="application/ld+json"]').innerText(),
         );
-        await expect(page.locator("h1")).toHaveText("Atlasforge for PoE2");
+        await expect(page.locator("h1")).toHaveText("Wraeforge for PoE2");
         expect(schema["@graph"]).toContainEqual(
           expect.objectContaining({
             "@type": "WebSite",
-            name: "Atlasforge for PoE2",
+            name: "Wraeforge for PoE2",
             url: origin + "/",
             about: { "@id": origin + "/#software" },
           }),
@@ -55,10 +55,10 @@ test.describe("crawlable pages", () => {
         expect(schema["@graph"]).toContainEqual(
           expect.objectContaining({
             "@id": origin + "/#software",
-            alternateName: "Atlasforge for PoE2",
-            sameAs: "https://github.com/janhoff2000/poe2-atlasforge",
+            alternateName: ["Wraeforge for PoE2", "Atlasforge"],
+            sameAs: "https://github.com/janhoff2000/wraeforge",
             "@type": "SoftwareApplication",
-            name: "Atlasforge",
+            name: "Wraeforge",
             offers: expect.objectContaining({ price: 0 }),
           }),
         );
@@ -88,7 +88,7 @@ test("navigate all guides and return to the homepage", async ({ page }, info) =>
     if (guide.path === "/poe2-mcp-server/")
       await page.screenshot({ path: info.outputPath("guide.png"), fullPage: true });
   }
-  await page.getByRole("link", { name: /All Atlasforge guides/ }).click();
+  await page.getByRole("link", { name: /All Wraeforge guides/ }).click();
   await expect(page.locator("#guides")).toBeInViewport();
   expect(errors).toEqual([]);
 });

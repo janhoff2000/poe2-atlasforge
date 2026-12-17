@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use atlasforge_core::{engine_snapshot as snapshot, installed_engine_dir as engine_dir, EngineHandle};
+use wraeforge_core::{engine_snapshot as snapshot, installed_engine_dir as engine_dir, EngineHandle};
 use reqwest::{header::RANGE, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -15,7 +15,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 
 pub fn app_dir() -> PathBuf {
     std::env::current_exe()
-        .expect("could not locate Atlasforge")
+        .expect("could not locate Wraeforge")
         .parent()
         .expect("missing application directory")
         .into()
@@ -176,7 +176,7 @@ fn unpack(dir: &Path, entries: &[Entry], bytes: &[u8]) -> Result<()> {
 
 fn client() -> Result<Client> {
     Ok(Client::builder()
-        .user_agent("Atlasforge")
+        .user_agent("Wraeforge")
         .https_only(true)
         .timeout(Duration::from_secs(120))
         .build()?)
@@ -189,7 +189,7 @@ impl Plan {
             return Err("In-app updates require the installed Windows edition.".into());
         }
         if let Err(error) = prune_updates(&root, &app.package_info().version) {
-            eprintln!("Could not clear previous Atlasforge updates: {error}");
+            eprintln!("Could not clear previous Wraeforge updates: {error}");
         }
         let Some(update) = app
             .updater_builder()
@@ -354,7 +354,7 @@ pub async fn install_update(
     let server = super::mcp_path();
     if server.is_file() {
         fs::OpenOptions::new().write(true).open(server)
-            .map_err(|error| format!("Close any assistants using Atlasforge and retry the update. The MCP server could not be replaced ({error})."))?;
+            .map_err(|error| format!("Close any assistants using Wraeforge and retry the update. The MCP server could not be replaced ({error})."))?;
     }
     // Edits autosave on the engine thread. Drain queued work before NSIS exits the process.
     super::run(&engine, |_| Ok(())).await?;

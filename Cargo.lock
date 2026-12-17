@@ -74,11 +74,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlasforge-app"
+name = "wraeforge-app"
 version = "0.1.8"
 dependencies = [
- "atlasforge-approval",
- "atlasforge-core",
+ "wraeforge-approval",
+ "wraeforge-core",
  "open",
  "png",
  "reqwest",
@@ -100,7 +100,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlasforge-approval"
+name = "wraeforge-approval"
 version = "0.1.8"
 dependencies = [
  "serde",
@@ -112,7 +112,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlasforge-core"
+name = "wraeforge-core"
 version = "0.1.8"
 dependencies = [
  "base64 0.22.1",
@@ -135,11 +135,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlasforge-mcp"
+name = "wraeforge-mcp"
 version = "0.1.8"
 dependencies = [
- "atlasforge-approval",
- "atlasforge-core",
+ "wraeforge-approval",
+ "wraeforge-core",
  "rmcp",
  "schemars 1.2.3",
  "serde",

@@ -4,12 +4,12 @@ import { defineConfig, mergeConfig } from "vite";
 import base from "../vite.config";
 
 // Only this Vite entry point stands in for Tauri. Normal dev and production use the desktop IPC.
-const cache = resolve("node_modules/.cache/atlasforge");
+const cache = resolve("node_modules/.cache/wraeforge");
 const pob = resolve("../engine/pob2/src");
 
 export default mergeConfig(base, defineConfig({
   plugins: [{
-    name: "atlasforge-browser-review",
+    name: "wraeforge-browser-review",
     apply: "serve",
     transform(source, id) {
       if (id.endsWith("/src/main.tsx")) return 'import "/e2e/sample-build.ts";\n' + source;

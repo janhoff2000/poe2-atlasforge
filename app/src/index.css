@@ -85,7 +85,7 @@
     --sidebar-ring: oklch(0.708 0 0);
 }
 
-/* Atlasforge palette, after Linear (docs/design/references/linear-DESIGN.md):
+/* Wraeforge palette, after Linear (docs/design/references/linear-DESIGN.md):
    a near-black canvas with a ladder of slightly lighter surfaces and hairline borders.
    Linear's lavender is the only interface accent (primary button, focus, selection);
    every other colour on screen is a game colour from PoB and means something. */

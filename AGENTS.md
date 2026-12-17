@@ -1,4 +1,4 @@
-# PoE2 Atlasforge — guide for AI coding sessions
+# PoE2 Wraeforge — guide for AI coding sessions
 
 Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
@@ -15,7 +15,7 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
   It follows PoB's `master` branch (releases), not `dev`, so it matches the PoB players
   have installed. Upstream updates must stay a plain `git submodule update --remote`. If PoB itself
   needs a change, it goes upstream as a pull request.
-- `crates/atlasforge-core` — Rust. Embeds LuaJIT via mlua and boots PoB headless.
+- `crates/wraeforge-core` — Rust. Embeds LuaJIT via mlua and boots PoB headless.
   - `lua/boot.lua` replaces PoB's HeadlessWrapper; `lua/api.lua` is the *only* place
     that touches PoB internals (`build`, `calcsTab.mainOutput`, ...). When upstream
     refactors break something, fix it there.
@@ -25,7 +25,7 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 - `app/` — Tauri 2 desktop app. `src-tauri/` is Rust (commands call `EngineHandle`),
   `src/` is React + TypeScript. `src/bindings.ts` is generated from the Rust commands and types
   (tauri-specta; the `bindings_are_current` test regenerates it), and `src/engine.ts` names them for the page.
-- Planned: `crates/atlasforge-mcp` (MCP server on top of core), build optimizer.
+- Planned: `crates/wraeforge-mcp` (MCP server on top of core), build optimizer.
 
 ## UI (app/src)
 
@@ -55,7 +55,7 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 ## Rules
 
 - The engine computes every number. The UI and any AI features never do game math.
-- Keep `atlasforge-core` free of UI code.
+- Keep `wraeforge-core` free of UI code.
 - Treat a single behavior change that requires edits in multiple places as a code smell
   (shotgun surgery). Before fixing a bug or changing shared UI, find every place that
   implements the same behavior. Put the shared decision in one function or component,
@@ -73,14 +73,14 @@ Build planner for Path of Exile 2. Windows desktop app. Open source (MIT).
 
 ```powershell
 bun scripts/verify.ts
-cargo run -p atlasforge-core --release --example probe [-- build.xml]
-cargo test -p atlasforge-core --release
+cargo run -p wraeforge-core --release --example probe [-- build.xml]
+cargo test -p wraeforge-core --release
 cd app; bun install; bun tauri dev
 ```
 
 ## Cloud UI Review Workflow
 
-Apply this workflow only to Atlasforge UI changes in Codex Cloud. Skip it in local sessions.
+Apply this workflow only to Wraeforge UI changes in Codex Cloud. Skip it in local sessions.
 If you can’t confirm the session is running in Codex Cloud, skip this workflow and follow
 the existing repository instructions.
 

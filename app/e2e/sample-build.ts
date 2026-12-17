@@ -54,9 +54,9 @@ async function invoke(command: string, args?: { channel?: { onmessage: (value: u
       return name + ".xml";
     }
     case "check_update": return null;
-    case "mcp_executable": return String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
+    case "mcp_executable": return String.raw`C:\Users\O'Neil\PoE2 Wraeforge\atlasforge-mcp.exe`;
     case "build_libraries":
-      return [{ source: "Atlasforge", dir: "", error: null, builds: saved.map(build => ({
+      return [{ source: "Wraeforge", dir: "", error: null, builds: saved.map(build => ({
         ...data.build.stats.character, ...build, folder: "", modified: null,
       })) }];
     case "load_build":
