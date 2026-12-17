@@ -2,7 +2,7 @@
 
 Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**. Plan your character from campaign to endgame, compare upgrades and take your guide into the game.
 
-**[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [Website](https://atlasforge.jandavidhoffmann.com) · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 ![Level 50 Worldcutter Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
 
