@@ -1,15 +1,16 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { App } from "./App";
-import { guides, repo, type Guide } from "./guides";
+import { guides, repo, siteName, type Guide } from "./guides";
 
 const origin = "https://atlasforge.jandavidhoffmann.com";
 const description =
-  "Plan and optimize Path of Exile 2 builds with Atlasforge. Compare gear, optimize passive trees and support gems, and connect AI assistants. Free for Windows.";
+  "Atlasforge for PoE2 is a free Path of Exile 2 build planner for Windows. Import PoB builds, optimize passives and support gems, and connect AI assistants.";
 const software = {
-  "@context": "https://schema.org",
+  "@id": origin + "/#software",
   "@type": "SoftwareApplication",
   name: "Atlasforge",
+  alternateName: siteName,
   url: origin + "/",
   description,
   applicationCategory: "UtilitiesApplication",
@@ -21,10 +22,25 @@ const software = {
   offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
 };
 
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": origin + "/#website",
+      name: siteName,
+      alternateName: "Atlasforge",
+      url: origin + "/",
+      about: { "@id": software["@id"] },
+    },
+    software,
+  ],
+};
+
 function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
   const title = guide
     ? guide.title + " | Atlasforge"
-    : "Atlasforge — Free PoE2 Build Planner & Optimizer";
+    : siteName + " — Free Build Planner & Optimizer";
   const summary = guide?.description ?? description;
   const image = origin + (guide?.image ?? "/home.webp");
   const alt = guide?.alt ?? "Atlasforge build overview with gear, skills and character stats";
@@ -34,7 +50,7 @@ function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
       <meta name="description" content={summary} />
       <link rel="canonical" href={url} />
       <meta property="og:type" content={guide ? "article" : "website"} />
-      <meta property="og:site_name" content="Atlasforge" />
+      <meta property="og:site_name" content={siteName} />
       <meta property="og:url" content={url} />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={summary} />
@@ -48,7 +64,7 @@ function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
       {!guide && (
         <>
           <link rel="preload" href="/moonrise.webp" as="image" />
-          <script type="application/ld+json">{JSON.stringify(software)}</script>
+          <script type="application/ld+json">{JSON.stringify(structuredData)}</script>
         </>
       )}
     </>
