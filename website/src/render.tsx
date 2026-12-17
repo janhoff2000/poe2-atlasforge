@@ -5,7 +5,7 @@ import { guides, repo, siteName, type Guide } from "./guides";
 
 const origin = "https://wraeforge.jandavidhoffmann.com";
 const description =
-  "Wraeforge for PoE2 is a free Path of Exile 2 build planner for Windows. Import PoB builds, optimize passives and support gems, and connect AI assistants.";
+  "Wraeforge is a free PoE2 build planner for Windows. Import PoB builds, optimize passives and gems, compare drops, build regex searches and check trade prices.";
 const software = {
   "@id": origin + "/#software",
   "@type": "SoftwareApplication",
