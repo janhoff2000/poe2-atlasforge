@@ -1,4 +1,4 @@
-const releases = "https://github.com/janhoff2000/poe2-atlasforge/releases";
+const releases = "https://github.com/janhoff2000/wraeforge/releases";
 
 // The updater feed points at update.exe. New installs need the full NSIS package.
 export async function installerUrl(request = fetch): Promise<string> {

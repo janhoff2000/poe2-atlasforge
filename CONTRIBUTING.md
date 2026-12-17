@@ -1,8 +1,8 @@
 # Contributing to Wraeforge
 
 You can help by reproducing a bug, testing a fix, improving the docs, or sending a patch.
-Search [existing issues](https://github.com/janhoff2000/poe2-atlasforge/issues) first.
-For a larger change, describe the problem in a [feature request](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose)
+Search [existing issues](https://github.com/janhoff2000/wraeforge/issues) first.
+For a larger change, describe the problem in a [feature request](https://github.com/janhoff2000/wraeforge/issues/new/choose)
 so we can discuss the approach before you spend time implementing it.
 
 ## Report a problem
@@ -19,14 +19,14 @@ Install Git, [Bun](https://bun.sh/) (CI uses 1.4.5), and the
 [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/), including
 MSVC C++ Build Tools, WebView2 and stable Rust with the MSVC toolchain.
 
-Fork [Wraeforge](https://github.com/janhoff2000/poe2-atlasforge/fork) on GitHub.
+Fork [Wraeforge](https://github.com/janhoff2000/wraeforge/fork) on GitHub.
 In PowerShell, replace YOUR-USERNAME with your GitHub handle and choose a branch name
 that describes the change.
 
 ```powershell
-git clone --branch dev --recurse-submodules https://github.com/YOUR-USERNAME/poe2-atlasforge.git wraeforge
+git clone --branch dev --recurse-submodules https://github.com/YOUR-USERNAME/wraeforge.git
 cd wraeforge
-git remote add upstream https://github.com/janhoff2000/poe2-atlasforge.git
+git remote add upstream https://github.com/janhoff2000/wraeforge.git
 git switch -c fix/tree-search
 rustup component add clippy
 cd app
@@ -72,7 +72,7 @@ and reopening a build in the Windows app. Mention any checks you couldn't run.
 ## Send a pull request
 
 Commit your changes and run `git push -u origin HEAD` from your branch.
-Open a pull request from your fork into **janhoff2000/poe2-atlasforge → dev**.
+Open a pull request from your fork into **janhoff2000/wraeforge → dev**.
 Link the issue if there is one, explain how to reproduce the result, and include
 before and after screenshots for visual changes. Push follow-up commits to the same branch.
 

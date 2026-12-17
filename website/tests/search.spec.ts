@@ -56,7 +56,7 @@ test.describe("crawlable pages", () => {
           expect.objectContaining({
             "@id": origin + "/#software",
             alternateName: ["Wraeforge for PoE2", "Atlasforge"],
-            sameAs: "https://github.com/janhoff2000/poe2-atlasforge",
+            sameAs: "https://github.com/janhoff2000/wraeforge",
             "@type": "SoftwareApplication",
             name: "Wraeforge",
             offers: expect.objectContaining({ price: 0 }),

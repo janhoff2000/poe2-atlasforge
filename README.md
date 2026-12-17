@@ -4,7 +4,7 @@ Formerly **Atlasforge**. Existing builds stay in `Documents\Atlasforge\Builds`. 
 
 [Wraeforge](https://atlasforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
 
-**[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [PoE2 build guides](https://atlasforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Download for Windows x64](https://github.com/janhoff2000/wraeforge/releases/latest)** · [PoE2 build guides](https://atlasforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/wraeforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 ![Level 61 Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
 

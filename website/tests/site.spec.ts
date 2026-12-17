@@ -26,7 +26,7 @@ test("a late font cannot resize the headline or download links", async ({ page }
 });
 
 test("download follows the latest full installer and ignores the updater URL", async () => {
-  const releases = "https://github.com/janhoff2000/poe2-atlasforge/releases";
+  const releases = "https://github.com/janhoff2000/wraeforge/releases";
   for (const [version, installer] of [
     ["0.1.8", undefined],
     ["1.10.2", "Wraeforge-1.10.2-setup.exe"],
