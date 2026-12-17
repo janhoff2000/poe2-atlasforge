@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "atlasforge-website",
+  "name": "wraeforge-website",
   "compatibility_date": "2026-12-16",
   "main": "./download.ts",
   "previews": {},

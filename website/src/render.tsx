@@ -3,7 +3,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { App } from "./App";
 import { guides, repo, siteName, type Guide } from "./guides";
 
-const origin = "https://atlasforge.jandavidhoffmann.com";
+const origin = "https://wraeforge.jandavidhoffmann.com";
 const description =
   "Wraeforge for PoE2 is a free Path of Exile 2 build planner for Windows. Import PoB builds, optimize passives and support gems, and connect AI assistants.";
 const software = {

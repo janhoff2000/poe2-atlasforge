@@ -486,7 +486,7 @@ impl ServerHandler for Server {
             .with_server_info(
                 Implementation::new("wraeforge", env!("CARGO_PKG_VERSION"))
                     .with_title("Wraeforge for PoE2")
-                    .with_website_url("https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/"),
+                    .with_website_url("https://wraeforge.jandavidhoffmann.com/poe2-mcp-server/"),
             )
             .with_instructions(include_str!("instructions.txt"))
     }

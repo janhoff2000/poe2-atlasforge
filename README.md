@@ -2,13 +2,13 @@
 
 Formerly **Atlasforge**. Existing builds stay in `Documents\Atlasforge\Builds`. Older Windows releases still use the Atlasforge name.
 
-[Wraeforge](https://atlasforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
+[Wraeforge](https://wraeforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
 
-**[Download for Windows x64](https://github.com/janhoff2000/wraeforge/releases/latest)** · [PoE2 build guides](https://atlasforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/wraeforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Download for Windows x64](https://github.com/janhoff2000/wraeforge/releases/latest)** · [PoE2 build guides](https://wraeforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/wraeforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 ![Level 61 Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
 
-Wraeforge includes an **[MCP server for AI assistants](https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/)**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
+Wraeforge includes an **[MCP server for AI assistants](https://wraeforge.jandavidhoffmann.com/poe2-mcp-server/)**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
 
 ## Getting started
 

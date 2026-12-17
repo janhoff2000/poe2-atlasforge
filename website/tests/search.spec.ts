@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { guides } from "../src/guides";
 
-const origin = "https://atlasforge.jandavidhoffmann.com";
+const origin = "https://wraeforge.jandavidhoffmann.com";
 test.describe("crawlable pages", () => {
   test.use({ javaScriptEnabled: false });
   test("sitemap, metadata and guide text work without scripts", async ({ page, request }) => {
