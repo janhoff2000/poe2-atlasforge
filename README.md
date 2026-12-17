@@ -1,12 +1,12 @@
-# Atlasforge
+# Atlasforge for PoE2
 
-Atlasforge is a free, open-source **Path of Exile 2 build planner for Windows**. Plan your character from campaign to endgame, compare upgrades and take your guide into the game.
+[Atlasforge](https://atlasforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
 
-**[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [Website](https://atlasforge.jandavidhoffmann.com) · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+**[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [PoE2 build guides](https://atlasforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
 ![Level 50 Worldcutter Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
 
-Atlasforge includes an **MCP server**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
+Atlasforge includes an **[MCP server for AI assistants](https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/)**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
 
 ## Getting started
 
