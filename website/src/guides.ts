@@ -3,6 +3,94 @@ export const repo = "https://github.com/janhoff2000/wraeforge";
 
 export const guides = [
   {
+    path: "/poe2-compare-drops/",
+    title: "Is this PoE2 drop an upgrade?",
+    description:
+      "A new ring has more Life, but what happens to your Lightning Resistance? Compare it in both ring slots before you decide which one to replace.",
+    image: "/compare-drop.webp",
+    alt: "Compare drop showing the equipped Entropy Band beside Storm Band and a Lightning Resistance warning",
+    steps: [
+      [
+        "Copy the drop in game",
+        "Open your build and choose the variant you’re playing. Hover over the identified item in PoE2 and press Ctrl+C. In Wraeforge, open Items and choose Compare drop. You can paste another item with Ctrl+V while the comparison is open.",
+      ],
+      [
+        "Check what you would lose",
+        "Switch between Ring 1 and Ring 2. In this example, replacing Entropy Band costs Lightning Resistance. Replacing the other ring avoids that warning. Expand All stat changes to check damage, defences and attribute requirements for the swap.",
+      ],
+      [
+        "Equip it or check its price",
+        "Choose Equip in build to apply the swap to your planner. If you’d rather sell the drop, switch to Price check in the same window. The item is already there. Close the window to leave your gear unchanged.",
+      ],
+    ],
+  },
+  {
+    path: "/poe2-gear-stats/",
+    title: "Which PoE2 gear stats should you look for?",
+    description:
+      "Use your skills, level and current defences to narrow down the prefixes and suffixes worth checking on your next drop.",
+    image: "/gear-regex.webp",
+    alt: "Helmet prefixes and suffixes ranked for a level 61 Duelist, with resistance priorities and a search to copy",
+    steps: [
+      [
+        "Pick an equipment slot",
+        "In Items, select a slot and open Stats to look for. With gear equipped, Path of Building tests one modifier at a time on a copy. For an empty slot, Automatic picks a sample base for your level and build. You can change the base without equipping it.",
+      ],
+      [
+        "Read the priority labels",
+        "Your build combines estimated stat gains with priorities such as missing resistances, unmet requirements and damage that scales your skill. Your character level estimates which modifier tiers to test. Choose a single stat like Life if you want to rank by that gain alone.",
+      ],
+      [
+        "Turn the shortlist into a search",
+        "Select the prefixes and suffixes you want. Match any highlights items with at least one of them. Match all requires every selection. Choose Copy regex and paste into a vendor or stash search. Compare the actual drop before replacing your gear.",
+      ],
+    ],
+  },
+  {
+    path: "/poe2-regex/",
+    title: "How to build a PoE2 vendor or stash regex",
+    description:
+      "Highlight boots with movement speed and Life, filter out dangerous waystones or find a specific relic. Build the search in Wraeforge without writing regex.",
+    image: "/vendor-regex.webp",
+    alt: "Vendor search with movement speed and maximum Life selected in Match all mode",
+    steps: [
+      [
+        "Choose what to highlight",
+        "Open Regex and select Vendor. For levelling boots, choose movement speed and maximum Life. Select Match all to require both stats, or Match any to see items with either one.",
+      ],
+      [
+        "Paste the search into PoE2",
+        "Choose Copy regex and paste it into the vendor or stash search bar. Open Favorites to save a search by name. Copy profile and Paste profile let you share the settings as well as the finished search.",
+      ],
+      [
+        "Filter endgame items",
+        "Use Waystones to set a tier and exclude modifiers your build struggles with. Tablets filters encounters and uses. Relics pairs prefixes and suffixes for the Trial of the Sekhemas. In Items, choose a base and set minimum rolls.",
+      ],
+    ],
+  },
+  {
+    path: "/poe2-price-check/",
+    title: "How to price check a PoE2 item",
+    description:
+      "Paste a drop into Wraeforge and compare asking prices on the official PoE2 Trade site. You can do this without opening a build.",
+    image: "/price-check.webp",
+    alt: "Price check for an Iron Ring with 90 maximum Life, 29% Cold Resistance and 20% Fire Resistance",
+    steps: [
+      [
+        "Paste an identified item",
+        "Hover over the item in PoE2 and press Ctrl+C. Open Trade in Wraeforge, choose Price check and press Ctrl+V. Use English item text and select the league you play in.",
+      ],
+      [
+        "Start with comparable rolls",
+        "Comparable keeps the same base and searches within 15% of each selected roll. For this Iron Ring, +90 maximum Life becomes a range of +77 to +103. Choose Exact to match the supported rolls precisely.",
+      ],
+      [
+        "Compare several listings",
+        "Choose Open trade search. If there are too few results, uncheck a less important stat, widen a range or try Similar to allow other bases. Check several listings before setting your price. Sellers’ asking prices can differ from what buyers pay.",
+      ],
+    ],
+  },
+  {
     path: "/poe2-build-optimizer/",
     title: "PoE2 build optimizer",
     description:
@@ -122,7 +210,7 @@ export const guides = [
     steps: [
       [
         "Pick an item and your league",
-        "In Items, select a piece of equipped gear and click Buy similar. If you’re following another build, use Buy similar on the right side of Compare. Enter your league and choose which listings to include.",
+        "Open Trade, choose Buy similar and pick an equipped item. You can also start from Items or use Buy similar on the right side of Compare to shop for another build’s gear. Enter your league and choose which listings to include.",
       ],
       [
         "Choose how closely the gear should match",

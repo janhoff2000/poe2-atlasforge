@@ -461,6 +461,14 @@ dialog .previous {
   }
 }
 @media (max-width: 760px) {
+  .controls [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex: 1;
+  }
+  .controls .tab {
+    padding-inline: 0;
+  }
   .mast {
     height: 62px;
   }
@@ -561,8 +569,12 @@ dialog .previous {
     height: min(78dvh, 100dvh - 128px);
   }
 }
+@media (max-width: 480px) {
+  .tab svg {
+    display: none;
+  }
+}
 @media (max-width: 420px) {
-  .tab svg,
   .source svg {
     display: none;
   }
@@ -580,9 +592,6 @@ dialog .previous {
 @media (max-width: 365px) {
   .mast nav > a:first-child {
     display: none;
-  }
-  .tab {
-    padding-inline: 5px;
   }
   .source {
     font-size: 12px;

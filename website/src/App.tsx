@@ -12,6 +12,9 @@ import {
   Network,
   House,
   SlidersHorizontal,
+  GitCompareArrows,
+  Regex,
+  Tag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HStack, VStack } from "@/components/ui/layout";
@@ -39,6 +42,36 @@ const screens = [
     question: "How can I raise my cold resistance without losing damage?",
   },
   {
+    label: "Drops",
+    icon: GitCompareArrows,
+    src: "/compare-drop.webp",
+    alt: "Storm Band compared with the equipped ring and a Lightning Resistance warning",
+    title: "Which ring should you replace?",
+    copy: "Copy a drop in PoE2 and open Compare drop in Items. Try both ring slots to see what you gain and which resistances you’d lose.",
+    guide: "/poe2-compare-drops/",
+    link: "Compare a drop with your gear",
+  },
+  {
+    label: "Regex",
+    icon: Regex,
+    src: "/vendor-regex.webp",
+    alt: "A vendor search requiring movement speed and maximum Life",
+    title: "Spot boots with movement speed and Life",
+    copy: "Choose the stats you want, then paste the search into a shop or your stash. Save favorites for gear, waystones, tablets and relics.",
+    guide: "/poe2-regex/",
+    link: "Build a vendor or stash search",
+  },
+  {
+    label: "Trade",
+    icon: Tag,
+    src: "/price-check.webp",
+    alt: "Price check with adjustable Life and resistance ranges for an Iron Ring",
+    title: "See what similar drops are listed for",
+    copy: "Paste an item into Trade, pick your league and open the search on PoE2 Trade. Comparable starts with the same base and rolls within 15% of yours.",
+    guide: "/poe2-price-check/",
+    link: "Price check a drop",
+  },
+  {
     label: "Optimize",
     icon: SlidersHorizontal,
     src: "/optimize.webp",
@@ -52,6 +85,10 @@ const questions = [
   [
     "What can I optimize in Wraeforge for PoE2?",
     "Wraeforge compares passive paths and support gems for your character. Pick a stat such as average hit, lock the gems you want to keep and review the ranked changes before applying a plan.",
+  ],
+  [
+    "How do I know which stats to look for on gear?",
+    "Open Items, select a slot and choose Stats to look for. Wraeforge ranks prefixes and suffixes using your level, skill and current gear. For an empty slot, it suggests a sample base. Select the stats you want and copy a regex to highlight matching items in PoE2.",
   ],
   [
     "Can I use an AI assistant to plan my PoE2 build?",
@@ -168,7 +205,7 @@ function Tour() {
   return (
     <VStack as="section" id="features" className="tour wrap" aria-label="Planner features">
       <HStack className="controls" justify="between">
-        <HStack gap="xs" role="group" aria-label="Choose a screen">
+        <HStack gap="xs" wrap role="group" aria-label="Choose a screen">
           {screens.map((screen) => (
             <button
               type="button"
@@ -197,16 +234,27 @@ function Tour() {
         onClick={openViewer}
         aria-label={"Enlarge " + active.label}
       >
-        <img src={active.src} alt={active.alt} width="1920" height="1004" />
+        <img
+          src={active.src}
+          alt={active.alt}
+          width="1920"
+          height={"guide" in active ? 1080 : 1004}
+        />
         {active === screens[0] && <PassivePath />}
       </button>
       <VStack gap="sm" className="caption" aria-live="polite">
         <Text as="h2">{active.title}</Text>
         <Text>{active.copy}</Text>
-        <Text>
-          Connect your go-to AI assistant through the included MCP server and ask about your build.
-          Try “{active.question}”
-        </Text>
+        {"guide" in active ? (
+          <a href={active.guide} className="back-link">
+            {active.link} →
+          </a>
+        ) : (
+          <Text>
+            Connect your go-to AI assistant through the included MCP server and ask about your
+            build. Try “{active.question}”
+          </Text>
+        )}
       </VStack>
       <dialog
         ref={viewer}
@@ -276,11 +324,8 @@ function GuideLinks({ current }: { current: Guide | undefined }) {
       <Text as="h2">{current ? "More guides" : "Wraeforge guides"}</Text>
       {!current && (
         <Text>
-          Wraeforge is a free, open-source Path of Exile 2 build planner and optimizer for Windows.
-          Import a PoB build, compare gear in separate variants and rank passive paths and support
-          gems using the Path of Building Community engine. Select Buy similar on an item to find
-          gear on PoE2 Trade within your budget. The included MCP server lets compatible AI
-          assistants analyze your saved build and suggest upgrades.
+          Import a PoB build to see which prefixes and suffixes suit your character. Compare a drop
+          with your gear, highlight useful items in shops or check asking prices on PoE2 Trade.
         </Text>
       )}
       <VStack>
@@ -325,7 +370,7 @@ export function App({ guide }: { guide: Guide | undefined }) {
               <VStack className="wrap intro" align="start">
                 <Text as="h1">{siteName}</Text>
                 <Text className="lead">
-                  Plan your Path of Exile 2 build, compare gear and rank upgrades with the Path of
+                  Plan your Path of Exile 2 build, compare drops and find upgrades with the Path of
                   Building engine.
                 </Text>
                 <HStack gap="lg" className="actions" wrap>

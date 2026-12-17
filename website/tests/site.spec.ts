@@ -84,7 +84,7 @@ test("browse the planner and FAQ", async ({ page }, info) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("landing.png"), fullPage: true });
-  for (const name of ["Overview", "Optimize", "Passive tree"]) {
+  for (const name of ["Overview", "Drops", "Regex", "Trade", "Optimize", "Passive tree"]) {
     const tab = page.getByRole("button", { name, exact: true });
     await tab.click();
     await expect(tab).toHaveAttribute("aria-pressed", "true");
