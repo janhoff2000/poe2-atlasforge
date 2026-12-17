@@ -248,3 +248,140 @@ fn drafts_preview_and_commit_pob_item_edits() {
     let weapon = updated.slots.iter().find(|slot| slot.name == "Weapon 1").expect("weapon slot");
     assert_eq!(weapon.runes, ["None", "Iron Rune", "None"]);
 }
+
+#[test]
+fn regex_catalog_works_before_a_build_is_opened() -> wraeforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    let related = engine.regex_affixes("Piercing Crossbow", true)?;
+    let exact = engine.regex_affixes("Piercing Crossbow", false)?;
+    assert!(related.similar.iter().any(|base| base == "Makeshift Crossbow"));
+    for kind in ["Prefix", "Suffix", "Corrupted", "Unique"] {
+        assert!(related.mods.iter().any(|entry| entry.kind == kind));
+    }
+    assert!(exact.mods.len() < related.mods.len());
+    assert!(exact.mods.iter().any(|entry| entry.lines.iter().any(|line| line.contains("Lightning Damage"))));
+    Ok(())
+}
+
+#[test]
+fn drop_comparison_checks_both_rings_without_saving() -> wraeforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.new_build()?;
+    engine.set_level(45)?;
+    let ring = |life| format!("Item Class: Rings\nRarity: Rare\nStorm Band\nIron Ring\n--------\nItem Level: 35\n--------\n+{life} to maximum Life");
+    for (slot, life) in [("Ring 1", 10), ("Ring 2", 60)] {
+        save(&mut engine, ItemDraft { text: Some(ring(life)), slot: Some(slot.into()), ..Default::default() });
+    }
+    let before = engine.snapshot_xml()?;
+    let preview = engine.compare_drop(&ring(35))?;
+    assert_eq!(preview.options.len(), 2);
+    for (slot, verdict) in [("Ring 1", "Likely upgrade"), ("Ring 2", "Keep current item")] {
+        let option = preview.options.iter().find(|row| row.slot == slot).unwrap();
+        assert_eq!(option.verdict, verdict, "{option:?}");
+        assert!(option.highlights.iter().any(|change| change.label == "Life" && change.better == (slot == "Ring 1")));
+    }
+    let mixed = engine.compare_drop(&(ring(35) + "\n+25% to Cold Resistance"))?;
+    assert_eq!(mixed.options.iter().find(|row| row.slot == "Ring 2").unwrap().verdict, "Trade-off");
+    assert!(engine.compare_drop("unrelated clipboard").is_err());
+    assert!(engine.compare_drop(&(ring(35) + "\n--------\nUnidentified")).is_err());
+    let high = engine.compare_drop("Item Class: Rings\nRarity: Rare\nStorm Band\nIron Ring\n--------\nRequirements:\nLevel: 60\n--------\nItem Level: 80\n--------\n+90 to maximum Life")?;
+    assert!(high.options.iter().all(|option| !option.usable), "{high:?}");
+    assert_eq!(before, engine.snapshot_xml()?);
+    save(&mut engine, ItemDraft { text: Some(ring(35)), slot: Some("Ring 1".into()), ..Default::default() });
+    assert_eq!(engine.items()?.items.len(), 3);
+    assert!(engine.edit_items(&wraeforge_core::ItemEdit::Undo)?.changed);
+    assert_eq!(engine.items()?.items.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn gear_priorities_follow_level_and_resistance_gaps() -> wraeforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.new_build()?;
+    for (level, speed) in [(15, 10), (16, 15), (33, 20)] {
+        engine.set_level(level)?;
+        let advice = engine.item_stat_gains("Boots", "Build")?;
+        assert_eq!(advice.character_level, level);
+        assert!(advice.gains.iter().all(|row| row.tier_level <= level));
+        let movement = advice.gains.iter().find(|row| row.modifier.contains("Movement Speed")).unwrap();
+        assert_eq!(movement.modifier, format!("{speed}% increased Movement Speed"));
+        assert_eq!(movement.priority.as_deref(), Some("Movement speed"));
+    }
+    save(&mut engine, ItemDraft {
+        text: Some("Rarity: RARE\nTest Ring\nIron Ring\nImplicits: 0\n+150% to Fire Resistance\n+70% to Cold Resistance".into()),
+        slot: Some("Ring 1".into()), ..Default::default()
+    });
+    let advice = engine.item_stat_gains("Helmet", "Build")?;
+    let resist = |element: &str| advice.gains.iter().find(|row| row.modifier.ends_with(&format!("to {element} Resistance")));
+    assert!(resist("Fire").is_none_or(|row| row.priority.is_none()));
+    assert_eq!(resist("Lightning").unwrap().priority.as_deref(), Some("Elemental resistance gap"));
+    assert!(resist("Lightning").unwrap().gain > resist("Cold").unwrap().gain);
+    let life = engine.item_stat_gains("Helmet", "Life")?;
+    assert!(life.gains.iter().all(|row| row.priority.is_none() && row.tier_level <= 33
+        && row.changes.len() == 1 && row.changes[0].stat == "Life" && row.gain == row.changes[0].value));
+    Ok(())
+}
+
+#[test]
+fn empty_gear_advice_uses_the_skill_without_equipping_the_sample() -> wraeforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.new_build()?;
+    for slot in ["Weapon 1", "Weapon 2", "Boots"] {
+        let advice = engine.item_stat_gains(slot, "Build")?;
+        assert!(!advice.gains.is_empty(), "{slot} {:?}", advice.preview_base);
+    }
+    for (name, weapon) in [("Lightning Arrow", "Bow"), ("Spark", "Wand"), ("Galvanic Rounds", "Crossbow")] {
+        engine.new_build()?;
+        let gem = engine.gem_list()?.into_iter().find(|gem| gem.name == name && !gem.legacy).expect(name);
+        engine.edit_skills(&wraeforge_core::SkillEdit::NewGroupWithGem { gem_id: gem.id })?;
+        engine.set_level(45)?;
+        let before = engine.snapshot_xml()?;
+        let advice = engine.item_stat_gains("Weapon 1", "Build")?;
+        assert!(advice.preview_base.as_deref().is_some_and(|s| s.contains(weapon)), "{name}: {:?} {:?}", advice.skill, advice.preview_base);
+        assert!(advice.gains.iter().any(|row| row.changes.iter().any(|change| change.stat == advice.damage_stat && change.value > 0.0)), "{name} {:?}", advice.baseline);
+        if name == "Galvanic Rounds" {
+            assert!(advice.gains.iter().any(|row| row.modifier.contains("Lightning Damage")
+                && row.priority.as_deref() == Some("Matches skill damage")), "{:?}", advice.gains);
+        }
+        if name == "Lightning Arrow" {
+            let ring = engine.item_stat_gains_for_base("Ring 1", "CombinedDPS", Some("Iron Ring"))?;
+            assert_eq!(ring.preview_weapon, advice.preview_base);
+            assert_eq!(ring.preview_base.as_deref(), Some("Iron Ring"));
+            assert!(!ring.gains.is_empty());
+            for slot in ["Boots", "Helmet", "Body Armour", "Gloves", "Ring 2", "Amulet", "Belt"] {
+                let result = engine.item_stat_gains(slot, "Build")?;
+                assert!(!result.gains.is_empty(), "{slot}");
+            }
+        }
+        assert_eq!(before, engine.snapshot_xml()?);
+    }
+    Ok(())
+}
+
+#[test]
+fn imported_ring_stat_gains_follow_the_goal_without_editing_gear() -> wraeforge_core::Result<()> {
+    let mut engine = Engine::new(&EngineConfig::default())?;
+    engine.new_build()?;
+    save(&mut engine, ItemDraft {
+        text: Some("Rarity: RARE\nTest Ring\nRuby Ring\nImplicits: 0\n+15 to maximum Life".into()),
+        slot: Some("Ring 1".into()), ..Default::default()
+    });
+    engine.load_xml(&engine.snapshot_xml()?, "Imported")?;
+    let before = engine.snapshot_xml()?;
+    for goal in ["Build", "Life", "Mana", "CombinedDPS", "TotalEHP"] {
+        let advice = engine.item_stat_gains("Ring 1", goal)?;
+        let gains = advice.gains;
+        if goal == "Build" {
+            assert!(advice.baseline.iter().any(|metric| metric.stat == "ColdResist" && metric.missing.is_some()));
+            assert!(gains.iter().any(|row| row.changes.iter().any(|metric| metric.stat == "Life" && metric.value > 0.0)));
+        }
+        assert!(!gains.is_empty(), "{goal}");
+        if matches!(goal, "Life" | "Mana") {
+            assert!(gains.iter().any(|row| row.modifier.contains(&format!("maximum {goal}"))));
+        }
+        assert!(gains.iter().all(|row| row.gain > 0.0));
+        assert!(gains.windows(2).all(|pair| pair[0].gain >= pair[1].gain));
+    }
+    assert_eq!(before, engine.snapshot_xml()?);
+    Ok(())
+}

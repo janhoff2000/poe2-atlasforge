@@ -1,10 +1,11 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 
-export function EmptySlot({ icon, onCraft, onChoose }: {
+export function EmptySlot({ icon, onCraft, onChoose, children }: {
+  children?: ReactNode;
   icon?: LucideIcon;
   onCraft: () => void;
   onChoose?: () => void;
@@ -13,7 +14,10 @@ export function EmptySlot({ icon, onCraft, onChoose }: {
     <VStack fill align="center" justify="center" gap="md">
       <SlotIllustration icon={icon} />
       <Text variant="subheadline" weight="medium">{icon ? "Nothing equipped here" : "No gear for this slot"}</Text>
-      <Button size="sm" variant="outline" onClick={onChoose ?? onCraft}>{onChoose ? "Choose item" : "Craft item"}</Button>
+      <VStack align="center" gap="sm">
+        {children}
+        <Button size="sm" variant="outline" onClick={onChoose ?? onCraft}>{onChoose ? "Choose item" : "Craft item"}</Button>
+      </VStack>
     </VStack>
   );
 }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { CenteredPage } from "@/CenteredPage";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
@@ -29,17 +29,13 @@ export function ExportView({ result, draft, setDraft }: { result: CalcResult; dr
   };
   const { value, error } = useEngine(exportOptions, [result], { clearOnReload: true });
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <VStack align="center" padding="lg">
-        <VStack gap="lg" className="w-full max-w-3xl">
-          {error && <Text role="alert" className="text-destructive">{error}</Text>}
-          {value && <>
-            <Sharing options={value} />
-            <Planner options={value} variants={result.variants} draft={current} update={patch => setDraft({ ...current, ...patch })} />
-          </>}
-        </VStack>
-      </VStack>
-    </ScrollArea>
+    <CenteredPage>
+      {error && <Text role="alert" className="text-destructive">{error}</Text>}
+      {value && <>
+        <Sharing options={value} />
+        <Planner options={value} variants={result.variants} draft={current} update={patch => setDraft({ ...current, ...patch })} />
+      </>}
+    </CenteredPage>
   );
 }
 

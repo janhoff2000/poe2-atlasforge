@@ -6,7 +6,7 @@ import { Grid, HStack, VStack } from "@/components/ui/layout";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { CenteredPage } from "@/CenteredPage";
 import { Text } from "@/components/ui/text";
 import { calculatorsLabel } from "@/calcs/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,37 +27,35 @@ function ImportComparison({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [name, setName] = useState("");
   const libraries = filterLibraries(saved.value ?? [], query);
   const matches = libraries.flatMap(library => library.builds.map(build => ({ ...build, source: library.source })));
-  return <ScrollArea className="min-h-0 flex-1">
-    <VStack as="section" gap="lg" padding="lg">
-      <VStack gap="xs">
-        <Text as="h2" variant="title2">Compare builds</Text>
-        <Text tone="secondary">Choose a saved build or paste a PoB code to see what changes alongside your current build.</Text>
-      </VStack>
-      <Grid minItemWidth="md" align="start" gap="lg">
-        <VStack gap="sm">
-          <Text as="h3" variant="headline">Saved builds</Text>
-          <Input aria-label="Filter saved builds" placeholder="Search builds and folders" value={query} onChange={e => setQuery(e.target.value)} />
-          {saved.error && <Text className="text-destructive">{saved.error}</Text>}
-          {libraries.map(library => library.error && <Text key={library.source} className="text-destructive">{library.source} — {library.error}</Text>)}
-          {saved.value && matches.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
-          {matches.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.path}
-            onClick={() => edit({ action: "saved", path: b.path, name: b.name })}>
-            <VStack gap="xs" paddingY="xs" fill align="start" className="min-w-0">
-              <Text as="span" variant="subheadline" lines={1} className="max-w-full">{b.name}</Text>
-              <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.source, b.folder].filter(Boolean).join(" · ")}</Text>
-            </VStack><Plus />
-          </Button>)}
-        </VStack>
-        <VStack gap="sm">
-          <Text as="h3" variant="headline">Build code</Text>
-          <Input placeholder="Name (optional)" aria-label="Comparison name" value={name} onChange={e => setName(e.target.value)} />
-          <Textarea placeholder="Paste a build code, link or XML" aria-label="Comparison code" value={code}
-            className="h-32 resize-none" spellCheck={false} onChange={e => setCode(e.target.value)} />
-          <Button disabled={busy || !code.trim()} onClick={() => edit({ action: "import", code, name: name.trim() || "Imported build" })}>Compare build</Button>
-        </VStack>
-      </Grid>
+  return <CenteredPage>
+    <VStack gap="xs">
+      <Text as="h2" variant="title2">Compare builds</Text>
+      <Text tone="secondary">Choose a saved build or paste a PoB code to see what changes alongside your current build.</Text>
     </VStack>
-  </ScrollArea>;
+    <Grid minItemWidth="lg" align="start" gap="lg">
+      <VStack gap="sm">
+        <Text as="h3" variant="headline">Saved builds</Text>
+        <Input aria-label="Filter saved builds" placeholder="Search builds and folders" value={query} onChange={e => setQuery(e.target.value)} />
+        {saved.error && <Text className="text-destructive">{saved.error}</Text>}
+        {libraries.map(library => library.error && <Text key={library.source} className="text-destructive">{library.source} — {library.error}</Text>)}
+        {saved.value && matches.length === 0 && <Text tone="secondary">{query ? "No matching builds." : "No saved builds found."}</Text>}
+        {matches.map(b => <Button key={b.path} disabled={busy} variant="outline" className="h-auto w-full" title={b.path}
+          onClick={() => edit({ action: "saved", path: b.path, name: b.name })}>
+          <VStack gap="xs" paddingY="xs" fill align="start" className="min-w-0">
+            <Text as="span" variant="subheadline" lines={1} className="max-w-full">{b.name}</Text>
+            <Text as="span" variant="caption1" tone="secondary" lines={1}>{[describeBuild(b), b.source, b.folder].filter(Boolean).join(" · ")}</Text>
+          </VStack><Plus />
+        </Button>)}
+      </VStack>
+      <VStack gap="sm">
+        <Text as="h3" variant="headline">Build code</Text>
+        <Input placeholder="Name (optional)" aria-label="Comparison name" value={name} onChange={e => setName(e.target.value)} />
+        <Textarea placeholder="Paste a build code, link or XML" aria-label="Comparison code" value={code}
+          className="h-32 resize-none" spellCheck={false} onChange={e => setCode(e.target.value)} />
+        <Button disabled={busy || !code.trim()} onClick={() => edit({ action: "import", code, name: name.trim() || "Imported build" })}>Compare build</Button>
+      </VStack>
+    </Grid>
+  </CenteredPage>;
 }
 
 function Controls({ data, view, edit, busy }: {

@@ -5,7 +5,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ShortcutHint } from "@/components/ui/kbd";
 import { Input } from "@/components/ui/input";
 import { HStack, Spacer, VStack } from "@/components/ui/layout";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { CenteredPage } from "@/CenteredPage";
 import { Text } from "@/components/ui/text";
 import type { BuildNote, CalcResult, NoteTarget } from "@/engine";
 import { NoteEditor, NotePreview } from "./NoteEditor";
@@ -108,51 +108,47 @@ export function NotesView({ onOpen }: { onOpen: (place: ReturnType<typeof destin
   const matches = entries.filter(note => (note.label + " " + parseNote(note.text).doc.textContent)
     .toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <VStack align="center" padding="lg" gap="none">
-        <VStack className="w-full max-w-3xl" gap="lg">
-          <VStack as="section" gap="sm">
-            <HStack gap="sm" justify="between">
-              <Text variant="title2">Build notes</Text>
-              <Button size="sm" variant="outline" onClick={() => context.open(general)}>
-                {general.text ? <Pencil /> : <Plus />}{general.text ? "Edit" : "Add note"}
-              </Button>
-            </HStack>
-            {general.text ? <Text className="whitespace-pre-wrap wrap-anywhere">{general.text}</Text> :
-              <Text tone="secondary">Keep a build guide or a list of upgrades here. These notes stay with the PoB build.</Text>}
-          </VStack>
-          <hr />
-          <VStack as="section" gap="md">
-            <VStack gap="xs">
-              <HStack gap="sm">
-                <Text variant="title2">Planner notes</Text>
-                <Text tone="secondary">{entries.length}</Text>
-              </HStack>
-              <Text tone="secondary">Shift + right-click a passive, gem or equipment slot to add a note for PoE2. Notes below are from the active sets.</Text>
-            </VStack>
-            {entries.length > 0 && <Input aria-label="Search planner notes" placeholder="Search planner notes…" value={search}
-              onChange={event => setSearch(event.target.value)} />}
-            {!entries.length && <HStack gap="sm" wrap>
-              {["Tree", "Skills", "Items"].map(name => <Button key={name} variant="outline" size="sm"
-                onClick={() => onOpen({ id: name.toLowerCase() })}>{name}<ArrowUpRight /></Button>)}
-            </HStack>}
-            {entries.length > 0 && !matches.length && <Text tone="secondary">No matching notes.</Text>}
-            {matches.map(note => (
-              <VStack key={key(note.target)} padding="md" gap="sm" className="rounded-lg border bg-card">
-                <HStack gap="sm">
-                  <Text variant="headline">{note.label}</Text>
-                  <Text variant="caption1" tone="secondary">{note.target.kind === "node" ? "Passive" :
-                    note.target.kind === "gem" ? "Gem · Group " + (note.target.group + 1) : "Equipment"}</Text>
-                  <Spacer />
-                  <IconButton label="Edit note" disabled={false} onClick={() => context.open(note)}><Pencil /></IconButton>
-                  <IconButton label="Go to source" disabled={false} onClick={() => onOpen(destination(note.target))}><ArrowUpRight /></IconButton>
-                </HStack>
-                <NotePreview text={note.text} />
-              </VStack>
-            ))}
-          </VStack>
-        </VStack>
+    <CenteredPage>
+      <VStack as="section" gap="sm">
+        <HStack gap="sm" justify="between">
+          <Text variant="title2">Build notes</Text>
+          <Button size="sm" variant="outline" onClick={() => context.open(general)}>
+            {general.text ? <Pencil /> : <Plus />}{general.text ? "Edit" : "Add note"}
+          </Button>
+        </HStack>
+        {general.text ? <Text className="whitespace-pre-wrap wrap-anywhere">{general.text}</Text> :
+          <Text tone="secondary">Keep a build guide or a list of upgrades here. These notes stay with the PoB build.</Text>}
       </VStack>
-    </ScrollArea>
+      <hr />
+      <VStack as="section" gap="md">
+        <VStack gap="xs">
+          <HStack gap="sm">
+            <Text variant="title2">Planner notes</Text>
+            <Text tone="secondary">{entries.length}</Text>
+          </HStack>
+          <Text tone="secondary">Shift + right-click a passive, gem or equipment slot to add a note for PoE2. Notes below are from the active sets.</Text>
+        </VStack>
+        {entries.length > 0 && <Input aria-label="Search planner notes" placeholder="Search planner notes…" value={search}
+          onChange={event => setSearch(event.target.value)} />}
+        {!entries.length && <HStack gap="sm" wrap>
+          {["Tree", "Skills", "Items"].map(name => <Button key={name} variant="outline" size="sm"
+            onClick={() => onOpen({ id: name.toLowerCase() })}>{name}<ArrowUpRight /></Button>)}
+        </HStack>}
+        {entries.length > 0 && !matches.length && <Text tone="secondary">No matching notes.</Text>}
+        {matches.map(note => (
+          <VStack key={key(note.target)} padding="md" gap="sm" className="rounded-lg border bg-card">
+            <HStack gap="sm">
+              <Text variant="headline">{note.label}</Text>
+              <Text variant="caption1" tone="secondary">{note.target.kind === "node" ? "Passive" :
+                note.target.kind === "gem" ? "Gem · Group " + (note.target.group + 1) : "Equipment"}</Text>
+              <Spacer />
+              <IconButton label="Edit note" disabled={false} onClick={() => context.open(note)}><Pencil /></IconButton>
+              <IconButton label="Go to source" disabled={false} onClick={() => onOpen(destination(note.target))}><ArrowUpRight /></IconButton>
+            </HStack>
+            <NotePreview text={note.text} />
+          </VStack>
+        ))}
+      </VStack>
+    </CenteredPage>
   );
 }

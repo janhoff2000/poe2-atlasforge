@@ -19,6 +19,8 @@ import {
   NotebookPen,
   Pencil,
   RotateCw,
+  Regex,
+  Tag,
   Shirt,
   SlidersHorizontal,
   Trash2,
@@ -57,6 +59,8 @@ import { Text } from "@/components/ui/text";
 import { StatList } from "@/calcs/StatList";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemsView } from "@/items/ItemsView";
+import { TradeView } from "@/compare/TradeView";
+import { RegexView } from "@/items/RegexView";
 import { HomeView } from "./HomeView";
 import { SkillsView } from "@/skills/SkillsView";
 import { StatsSkillPicker } from "@/skills/StatsSkillPicker";
@@ -103,6 +107,12 @@ type Screen = {
 const homeScreen: Screen = {
   id: "home", label: "Home", icon: House, about: "Review your gear, skills and passives together.",
 };
+const regexScreen: Screen = {
+  id: "regex", label: "Regex", icon: Regex, about: "Build searches for equipment, maps and vendor shops.",
+};
+const tradeScreen: Screen = {
+  id: "trade", label: "Trade", icon: Tag, about: "Check asking prices for drops or find gear like yours on PoE 2 Trade.",
+};
 const screenGroups: Screen[][] = [
   [
     homeScreen,
@@ -118,6 +128,8 @@ const screenGroups: Screen[][] = [
   [
     { id: "compare", label: "Compare", icon: GitCompareArrows, about: "Put another build next to this one and compare the numbers." },
     { id: "optimize", label: "Optimize", icon: ScanSearch, about: "Compare passive paths and support gems for the stats you care about." },
+    regexScreen,
+    tradeScreen,
     { id: "party", label: "Party", icon: Users, about: "Add the auras and buffs your party members give you." },
   ],
 ];
@@ -219,7 +231,7 @@ export default function App() {
     return () => { active = false; };
   }, [treeVersion, layout, latest.value]);
 
-  const availableScreens = result ? allScreens : [openScreen];
+  const availableScreens = result ? allScreens : [openScreen, regexScreen, tradeScreen];
   const screen = availableScreens.find((s) => s.id === screenId) ?? openScreen;
   const startNewBuild = () => setCharacterMode("create");
   const canEdit = status.kind !== "busy" && layout != null && layout.version === treeVersion;
@@ -286,11 +298,14 @@ export default function App() {
           <HStack fill align="stretch" className="min-h-0">
             <VStack fill className="min-h-0 min-w-0">
               <CalcsView active={screen.id === "calcs"} result={result} onResult={setResult} />
+              <RegexView active={screen.id === "regex"} />
               {result && <PartyView key={buildId} active={screen.id === "party"} about={screen.about} onResult={setResult} />}
               {result && screen.id === exportScreen.id && status.kind !== "busy" &&
                 <ExportView result={result} draft={draft} setDraft={setDraft} />}
 
-              {screen.id === "calcs" || screen.id === "party" ? null : screen.id === openScreen.id ? (
+              {screen.id === "calcs" || screen.id === "party" || screen.id === "regex" ? null : screen.id === "trade" ? (
+                <TradeView hasBuild={!!result} about={screen.about} />
+              ) : screen.id === openScreen.id ? (
                 <OpenBuildView
                   columnsFrom={result ? "xl" : "lg"}
                   saved={saved}
@@ -326,7 +341,7 @@ export default function App() {
               ) : screen.id === "configuration" ? (
                 <ConfigurationView result={result} onResult={setResult} />
               ) : screen.id === "optimize" ? (
-                <OptimizeView key={buildId} result={result} layout={layout} about={screen.about} initial={searchMode} onResult={setResult} />
+                <OptimizeView key={"optimize-" + buildId} result={result} layout={layout} about={screen.about} initial={searchMode} onResult={setResult} />
               ) : screen.id === "compare" ? (
                 <CompareView result={result} layout={layout} name={result.build_name} onResult={setResult} />
               ) : screen.id === "items" ? (

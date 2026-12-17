@@ -13,11 +13,9 @@ import { useEngine } from "@/use-engine";
 import { RuneTooltip } from "./RuneTooltip";
 import { RuneIcon } from "./RuneIcon";
 import { EMPTY_RUNE, runeGroups, type Rune } from "./rune-catalog";
+import { statGoals } from "./stat-goals";
 
-const sorts = {
-  Name: "Name", FullDPS: "Full DPS", CombinedDPS: "Skill DPS", TotalEHP: "EHP", Life: "Life",
-  EnergyShield: "Energy Shield", Mana: "Mana", Spirit: "Spirit", Armour: "Armour", Evasion: "Evasion",
-};
+const sorts = { Name: "Name", ...statGoals };
 
 function RuneDetails({ name, choice }: { name: string; choice?: Rune }) {
   return (

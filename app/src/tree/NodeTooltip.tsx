@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { nodePreview, type NodeTooltip as NodeTooltipData, type StatChange } from "@/engine";
 import { GEM_BORDER, PobTooltipLine, pobAsset } from "@/pob-tooltip";
 import { useEngine } from "@/use-engine";
+import { labelColor } from "@/lib/label-color";
 import { NoteHint, useNote } from "@/notes/Notes";
 
 /** PoB's Tooltip.lua header artwork per header kind: a left, middle and right slice, the sides this wide. */
@@ -42,7 +43,7 @@ export function Changes({ heading, changes }: { heading: ReactNode; changes: Sta
       <div className="grid gap-x-3 gap-y-0.5" style={{ gridTemplateColumns: "auto auto auto", fontSize: 13 }}>
         {changes.map((change, i) => (
           <div key={i} className="contents">
-            <div style={{ color: COLOR.normal }}>
+            <div style={{ color: labelColor(change.color) ?? COLOR.normal }}>
               {change.minion && "Minion "}
               {change.label}
             </div>

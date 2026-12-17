@@ -1005,8 +1005,7 @@ function af_stats()
 						scale = (stat.pc and "percent") or (stat.mod and "modifier") or nil,
 						group = group,
 						-- PoB's game colour for the label (life red, fire orange...), as #RRGGBB.
-						color = stat.color and stat.color:match("^%^x(%x%x%x%x%x%x)$")
-							and ("#" .. stat.color:sub(3)) or nil,
+						color = hexColor(stat.color),
 					})
 				end
 			end
@@ -1345,6 +1344,7 @@ local function statChanges(statList, actor, baseOutput, compareOutput, nodeCount
 				local scale = (stat.pc or stat.mod) and 100 or 1
 				local change = {
 					label = stripColors(stat.label or stat.stat),
+					color = hexColor(stat.color),
 					change = formatNumSep(string.format("%+" .. stat.fmt, diff * scale)),
 					better = (stat.lowerIsBetter and diff < 0) or (not stat.lowerIsBetter and diff > 0),
 					minion = minion,
@@ -2909,9 +2909,9 @@ local function craftBase(name)
 	return assert(data.itemBases[name] or data.getItemBase(name), "unknown item base " .. name)
 end
 
-local function baseFitsSlot(name, slotName)
+local function baseFitsSlot(name, slotName, tab)
 	local base = craftBase(name)
-	return build.itemsTab:IsItemValidForSlot({
+	return (tab or build.itemsTab):IsItemValidForSlot({
 		base = base, baseName = base.name, type = base.type, rarity = "RARE",
 	}, slotName)
 end
@@ -3040,21 +3040,23 @@ local function catalogCopy(name, rare)
 	return item
 end
 
-local function itemScorer(slotName, sort)
+local function itemScorer(slotName, sort, calculator)
+	local field = sort == "Build" and "FullDPS" or sort
 	local stat
 	for _, option in ipairs(data.powerStatList) do
-		if option.stat == sort and not option.ignoreForItems then
+		if option.stat == field and not option.ignoreForItems then
 			stat = option
 			break
 		end
 	end
 	assert(stat, "Unknown item sort")
-	local calc = build.calcsTab:GetMiscCalculator()
+	local calc = calculator or build.calcsTab:GetMiscCalculator()
 	return function(item)
 		local args = item.base.flask and { toggleFlask = item } or item.base.charm and { toggleCharm = item }
 			or { repSlotName = slotName, repItem = item }
-		local value = data.powerStatList.GetFromOutput(calc(args, sort == "FullDPS", nil, not stat.requiresEHP), stat)
-		return isFinite(value) and value or -math.huge
+		local output = calc(args, sort == "FullDPS" or sort == "Build", nil, sort ~= "Build" and not stat.requiresEHP)
+		local value = data.powerStatList.GetFromOutput(output, stat)
+		return isFinite(value) and value or -math.huge, output
 	end
 end
 
@@ -3441,13 +3443,18 @@ local function previewRoll(roll)
 	return math.max(0, math.min(1, tonumber(value) or 0.5))
 end
 
-local function draftAffixChoices(item, kind, index)
+local function draftAffixGroups(item, kind, index)
 	local control = { slider = { } }
 	build.itemsTab.UpdateAffixControl(draftAffixControls, control, item, kind == "prefix" and "Prefix" or "Suffix",
 		draftAffixLists[kind], index)
+	return control.list
+end
+
+local function draftAffixChoices(item, kind, index)
+	local groups = draftAffixGroups(item, kind, index)
 	local choices = { }
-	for choiceIndex = 2, #control.list do
-		for _, id in ipairs(control.list[choiceIndex].modList) do
+	for choiceIndex = 2, #groups do
+		for _, id in ipairs(groups[choiceIndex].modList) do
 			local mod = item.affixes[id]
 			local lines = { unpack(mod) }
 			table.insert(choices, {
@@ -3460,6 +3467,285 @@ local function draftAffixChoices(item, kind, index)
 		end
 	end
 	return choices
+end
+
+function af_regex_affixes(baseName, similar)
+	local item = newCraftItem(baseName)
+	local result = { similar = {}, mods = {} }
+	local function add(kind, group, level, lines)
+		if #lines > 0 then
+			table.insert(result.mods, { kind = kind, group = group, level = level or 0, lines = lines })
+		end
+	end
+	for name in pairsSortByKey(data.itemBasesByName) do
+		local base = craftBase(name)
+		if base.type == item.type and name ~= baseName then table.insert(result.similar, name) end
+	end
+	for _, mod in pairs(item.affixes or {}) do
+		if (mod.type == "Prefix" or mod.type == "Suffix") and item:GetModSpawnWeight(mod) > 0 then
+			add(mod.type, mod.group, mod.level, { unpack(mod) })
+		end
+	end
+	for _, mod in pairs(data.itemMods.Corruption) do
+		if mod.type == "Corrupted" and item:GetModSpawnWeight(mod) > 0 then
+			add("Corrupted", mod.group, mod.level, { unpack(mod) })
+		end
+	end
+	for name, unique in pairs(catalog(false)) do
+		if unique.baseName == item.baseName or (similar and unique.type == item.type) then
+			for _, line in ipairs(unique.explicitModLines) do
+				add("Unique", name, 0, { line.line })
+			end
+		end
+	end
+	return result
+end
+
+local function adviceBase(slotName, effect, calculator, previewTab)
+	local main = baseWeaponSlotName(slotName) == "Weapon 1"
+	local types = main and effect and effect.weaponTypes
+	local families = {}
+	for name in pairsSortByKey(data.itemBasesByName) do
+		local base = craftBase(name)
+		local level = base.req and base.req.level or 1
+		local family = base.type .. (base.subType or "")
+		local current = families[family]
+		local rank = level <= build.characterLevel and level or -level
+		if not base.tags.not_for_sale and base.type ~= "Transcendent Limb" and (not current or rank > current.rank)
+			and baseFitsSlot(name, slotName, previewTab) then
+			families[family] = { name = name, rank = rank }
+		end
+	end
+	local score = itemScorer(slotName, "Build", calculator)
+	local best, bestPriority, bestValue
+	for _, choice in pairsSortByKey(families) do
+		local item = newCraftItem(choice.name)
+		if item.affixes and item.affixLimit > 0 then
+			local priority = 0
+			if types and types[item.type] then priority = 3
+			elseif main and effect and effect.skillTypes and effect.skillTypes[SkillType.Minion] and item.type == "Sceptre" then priority = 2
+			elseif main and effect and effect.skillTypes and effect.skillTypes[SkillType.Spell] and item.type == "Wand" then priority = 1 end
+			local dps, output = score(item)
+			local value = main and dps or output.TotalEHP or 0
+			if not best or priority > bestPriority or priority == bestPriority and value > bestValue then
+				best, bestPriority, bestValue = item, priority, value
+			end
+		end
+	end
+	return assert(best, "No rare bases available for this slot")
+end
+
+local function adviceCalculator(slotName, effect)
+	local env = build.calcsTab.mainEnv
+	local mainName = weaponSetSlotName("Weapon 1", env.weaponSet)
+	local tab = build.itemsTab
+	local slot = tab.slots[slotName]
+	if slot.weaponSet and not tab.items[slot.selItemId] then
+		local calc = build.calcsTab:GetMiscCalculator()
+		local function forGroup(index)
+			return function(args, ...)
+				args.weaponSet = slot.weaponSet
+				args.mainSocketGroup = index
+				return calc(args, ...)
+			end
+		end
+		if baseWeaponSlotName(slotName) ~= "Weapon 1" or not effect or not effect.skillTypes[SkillType.ShieldSkill] then
+			return forGroup()
+		end
+		for i, group in ipairs(build.skillsTab.socketGroupList) do
+			local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+			local other = active and active.activeEffect.grantedEffect
+			if group.enabled and other and other.weaponTypes and other.skillTypes[SkillType.Attack]
+				and other.skillTypes[SkillType.Hit] and not other.skillTypes[SkillType.NonWeaponAttack]
+				and group["set"..slot.weaponSet] ~= false then
+				return forGroup(i), nil, nil, other
+			end
+		end
+		return forGroup()
+	end
+	if baseWeaponSlotName(slotName) == "Weapon 1" or not effect or not effect.weaponTypes
+		or tab.items[tab.slots[mainName].selItemId] then return end
+	local weapon = adviceBase(mainName, effect)
+	local slots = copyTable(tab.orderedSlots, true)
+	local items = copyTable(tab.items, true)
+	weapon.id = #items + 1
+	items[weapon.id] = weapon
+	for index, slot in pairs(slots) do
+		if slot.slotName == mainName then
+			slots[index] = setmetatable({ selItemId = weapon.id }, { __index = slot })
+		end
+	end
+	local set = setmetatable({ [mainName] = { selItemId = weapon.id } }, { __index = tab.activeItemSet })
+	local previewTab = setmetatable({ orderedSlots = slots, items = items, activeItemSet = set }, { __index = tab })
+	local preview = setmetatable({ itemsTab = previewTab }, { __index = build })
+	return build.calcsTab.calcs.getMiscCalculator(preview), weapon.baseName, previewTab
+end
+
+local function gearPriority(before, output, damageGain, effect, modifier, changes, slotName)
+	local bonus, reason = 0, nil
+	local function prefer(weight, label)
+		if weight > bonus then bonus, reason = weight, label end
+	end
+	local function delta(stat)
+		local a, b = before[stat], output[stat]
+		if isFinite(a) and isFinite(b) then return b - a end
+		return 0
+	end
+	local function utility(stat, weight, label)
+		local increase = delta(stat)
+		if increase > 0 and weight > 0 then
+			table.insert(changes, { stat = stat, value = increase })
+			prefer(weight, label)
+		end
+	end
+
+	for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+		local missing = (before["Req"..attr] or 0) - (before[attr] or 0)
+		if missing > 0 then
+			utility(attr, 0.20 * math.min(1, delta(attr) / missing), "Attribute shortfall")
+		end
+	end
+	local elemental = 0
+	for _, element in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		local stat = element.."Resist"
+		local gap = before["Missing"..stat] or 0
+		local covered = math.max(0, math.min(gap, delta(stat)))
+		if element == "Chaos" then
+			prefer(0.06 * math.min(1, covered / 30), "Chaos resistance gap")
+		else
+			elemental = elemental + covered
+		end
+	end
+	prefer(0.15 * math.min(1, elemental / 30), "Elemental resistance gap")
+	if slotName == "Boots" and delta("EffectiveMovementSpeedMod") > 0 then
+		prefer(0.08, "Movement speed")
+	end
+	local manaGap = (before.ManaPerSecondCost or 0) - (before.ManaRegenRecovery or 0) - (before.ManaLeechGainRate or 0)
+	if manaGap > 0 then
+		utility("ManaRegenRecovery", 0.06 * math.min(1, delta("ManaRegenRecovery") / manaGap), "Mana sustain")
+	end
+	utility("StunAvoidChance", 0.04 * math.min(1, delta("StunAvoidChance") / 30), "Stun avoidance")
+	if modifier:find("Stun Threshold", 1, true) and (before.StunAvoidChance or 0) < 100 and (before.StunThreshold or 0) > 0 then
+		utility("StunThreshold", math.min(0.04, delta("StunThreshold") / before.StunThreshold), "Stun protection")
+	end
+
+	local ehp = before.TotalEHP
+	if isFinite(ehp) and ehp > 0 and delta("TotalEHP") > 0 then
+		for _, stat in ipairs({ "Life", "EnergyShield", "Armour", "Evasion" }) do
+			if (before[stat] or 0) > 0 and delta(stat) > 0 then
+				prefer(0.04 * math.min(1, 10 * delta("TotalEHP") / ehp),
+					stat == "Life" and "Life" or "Scales your defences")
+			end
+		end
+	end
+	if damageGain > 0 and effect and effect.skillTypes then
+		for _, element in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+			if effect.skillTypes[SkillType[element]] and modifier:find(element.." Damage", 1, true) then
+				prefer(math.min(0.10, damageGain * 0.25), "Matches skill damage")
+			end
+		end
+		if modifier:find("Level of", 1, true) or modifier:find("Attack Speed", 1, true) or modifier:find("Cast Speed", 1, true) then
+			prefer(math.min(0.06, damageGain * 0.20), "Skill scaling")
+		end
+	end
+	return bonus, reason
+end
+
+function af_item_stat_gains(slotName, sort, baseName)
+	requireCalculated()
+	local tab = build.itemsTab
+	local slot = assert(tab.slots[slotName], "Unknown equipment slot")
+	local equipped = tab.items[slot.selItemId]
+	local player = build.calcsTab.mainEnv.player
+	local skill = player.mainSkill and player.mainSkill.activeEffect
+	local effect = skill and skill.grantedEffect
+	local calculator, weapon, previewTab, alternative = adviceCalculator(slotName, effect)
+	effect = alternative or effect
+	if baseName then assert(not equipped and baseFitsSlot(baseName, slotName, previewTab), "Choose a base for this empty slot") end
+	local blank = equipped and newCraftItem(equipped.baseName) or baseName and newCraftItem(baseName) or adviceBase(slotName, effect, calculator, previewTab)
+	assert(not (blank.base.flask or blank.base.charm or blank.type == "Jewel"), "Select a gear slot")
+	assert(blank.affixes and blank.affixLimit > 0, "This base has no rare modifiers")
+	local score = itemScorer(slotName, sort, calculator)
+	local raw = draftSourceText(equipped or blank)
+	local baseline, before = score(new("Item"):Item(raw))
+	assert(isFinite(baseline), "Choose a goal with a finite value")
+	local damage = before.FullDPS and "FullDPS" or "CombinedDPS"
+	local metrics = {}
+	if sort == "Build" then
+		table.insert(metrics, { stat = damage, value = baseline })
+		for _, stat in ipairs({ "TotalEHP", "Life", "EnergyShield", "Armour", "Evasion",
+			"FireResist", "ColdResist", "LightningResist", "ChaosResist" }) do
+			local value = before[stat]
+			local missing = before["Missing"..stat]
+			if value and isFinite(value) and (missing or value > 0) then
+				table.insert(metrics, { stat = stat, value = value, missing = missing })
+			end
+		end
+		if slotName == "Boots" and before.EffectiveMovementSpeedMod then
+			table.insert(metrics, { stat = "EffectiveMovementSpeedMod", value = before.EffectiveMovementSpeedMod })
+		end
+		if before.Minion and before.Spirit and before.Spirit > 0 then
+			table.insert(metrics, { stat = "Spirit", value = before.Spirit })
+		end
+	else
+		table.insert(metrics, { stat = sort, value = baseline })
+	end
+	local gains = {}
+	local level = build.characterLevel
+	for _, kind in ipairs(draftAffixKinds) do
+		local groups = draftAffixGroups(blank, kind, 1)
+		for index = 2, #groups do
+			local best
+			for _, id in ipairs(groups[index].modList) do
+				local tier = blank.affixes[id].level
+				if tier <= level and (not best or tier > blank.affixes[best].level) then best = id end
+			end
+			if not best then goto nextGroup end
+			local sample = newCraftItem(blank.baseName)
+			sample[draftAffixLists[kind]][1] = { modId = best, range = 0.5 }
+			sample:Craft()
+			local candidate = new("Item"):Item(raw)
+			local lines = {}
+			for _, mod in ipairs(sample.explicitModLines) do
+				table.insert(lines, mod.line)
+				table.insert(candidate.explicitModLines, mod)
+			end
+			candidate:BuildModList()
+			local value, output = score(candidate)
+			local gain = value - baseline
+			local changes = {}
+			local modifier = table.concat(lines, " / ")
+			local reason
+			if sort == "Build" then gain = 0 end
+			for i, metric in ipairs(metrics) do
+				local nextValue = i == 1 and value or output[metric.stat]
+				if nextValue and isFinite(nextValue) and nextValue ~= metric.value then
+					local delta = nextValue - metric.value
+					table.insert(changes, { stat = metric.stat, value = delta })
+					local priority = i == 1 or metric.stat == "TotalEHP" or metric.stat == "EffectiveMovementSpeedMod" or metric.stat == "Spirit"
+					if sort == "Build" and priority and metric.value > 0 then
+						gain = math.max(gain, delta / metric.value)
+					end
+				end
+			end
+			if sort == "Build" then
+				local extra
+				extra, reason = gearPriority(before, output, baseline > 0 and (value - baseline) / baseline or 0, effect, modifier, changes, slotName)
+				gain = gain + extra
+			end
+			if gain > 0 then
+				table.insert(gains, { modifier = modifier, kind = kind, gain = gain, changes = changes,
+					priority = reason, tier_level = blank.affixes[best].level })
+			end
+			::nextGroup::
+		end
+	end
+	table.sort(gains, function(a, b)
+		if a.gain == b.gain then return a.modifier < b.modifier end
+		return a.gain > b.gain
+	end)
+	return { gains = gains, baseline = metrics, damage_stat = damage, skill = effect and effect.name, character_level = level,
+		preview_base = not equipped and blank.baseName or nil, preview_weapon = weapon }
 end
 
 local function draftAffixSlot(item, edit)
@@ -3583,6 +3869,93 @@ local function resolveItemDraft(draft)
 		assert(itemsTab:IsItemValidForSlot(item, slot.slotName), item.name .. " can't go in " .. slot.label .. ".")
 	end
 	return item, existing, slot
+end
+
+local function copiedGear(text)
+	assert(text:find("Rarity:", 1, true), "Copy a complete item from the game with Ctrl+C.")
+	assert(not text:find("\nUnidentified"), "Identify the item before comparing it.")
+	return resolveItemDraft({ text = text })
+end
+
+function af_compare_drop(text)
+	requireCalculated()
+	local item = copiedGear(text)
+	assert(not (item.base.flask or item.base.charm or item.type == "Jewel"), "Compare a weapon, armour piece or accessory.")
+	local colors = {}
+	for _, stat in ipairs(build.displayStats) do
+		if stat.stat and stat.color then colors[stat.stat] = hexColor(stat.color) end
+	end
+	local tab = build.itemsTab
+	local calc = build.calcsTab:GetMiscCalculator()
+	local options = {}
+	local function compare(slot)
+		local before = calc({ weaponSet = slot.weaponSet }, true)
+		local after = calc({ weaponSet = slot.weaponSet, repSlotName = slot.slotName, repItem = item }, true)
+		local highlights, warnings = {}, {}
+		local better, worse = false, false
+		local function highlight(label, a, b, percent, key)
+			if not isFinite(a) or not isFinite(b) or math.abs(b - a) < 0.001 then return end
+			local delta = b - a
+			local change = string.format(math.abs(delta) < 0.1 and "%+.3g" or "%+.1f", delta):gsub("%.0$", "")
+			table.insert(highlights, { label = label, color = colors[key or label],
+				change = change .. (percent and "%" or ""), better = b > a, minion = false })
+			better = better or b > a
+			worse = worse or b < a
+		end
+		local dps = { stat = "FullDPS" }
+		highlight(before.FullDPS and "Full DPS" or "Skill DPS", data.powerStatList.GetFromOutput(before, dps), data.powerStatList.GetFromOutput(after, dps))
+		highlight("Effective hit pool", before.TotalEHP, after.TotalEHP)
+		highlight("Life", before.Life, after.Life)
+		highlight("Energy shield", before.EnergyShield, after.EnergyShield, false, "EnergyShield")
+		highlight("Spirit", before.Spirit, after.Spirit)
+		if before.EffectiveMovementSpeedMod and after.EffectiveMovementSpeedMod then
+			highlight("Movement speed", before.EffectiveMovementSpeedMod * 100, after.EffectiveMovementSpeedMod * 100, true)
+		end
+		for _, element in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+			local key = element.."Resist"
+			highlight(element.." resistance", before[key], after[key], true, key)
+			local gap = after["Missing"..key] or 0
+			if gap > (before["Missing"..key] or 0) then
+				table.insert(warnings, element.." resistance would be "..gap.."% below cap.")
+			end
+		end
+		local usable = (item.requirements.level or 0) <= build.characterLevel
+		if not usable then table.insert(warnings, "Requires level "..item.requirements.level..".") end
+		for _, attr in ipairs({ "Str", "Dex", "Int" }) do
+			local gap = (after["Req"..attr] or 0) - (after[attr] or 0)
+			if gap > 0 then
+				table.insert(warnings, "Build would be short "..gap.." "..attr..".")
+				if gap > (before["Req"..attr] or 0) - (before[attr] or 0) then usable = false end
+			end
+		end
+		if (after.SpiritUnreserved or 0) < 0 then table.insert(warnings, "Not enough Spirit for your reservations.") end
+		if baseWeaponSlotName(slot.slotName) == "Weapon 1" then
+			local off = weaponSetSlotName("Weapon 2", slot.weaponSet)
+			local other = tab.items[tab.slots[off].selItemId]
+			if other then
+				local preview = setmetatable({ items = setmetatable({ [-1] = item }, { __index = tab.items }) }, { __index = tab })
+				local set = setmetatable({ [slot.slotName] = { selItemId = -1 } }, { __index = tab.activeItemSet })
+				if not preview:IsItemValidForSlot(other, off, set) then
+					table.insert(warnings, "This would unequip "..other.name.." from your off hand.")
+				end
+			end
+		end
+		local changes = allStatChanges(before, after)
+		local verdict = "No clear upgrade"
+		if not usable then verdict = "Requirements not met"
+		elseif better and (worse or #warnings > 0) then verdict = "Trade-off"
+		elseif better then verdict = "Likely upgrade"
+		elseif worse then verdict = "Keep current item"
+		elseif #changes > 0 then verdict = "Review other changes" end
+		table.insert(options, { slot = slot.slotName, highlights = highlights, changes = changes,
+			warnings = warnings, verdict = verdict, usable = usable })
+	end
+	for _, slot in ipairs(tab.orderedSlots) do
+		if slotShown(slot) and not slot.parentSlot and not slot.nodeId and slotActive(slot) == nil
+			and tab:IsItemValidForSlot(item, slot.slotName) then compare(slot) end
+	end
+	assert(#options > 0, "No compatible equipment slot in this weapon set.")
+	return { tooltip = renderItemTooltip(item, tab.slots[options[1].slot]), options = options }
 end
 
 function af_rank_runes(draft, index, sort)
@@ -4071,13 +4444,19 @@ local function applyTradeLimits(url, required, price)
 	return prefix .. tradeHelpers.B64GzipEncode(json.encode(query))
 end
 
-function af_trade_search(other, slotName, league, status, filters, preset)
+function af_trade_search(other, slotName, league, status, filters, preset, text)
 	local relaxed = preset == "Similar" or preset == "Budget"
 	local selected = 0
-	local tab = treeOwner(other).itemsTab
-	local slot = assert(tab.slots[slotName], "Unknown slot")
-	local item = assert(tab.items[slot.selItemId], "Empty slot")
-	local result = { filters = {}, statuses = {}, url = "" }
+	local item
+	if text then
+		item = copiedGear(text)
+		slotName = item:GetPrimarySlot()
+	else
+		local tab = treeOwner(other).itemsTab
+		local slot = assert(tab.slots[slotName], "Unknown slot")
+		item = assert(tab.items[slot.selItemId], "Empty slot")
+	end
+	local result = { item_name = item.name, filters = {}, statuses = {}, url = "" }
 	local controls
 	local requests = { FetchLeagues = function(_, _, callback) callback({ league }) end }
 	local context = { itemsTab = { tradeQuery = { tradeQueryRequests = requests } } }
@@ -4096,10 +4475,16 @@ function af_trade_search(other, slotName, league, status, filters, preset)
 		local enabled = not check or check:IsEnabled()
 		local modifier = id:match("^mod")
 		if not value and enabled and (id == "baseType" or modifier) then
-			check.state = preset == "Exact" or (controls.baseTypeCheck ~= nil and (not relaxed or id ~= "baseType"))
+			check.state = preset == "Exact" or preset == "Comparable" or (controls.baseTypeCheck ~= nil and (not relaxed or id ~= "baseType"))
 			if min and tonumber(min.buf) then
 				if preset == "Exact" then
 					max.buf = min.buf
+				elseif preset == "Comparable" then
+					local amount = tonumber(min.buf)
+					local spread = math.abs(amount) * 0.15
+					local scale = amount % 1 == 0 and 1 or 100
+					min.buf = tostring(math.ceil((amount - spread) * scale) / scale)
+					max.buf = tostring(math.floor((amount + spread) * scale) / scale)
 				elseif relaxed then
 					local amount = tonumber(min.buf)
 					local reduction = preset == "Budget" and 0.4 or 0.25

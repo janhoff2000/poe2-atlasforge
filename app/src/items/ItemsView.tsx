@@ -29,6 +29,8 @@ import { DeleteItemButton } from "./DeleteItemButton";
 import { Inventory } from "./Inventory";
 import { ItemEditor } from "./ItemEditor";
 import { Picker } from "./Picker";
+import { StatAdvice } from "./StatAdvice";
+import { CompareDrop } from "./CompareDrop";
 import { EmptySlot } from "./EmptySlot";
 import { PasteHint } from "./PasteHint";
 import { GearDrag, type DragItem } from "./drag";
@@ -101,6 +103,7 @@ export function ItemsView({
   const [savedCopy, setSavedCopy] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [inventory, setInventory] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [draft, setDraft] = useState<ItemSource | null>(null);
   const [drag, setDrag] = useState<DragItem | null>(null);
   function select(name: string) {
@@ -142,7 +145,7 @@ export function ItemsView({
   editRef.current = (edit) => void run(edit);
 
   useEffect(() => {
-    if (draft) return;
+    if (draft || comparing) return;
     function onKeyDown(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target)) return;
       const key = e.key.toLowerCase();
@@ -164,7 +167,7 @@ export function ItemsView({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("paste", onPaste);
     };
-  }, [draft]);
+  }, [draft, comparing]);
 
   const slots = items?.slots ?? [];
   const shown =
@@ -227,6 +230,7 @@ export function ItemsView({
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setDraft({})}><Hammer /> Craft</Button>
                   <Button size="sm" variant="outline" onClick={() => setDraft({text:""})}><ClipboardPaste /> Paste</Button>
+                  <CompareDrop open={comparing} onOpenChange={setComparing} items={items} selected={shown?.name} onEdit={run} />
                 </HStack>
                 <PaperDoll items={items} selected={shown?.name ?? null} onSelect={select} />
                 <OtherSlots items={items} selected={shown?.name ?? null} onSelect={select} />
@@ -247,7 +251,7 @@ export function ItemsView({
                 <Inventory items={items} onEdit={run} onOpen={item => setDraft({item})} onSelect={select} />
               </VStack>
             </ScrollArea>
-          ) : shown && <SlotPanel key={shown.name} items={items} slot={shown} onEdit={run} onOpen={setDraft} />}
+          ) : shown && <SlotPanel key={shown.name} items={items} slot={shown} display={result?.stats.display ?? []} onEdit={run} onOpen={setDraft} />}
         </VStack>
       )}
       <Dialog open={draft !== null} onOpenChange={open => { if (!open) setDraft(null); }}>
@@ -433,12 +437,15 @@ function EmptyCell({ place }: { place: string }) {
   return <VStack aria-hidden style={{ width: span(shape.width), height: span(shape.height) }} />;
 }
 
-function SlotPanel({ items, slot, onEdit, onOpen }: {
+function SlotPanel({ items, slot, display, onEdit, onOpen }: {
+  display: CalcResult["stats"]["display"];
   items: Items; slot: ItemSlot; onEdit: (edit: ItemEdit) => Promise<boolean>; onOpen: (draft: ItemSource) => void;
 }) {
   const [source, setSource] = useState(0);
   const item = slot.item;
   const target = item ? JSON.stringify({ id: item.id, slot: slot.name }) : null;
+  const advice = SLOT_SHAPES[slot.place] && !slot.parent && slot.node === null && slot.active === null &&
+    <StatAdvice key={slot.name} slot={slot} display={display} />;
   const { value: tooltip, error } = useEngine(target ? () => itemTooltip(JSON.parse(target)) : null, [target, items]);
   const activeId = useId();
   return (
@@ -476,7 +483,10 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
       )}
       <ScrollArea key={source} fillContent className="min-h-0 flex-1">
         <VStack fill gap="sm" padding="sm">
-          {item && !slot.blocked_by && source === 0 && <TradeDialog key={item.id} slot={slot.name} name={item.name} />}
+          {item && !slot.blocked_by && source === 0 && <HStack gap="sm" wrap>
+            {advice}
+            <TradeDialog key={item.id} slot={slot.name} name={item.name} />
+          </HStack>}
           {slot.blocked_by ? (
             <VStack fill gap="sm" align="center" justify="center">
               <Shield aria-hidden className="size-5 text-muted-foreground" />
@@ -494,7 +504,7 @@ function SlotPanel({ items, slot, onEdit, onOpen }: {
               icon={shapeOf(slot).icon}
               onCraft={() => onOpen({ slot: slot.name })}
               onChoose={slot.choices.length ? () => setSource(1) : undefined}
-            />
+            >{advice}</EmptySlot>
           )
             : tooltip ? <VStack gap="md" className="max-w-[480px]">
                 <ItemTooltipView tooltip={{ ...tooltip, comparisons: [] }} />

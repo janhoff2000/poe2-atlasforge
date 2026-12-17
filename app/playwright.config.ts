@@ -15,6 +15,7 @@ export default defineConfig({
   },
   use: { baseURL, browserName: "chromium", launchOptions: { executablePath } },
   projects: [
+    { name: "1920x1080", metadata: { review: true }, use: { viewport: { width: 1920, height: 1080 } } },
     { name: "1280x820", use: { viewport: { width: 1280, height: 820 } } },
     { name: "900x600", use: { viewport: { width: 900, height: 600 } } },
   ],

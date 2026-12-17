@@ -77,6 +77,24 @@ pub struct ItemAffixSlot {
     pub choices: Vec<ItemAffixChoice>,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RegexAffixes {
+    pub similar: Vec<String>,
+    pub mods: Vec<RegexModifier>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct RegexModifier {
+    pub kind: String,
+    pub group: Option<String>,
+    pub level: u32,
+    pub lines: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
