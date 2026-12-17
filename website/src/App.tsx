@@ -50,10 +50,6 @@ const screens = [
 ] as const;
 const questions = [
   [
-    "What happened to Atlasforge?",
-    "Atlasforge is now Wraeforge. It’s the same Path of Exile 2 planner. Older installers and your existing Documents folder may still use the Atlasforge name. Keep your saved builds in place.",
-  ],
-  [
     "What can I optimize in Wraeforge for PoE2?",
     "Wraeforge compares passive paths and support gems for your character. Pick a stat such as average hit, lock the gems you want to keep and review the ranked changes before applying a plan.",
   ],
