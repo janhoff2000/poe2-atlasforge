@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { HStack, VStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 
-const repo = "https://github.com/janhoff2000/poe2-atlasforge";
+import { guides, repo, type Guide } from "./guides";
 const download = "/download";
 const screens = [
   {
@@ -131,7 +131,7 @@ function Question({ question, answer }: { question: string; answer: string }) {
 
 function Brand() {
   return (
-    <a className="brand" href="#top">
+    <a className="brand" href="/">
       <img alt="" src="/atlasforge.svg" width="32" height="32" />
       Atlasforge
     </a>
@@ -233,14 +233,69 @@ function Tour() {
   );
 }
 
-export function App() {
+function GuidePage({ guide }: { guide: Guide }) {
+  return (
+    <VStack as="article" className="wrap walkthrough" gap="xl" align="start">
+      <a href="/#guides" className="back-link">
+        ← All Atlasforge guides
+      </a>
+      <Text as="h1">{guide.title}</Text>
+      <Text className="lead">{guide.description}</Text>
+      <Button asChild size="lg" className="primary">
+        <a href={download}>
+          <Download />
+          Download for Windows
+        </a>
+      </Button>
+      <a href={guide.image} aria-label="View full screenshot">
+        <img src={guide.image} alt={guide.alt} />
+      </a>
+      {guide.steps.map(([title, body], i) => (
+        <VStack as="section" gap="sm" key={title}>
+          <Text as="h2" variant="title2">
+            {i + 1}. {title}
+          </Text>
+          <Text>{body}</Text>
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+function GuideLinks({ current }: { current: Guide | undefined }) {
+  return (
+    <VStack as="section" className="wrap guides" id="guides" gap="lg">
+      <Text as="h2">{current ? "More guides" : "Atlasforge guides"}</Text>
+      {!current && (
+        <Text>
+          Atlasforge is a free, open-source Path of Exile 2 build planner and optimizer for Windows.
+          Import a PoB build, compare gear in separate variants and rank passive paths and support
+          gems using the Path of Building Community engine. The included MCP server lets compatible
+          AI assistants analyze your saved build and suggest upgrades.
+        </Text>
+      )}
+      <VStack>
+        {guides
+          .filter((item) => item !== current)
+          .map((item) => (
+            <a key={item.path} href={item.path}>
+              {item.title}
+              <ArrowRight size={18} />
+            </a>
+          ))}
+      </VStack>
+    </VStack>
+  );
+}
+
+export function App({ guide }: { guide: Guide | undefined }) {
   return (
     <VStack id="top">
       <HStack as="header" className="wrap mast" justify="between">
         <Brand />
         <HStack as="nav" gap="xl" aria-label="Main">
-          <a href="#features">Features</a>
-          <a href="#faq">FAQ</a>
+          <a href="/#features">Features</a>
+          <a href="/#faq">FAQ</a>
           <a href={repo}>
             GitHub <ArrowUpRight size={14} />
           </a>
@@ -253,42 +308,52 @@ export function App() {
         </HStack>
       </HStack>
       <VStack as="main">
-        <Flight>
-          <VStack className="wrap intro" align="start">
-            <Text as="h1">
-              Plan your next
-              <br />
-              Path of Exile 2 build.
-            </Text>
-            <Text className="lead">
-              Explore the passive tree, compare gear, and optimize your build with the Path of
-              Building engine.
-            </Text>
-            <HStack gap="lg" className="actions" wrap>
-              <Button asChild size="lg" className="primary">
-                <a href={download}>
-                  <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
-                    <path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z" />
-                  </svg>
-                  Download for Windows
-                </a>
-              </Button>
-              <a className="source" href={repo}>
-                View on GitHub <ArrowUpRight size={16} />
-              </a>
-            </HStack>
-            <Text className="meta">Free and open source · Windows x64</Text>
+        {guide ? (
+          <GuidePage guide={guide} />
+        ) : (
+          <>
+            {" "}
+            <Flight>
+              <VStack className="wrap intro" align="start">
+                <Text as="h1">
+                  Plan your next
+                  <br />
+                  Path of Exile 2 build.
+                </Text>
+                <Text className="lead">
+                  Atlasforge ranks passive paths and support gems for your PoE2 build using the Path
+                  of Building engine.
+                </Text>
+                <HStack gap="lg" className="actions" wrap>
+                  <Button asChild size="lg" className="primary">
+                    <a href={download}>
+                      <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z" />
+                      </svg>
+                      Download for Windows
+                    </a>
+                  </Button>
+                  <a className="source" href={repo}>
+                    View on GitHub <ArrowUpRight size={16} />
+                  </a>
+                </HStack>
+                <Text className="meta">Free and open source · Windows x64</Text>
+              </VStack>
+            </Flight>
+            <Tour />
+          </>
+        )}
+        <GuideLinks current={guide} />
+        {!guide && (
+          <VStack as="section" className="wrap faq" id="faq">
+            <Text as="h2">Frequently asked questions</Text>
+            <VStack>
+              {questions.map(([question, answer]) => (
+                <Question key={question} question={question} answer={answer} />
+              ))}
+            </VStack>
           </VStack>
-        </Flight>
-        <Tour />
-        <VStack as="section" className="wrap faq" id="faq">
-          <Text as="h2">Frequently asked questions</Text>
-          <VStack>
-            {questions.map(([question, answer]) => (
-              <Question key={question} question={question} answer={answer} />
-            ))}
-          </VStack>
-        </VStack>
+        )}
       </VStack>
       <HStack as="footer" className="wrap foot" justify="between" wrap gap="lg">
         <VStack gap="md">
