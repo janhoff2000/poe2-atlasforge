@@ -4,4 +4,4 @@ Download | Windows links in the header and hero | Playwright checks both downloa
 Screen tour | Select a planner screen and expand it | Playwright checks loading, arrow navigation, scroll locking and closing
 FAQ | Open and close a question by clicking or pressing Enter | Playwright checks answer height midway through opening and closing, plus instant expansion with reduced motion on desktop and mobile
 Hero video | Scroll on screens at least 1024 × 640 CSS pixels with motion enabled | Playwright checks desktop seeking and skipping, reduced motion, and no MP4 downloads on phones in either orientation
-Search and AI discovery | Follow the five Atlasforge guides below the screen tour | Playwright checks sitemap coverage, crawler rules, canonical links, social metadata, software schema, static content without scripts and navigation on desktop and mobile
+Search and AI discovery | Follow the five Wraeforge guides below the screen tour | Playwright checks sitemap coverage, crawler rules, canonical links, social metadata, software schema, static content without scripts and navigation on desktop and mobile

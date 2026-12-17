@@ -3,7 +3,7 @@
 Notes from Path of Building Community (PoE2) 0.25.0, taken 2026-12-13.
 Screenshots are in `pob-screens/` (local only, not in git).
 
-Atlasforge keeps this skeleton so PoB users find everything where they expect it,
+Wraeforge keeps this skeleton so PoB users find everything where they expect it,
 and fixes how it looks and reads.
 
 ## Skeleton (the same on every tab)

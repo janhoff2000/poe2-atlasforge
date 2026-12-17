@@ -1,4 +1,4 @@
--- Boots Path of Building (PoE2) headless inside Atlasforge.
+-- Boots Path of Building (PoE2) headless inside Wraeforge.
 -- Mirrors engine/pob2/src/HeadlessWrapper.lua, minus its interactive bits.
 -- The Rust host sets these globals before running this file:
 --   __af_src_dir, __af_runtime_lua_dir, __af_user_path,

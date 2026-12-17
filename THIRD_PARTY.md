@@ -18,7 +18,7 @@ Notable conditions when redistributing:
 
 Path of Exile 2 game data in `engine/pob2` is extracted from the game by the
 Path of Building project. Path of Exile is a trademark of Grinding Gear Games.
-Atlasforge is not affiliated with or endorsed by Grinding Gear Games.
+Wraeforge is not affiliated with or endorsed by Grinding Gear Games.
 
 ## Rust and JavaScript dependencies
 

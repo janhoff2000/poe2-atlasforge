@@ -1,6 +1,6 @@
 -- Pure-Lua stand-in for the native 'lua-utf8' module that Path of Building loads.
 -- The native DLL is built against PoB's own lua51.dll and cannot be loaded into
--- the LuaJIT that Atlasforge embeds, so we provide the few functions PoB uses.
+-- the LuaJIT that Wraeforge embeds, so we provide the few functions PoB uses.
 -- Engine code only needs these for number formatting (ASCII), so byte-based
 -- find/gsub/match are equivalent; sub/reverse/len/next are UTF-8 aware.
 

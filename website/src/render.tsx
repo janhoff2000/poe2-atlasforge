@@ -5,12 +5,12 @@ import { guides, repo, siteName, type Guide } from "./guides";
 
 const origin = "https://atlasforge.jandavidhoffmann.com";
 const description =
-  "Atlasforge for PoE2 is a free Path of Exile 2 build planner for Windows. Import PoB builds, optimize passives and support gems, and connect AI assistants.";
+  "Wraeforge for PoE2 is a free Path of Exile 2 build planner for Windows. Import PoB builds, optimize passives and support gems, and connect AI assistants.";
 const software = {
   "@id": origin + "/#software",
   "@type": "SoftwareApplication",
-  name: "Atlasforge",
-  alternateName: siteName,
+  name: "Wraeforge",
+  alternateName: [siteName, "Atlasforge"],
   url: origin + "/",
   description,
   applicationCategory: "UtilitiesApplication",
@@ -29,7 +29,7 @@ const structuredData = {
       "@type": "WebSite",
       "@id": origin + "/#website",
       name: siteName,
-      alternateName: "Atlasforge",
+      alternateName: "Wraeforge",
       url: origin + "/",
       about: { "@id": software["@id"] },
     },
@@ -39,11 +39,11 @@ const structuredData = {
 
 function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
   const title = guide
-    ? guide.title + " | Atlasforge"
+    ? guide.title + " | Wraeforge"
     : siteName + " — Free Build Planner & Optimizer";
   const summary = guide?.description ?? description;
   const image = origin + (guide?.image ?? "/home.webp");
-  const alt = guide?.alt ?? "Atlasforge build overview with gear, skills and character stats";
+  const alt = guide?.alt ?? "Wraeforge build overview with gear, skills and character stats";
   return (
     <>
       <title>{title}</title>
@@ -73,7 +73,7 @@ function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
 
 const html = await readFile("dist/index.html", "utf8");
 const shell = '<div id="root"></div>';
-const title = "<title>Atlasforge</title>";
+const title = "<title>Wraeforge</title>";
 if (!html.includes(shell) || !html.includes(title)) throw new Error("Missing prerender template");
 const urls = [];
 for (const guide of [undefined, ...guides]) {

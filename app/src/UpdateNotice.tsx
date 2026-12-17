@@ -140,7 +140,7 @@ function UpdatePanel({ busy, offer, work, received, feedback, later, onCheck, on
   const percent = total > 0 ? Math.min(100, Math.floor(received * 100 / total)) : 0;
   return (
     <VStack gap="sm" padding="sm" className="rounded-lg border bg-card" aria-live="polite">
-      <Text variant="subheadline" weight="semibold">Atlasforge {offer.version}</Text>
+      <Text variant="subheadline" weight="semibold">Wraeforge {offer.version}</Text>
       {downloading ? (
         <>
           <HStack justify="between" gap="xs">
@@ -169,7 +169,7 @@ function UpdatePanel({ busy, offer, work, received, feedback, later, onCheck, on
       <Dialog open={work === "Restarting…"} onOpenChange={open => { if (!open) onClosePreview?.(); }}>
         <DialogContent showCloseButton={!!onClosePreview}>
           <DialogHeader>
-            <DialogTitle>Restarting Atlasforge</DialogTitle>
+            <DialogTitle>Restarting Wraeforge</DialogTitle>
             <DialogDescription>Verifying the update and finishing pending edits…</DialogDescription>
           </DialogHeader>
         </DialogContent>

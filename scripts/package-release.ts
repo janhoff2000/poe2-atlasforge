@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } fro
 import { join, resolve } from "node:path";
 import config from "../app/src-tauri/tauri.conf.json";
 import pkg from "../app/package.json";
+import { setupName } from "./setup-name";
 
 const { version } = config;
 const root = resolve(import.meta.dir, "..");
@@ -26,13 +27,13 @@ mkdirSync(output, { recursive: true });
 const mcp = Bun.spawnSync(["cargo", "build", "--locked", "--release", "-p", "atlasforge-mcp"], {
   cwd: root, stdout: "inherit", stderr: "inherit",
 });
-if (!mcp.success) throw new Error("Could not build the Atlasforge MCP server.");
+if (!mcp.success) throw new Error("Could not build the Wraeforge MCP server.");
 const sidecars = join(root, "target/sidecars");
 mkdirSync(sidecars, { recursive: true });
 copyFileSync(join(release, "atlasforge-mcp.exe"), join(sidecars, "atlasforge-mcp-x86_64-pc-windows-msvc.exe"));
 const externalBin = ["../../target/sidecars/atlasforge-mcp"];
 tauri("build", "--config", JSON.stringify({ bundle: { externalBin } }));
-const setup = join(output, "Atlasforge-" + version + "-setup.exe");
+const setup = join(output, setupName(version));
 copyFileSync(installer, setup);
 const thin = join(output, "update.exe");
 tauri("bundle", "--config", JSON.stringify({ bundle: {

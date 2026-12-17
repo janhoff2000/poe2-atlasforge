@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import config from "../app/src-tauri/tauri.conf.json";
+import { setupName } from "./setup-name";
 
 const { version } = config;
 const root = resolve(import.meta.dir, "..");
@@ -20,6 +21,7 @@ function sign(name: string) {
 }
 
 const metadata = {
+  installer: setupName(version),
   version,
   platforms: { "windows-x86_64": { url: feed + "/update.exe", signature: sign("update.exe") } },
   engine_signature: sign("engine.json"),

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PoE2 Atlasforge",
+  "productName": "PoE2 Wraeforge",
   "version": "0.1.5",
   "plugins": {
     "updater": {
@@ -20,7 +20,7 @@
   "app": {
     "windows": [
       {
-        "title": "PoE2 Atlasforge",
+        "title": "PoE2 Wraeforge",
         "dragDropEnabled": false,
         "width": 1280,
         "height": 820,

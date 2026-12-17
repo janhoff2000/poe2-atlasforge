@@ -641,7 +641,7 @@ fn main() {
         })
         .invoke_handler(commands().invoke_handler())
         .run(tauri::generate_context!())
-        .expect("error while running PoE2 Atlasforge");
+        .expect("error while running PoE2 Wraeforge");
 }
 
 #[cfg(test)]

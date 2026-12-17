@@ -62,7 +62,7 @@ export function AssistantSaveDialog({ busy, currentPath, onSaved }: Props) {
           <DialogDescription>
             {library
               ? `Your assistant wants to overwrite this ${library} build. ${replacingCurrent ? "Your open build will refresh automatically." : "Your open build will stay selected."}`
-              : "Your assistant wants to add a build to your Atlasforge library. Existing builds will stay unchanged."}
+              : "Your assistant wants to add a build to your Wraeforge library. Existing builds will stay unchanged."}
           </DialogDescription>
         </DialogHeader>
         <VStack gap="xs" padding="sm" className="rounded-lg border bg-background overflow-y-auto max-h-56 wrap-anywhere">

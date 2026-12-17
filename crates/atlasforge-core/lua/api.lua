@@ -1,4 +1,4 @@
--- Atlasforge API layer: the only functions the Rust core calls.
+-- Wraeforge API layer: the only functions the Rust core calls.
 -- All knowledge of Path of Building internals lives here, so when upstream
 -- refactors something, this is the one file to fix.
 
@@ -1377,7 +1377,7 @@ local function allStatChanges(baseOutput, compareOutput, nodeCount)
 end
 
 -- Stands in for PoB's Tooltip, keeping what PoB adds instead of drawing it. PoB's tips name its
--- own keys and clicks, which Atlasforge doesn't share, so they are left out.
+-- own keys and clicks, which Wraeforge doesn't share, so they are left out.
 local function tooltipRecorder()
 	local recorder = { lines = { } }
 	function recorder:AddLine(size, text, font, background)

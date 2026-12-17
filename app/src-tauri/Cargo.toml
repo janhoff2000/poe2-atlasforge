@@ -1,6 +1,6 @@
 [package]
 name = "atlasforge-app"
-description = "PoE2 Atlasforge desktop app"
+description = "PoE2 Wraeforge desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

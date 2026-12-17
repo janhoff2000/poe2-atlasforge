@@ -1,4 +1,4 @@
-# Contributing to Atlasforge
+# Contributing to Wraeforge
 
 You can help by reproducing a bug, testing a fix, improving the docs, or sending a patch.
 Search [existing issues](https://github.com/janhoff2000/poe2-atlasforge/issues) first.
@@ -7,7 +7,7 @@ so we can discuss the approach before you spend time implementing it.
 
 ## Report a problem
 
-Include the Atlasforge version, steps to reproduce, and what you expected to happen.
+Include the Wraeforge version, steps to reproduce, and what you expected to happen.
 If numbers differ from Path of Building, compare the same build and settings and include
 the PoB version. A small public example is ideal. Saved builds, codes, screenshots and
 logs can expose character names, account names or local paths. Check them before sharing.
@@ -19,7 +19,7 @@ Install Git, [Bun](https://bun.sh/) (CI uses 1.4.5), and the
 [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/), including
 MSVC C++ Build Tools, WebView2 and stable Rust with the MSVC toolchain.
 
-Fork [Atlasforge](https://github.com/janhoff2000/poe2-atlasforge/fork) on GitHub.
+Fork [Wraeforge](https://github.com/janhoff2000/poe2-atlasforge/fork) on GitHub.
 In PowerShell, replace YOUR-USERNAME with your GitHub handle and choose a branch name
 that describes the change.
 
@@ -42,7 +42,7 @@ branches to load the pinned engine version.
 
 - Keep game calculations in the PoB engine. Send changes to `engine/pob2` to
   [PoB upstream](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
-  Atlasforge's Lua integration lives in `crates/atlasforge-core/lua/api.lua`.
+  Wraeforge's Lua integration lives in `crates/atlasforge-core/lua/api.lua`.
 - Keep UI code in `app/src/`. Use the existing layout and text components.
   Edit Rust command types at their source. The `bindings_are_current` test regenerates
   `app/src/bindings.ts`. Review the generated diff and rerun verification.

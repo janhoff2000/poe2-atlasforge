@@ -21,7 +21,7 @@ pub async fn share_code(engine: State<'_, EngineHandle>, site: String, code: Str
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("Atlasforge/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Wraeforge/", env!("CARGO_PKG_VERSION")))
         .build().map_err(|e| e.to_string())?;
     let response = client.post(target.url)
         .header("Content-Type", "application/x-www-form-urlencoded")

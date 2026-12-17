@@ -182,17 +182,17 @@ test("Connect a local AI assistant", async ({ page }) => {
   const trigger = page.getByRole("button", { name: "AI assistants" });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Connect an AI assistant" });
-  const path = String.raw`C:\Users\O'Neil\PoE2 Atlasforge\atlasforge-mcp.exe`;
+  const path = String.raw`C:\Users\O'Neil\PoE2 Wraeforge\atlasforge-mcp.exe`;
   const quoted = "'" + path.replaceAll("'", "''") + "'";
   await expect(dialog.getByText(path, { exact: true })).toBeVisible();
-  await expect(dialog.getByText("codex mcp add atlasforge -- " + quoted)).toBeVisible();
+  await expect(dialog.getByText("codex mcp add wraeforge -- " + quoted)).toBeVisible();
   await capture(page, "assistant");
   await dialog.getByRole("radio", { name: "Claude Desktop" }).click();
-  await expect(dialog.getByText(JSON.stringify({ mcpServers: { atlasforge: { command: path } } }, null, 2))).toBeVisible();
+  await expect(dialog.getByText(JSON.stringify({ mcpServers: { wraeforge: { command: path } } }, null, 2))).toBeVisible();
   await dialog.getByRole("radio", { name: "Claude Code" }).click();
-  await expect(dialog.getByText("claude mcp add --transport stdio --scope user atlasforge -- " + quoted)).toBeVisible();
+  await expect(dialog.getByText("claude mcp add --transport stdio --scope user wraeforge -- " + quoted)).toBeVisible();
   await dialog.getByRole("radio", { name: "Gemini CLI" }).click();
-  await expect(dialog.getByText("gemini mcp add --scope user atlasforge " + quoted)).toBeVisible();
+  await expect(dialog.getByText("gemini mcp add --scope user wraeforge " + quoted)).toBeVisible();
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: {
       writeText: async (value: string) => { Reflect.set(window, "copiedCommand", value); },
@@ -202,7 +202,7 @@ test("Connect a local AI assistant", async ({ page }) => {
   await expect(copy).toHaveText("");
   await copy.click();
   await expect(dialog.getByRole("button", { name: "Copied PowerShell command" })).toHaveText("");
-  expect(await page.evaluate(() => Reflect.get(window, "copiedCommand"))).toBe("gemini mcp add --scope user atlasforge " + quoted);
+  expect(await page.evaluate(() => Reflect.get(window, "copiedCommand"))).toBe("gemini mcp add --scope user wraeforge " + quoted);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 });
@@ -221,17 +221,17 @@ test("Rename from the header and library without changing the open build", async
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: "League starter", exact: true })).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Open build", exact: true }).click();
-  await page.getByRole("button", { name: "Rename Duelist 1.0 in Atlasforge" }).click();
+  await page.getByRole("button", { name: "Rename Duelist 1.0 in Wraeforge" }).click();
   await input.fill("Another build");
   await dialog.getByRole("button", { name: "Rename" }).click();
-  await expect(page.getByRole("button", { name: "Rename Another build in Atlasforge" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename Another build in Wraeforge" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "League starter", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Rename League starter in Atlasforge" }).click();
+  await page.getByRole("button", { name: "Rename League starter in Wraeforge" }).click();
   await capture(page, "rename");
   await input.fill("Final build");
   await input.press("Enter");
   await expect(page.getByRole("heading", { name: "Final build", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Rename Final build in Atlasforge" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename Final build in Wraeforge" })).toBeVisible();
 });
 
 test("Assistant save approval", async ({ page }) => {
@@ -248,7 +248,7 @@ test("Assistant save approval", async ({ page }) => {
         id,
         request: {
           destination,
-          replace_library: destination.startsWith("AI -") ? null : "Atlasforge",
+          replace_library: destination.startsWith("AI -") ? null : "Wraeforge",
           character: "Level 50 Duelist\nMain skill: Parry",
         },
       });

@@ -90,7 +90,7 @@ async fn request(
     })()
     .map_err(|e| {
         io::Error::other(format!(
-            "Open Atlasforge and finish any pending save before requesting approval ({e})."
+            "Open Wraeforge and finish any pending save before requesting approval ({e})."
         ))
     })?;
     let data = serde_json::to_vec(request)?;
@@ -124,7 +124,7 @@ pub fn confirm(save: &SaveRequest) -> io::Result<Option<super::OnSaved>> {
     let Some(pipe) = pipe else { return Ok(None) };
     Ok(Some(Box::new(move |path| {
         if let Err(error) = runtime.block_on(notify(pipe, path)) {
-            eprintln!("Build saved but Atlasforge could not refresh: {error}");
+            eprintln!("Build saved but Wraeforge could not refresh: {error}");
         }
     })))
 }

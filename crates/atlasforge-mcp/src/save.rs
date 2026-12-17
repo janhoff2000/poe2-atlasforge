@@ -120,7 +120,7 @@ mod tests {
         std::fs::write(&path, xml(10)).unwrap();
         let libraries = || {
             Ok(vec![BuildLibrary {
-                source: "Atlasforge".into(),
+                source: "Wraeforge".into(),
                 dir: root.into(),
                 builds: atlasforge_core::list_saved_builds(root)?,
                 error: None,
@@ -141,7 +141,7 @@ mod tests {
             &mut draft,
             |request| {
                 assert!(request.destination.ends_with("First.xml"));
-                assert_eq!(request.replace_library.as_deref(), Some("Atlasforge"));
+                assert_eq!(request.replace_library.as_deref(), Some("Wraeforge"));
                 Ok(Some(Box::new(|path| {
                     assert_eq!(
                         std::fs::read_to_string(path).unwrap(),

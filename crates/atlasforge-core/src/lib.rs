@@ -1,4 +1,4 @@
-//! Atlasforge core: runs the Path of Building (PoE2) calculation engine
+//! Wraeforge core: runs the Path of Building (PoE2) calculation engine
 //! headless inside Rust, and exposes builds and their stats as plain data.
 //!
 //! - [`Engine`] owns one Lua state running PoB. It is not thread-safe and

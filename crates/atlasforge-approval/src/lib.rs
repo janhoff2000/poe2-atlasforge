@@ -15,7 +15,7 @@ pub use pipe::*;
 #[cfg(not(windows))]
 pub fn confirm(_: &SaveRequest) -> std::io::Result<Option<OnSaved>> {
     Err(std::io::Error::other(
-        "Open Atlasforge on Windows to approve saves.",
+        "Open Wraeforge on Windows to approve saves.",
     ))
 }
 

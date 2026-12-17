@@ -24,7 +24,7 @@ const screens = [
     label: "Passive tree",
     icon: Network,
     src: "/tree.webp",
-    alt: "A level 50 Worldcutter Duelist’s allocated passive path and character stats",
+    alt: "A level 61 Duelist’s allocated passive path and character stats",
     title: "Preview your next passive",
     copy: "Hover over a node to see how your stats would change. You can undo allocations and plan separate paths for each weapon set.",
     question: "Where should I spend my next three passive points?",
@@ -33,7 +33,7 @@ const screens = [
     label: "Overview",
     icon: House,
     src: "/home.webp",
-    alt: "Level 50 Worldcutter Duelist overview with equipment, skills and key passives",
+    alt: "Level 61 Duelist overview with equipment, skills and key passives",
     title: "Skills, gear and defences",
     copy: "Save a variant of your build, swap an item and compare the new stats with your original setup.",
     question: "How can I raise my cold resistance without losing damage?",
@@ -42,36 +42,40 @@ const screens = [
     label: "Optimize",
     icon: SlidersHorizontal,
     src: "/optimize.webp",
-    alt: "Three ranked support gem plans for Worldcutter compared by average hit",
+    alt: "Support gem search settings for Parry in Optimize",
     title: "Compare upgrades before applying them",
-    copy: "Choose a stat to improve. Atlasforge ranks passive paths and support gems so you can see what each plan changes.",
+    copy: "Choose a stat to improve. Wraeforge ranks passive paths and support gems so you can see what each plan changes.",
     question: "Which support gems would increase my average hit?",
   },
 ] as const;
 const questions = [
   [
-    "What can I optimize in Atlasforge for PoE2?",
-    "Atlasforge compares passive paths and support gems for your character. Pick a stat such as average hit, lock the gems you want to keep and review the ranked changes before applying a plan.",
+    "What happened to Atlasforge?",
+    "Atlasforge is now Wraeforge. It’s the same Path of Exile 2 planner. Older installers and your existing Documents folder may still use the Atlasforge name. Keep your saved builds in place.",
+  ],
+  [
+    "What can I optimize in Wraeforge for PoE2?",
+    "Wraeforge compares passive paths and support gems for your character. Pick a stat such as average hit, lock the gems you want to keep and review the ranked changes before applying a plan.",
   ],
   [
     "Can I use an AI assistant to plan my PoE2 build?",
-    "Yes. Open AI assistants in Atlasforge and connect a compatible client to the included MCP server. Ask it to compare upgrades for your saved character. The Path of Building engine calculates the stats. You can also use the planner without an AI assistant.",
+    "Yes. Open AI assistants in Wraeforge and connect a compatible client to the included MCP server. Ask it to compare upgrades for your saved character. The Path of Building engine calculates the stats. You can also use the planner without an AI assistant.",
   ],
   [
     "Can I use my Path of Building builds?",
-    "Yes. Open a PoB save, paste a build code or import a link. Atlasforge saves your edits separately so your original PoB file stays intact.",
+    "Yes. Open a PoB save, paste a build code or import a link. Wraeforge saves your edits separately so your original PoB file stays intact.",
   ],
   [
     "Do I need to install Path of Building?",
-    "No. The Windows installer includes the Path of Building Community engine for PoE 2. Atlasforge uses it to calculate your character stats.",
+    "No. The Windows installer includes the Path of Building Community engine for PoE 2. Wraeforge uses it to calculate your character stats.",
   ],
   [
-    "How do I install Atlasforge?",
-    "Select Download for Windows, then open the downloaded setup file and follow the instructions. You’ll need 64-bit Windows. Atlasforge checks for updates automatically.",
+    "How do I install Wraeforge?",
+    "Select Download for Windows, then open the downloaded setup file and follow the instructions. You’ll need 64-bit Windows. Wraeforge checks for updates automatically.",
   ],
   [
-    "Is Atlasforge free?",
-    "Yes. Atlasforge is free and open source under the MIT license. You can inspect the code, report issues and contribute on GitHub.",
+    "Is Wraeforge free?",
+    "Yes. Wraeforge is free and open source under the MIT license. You can inspect the code, report issues and contribute on GitHub.",
   ],
 ] as const;
 
@@ -141,7 +145,7 @@ function Brand() {
   return (
     <a className="brand" href="/">
       <img alt="" src="/atlasforge.svg" width="32" height="32" />
-      Atlasforge
+      Wraeforge
     </a>
   );
 }
@@ -245,7 +249,7 @@ function GuidePage({ guide }: { guide: Guide }) {
   return (
     <VStack as="article" className="wrap walkthrough" gap="xl" align="start">
       <a href="/#guides" className="back-link">
-        ← All Atlasforge guides
+        ← All Wraeforge guides
       </a>
       <Text as="h1">{guide.title}</Text>
       <Text className="lead">{guide.description}</Text>
@@ -273,10 +277,10 @@ function GuidePage({ guide }: { guide: Guide }) {
 function GuideLinks({ current }: { current: Guide | undefined }) {
   return (
     <VStack as="section" className="wrap guides" id="guides" gap="lg">
-      <Text as="h2">{current ? "More guides" : "Atlasforge guides"}</Text>
+      <Text as="h2">{current ? "More guides" : "Wraeforge guides"}</Text>
       {!current && (
         <Text>
-          Atlasforge is a free, open-source Path of Exile 2 build planner and optimizer for Windows.
+          Wraeforge is a free, open-source Path of Exile 2 build planner and optimizer for Windows.
           Import a PoB build, compare gear in separate variants and rank passive paths and support
           gems using the Path of Building Community engine. The included MCP server lets compatible
           AI assistants analyze your saved build and suggest upgrades.

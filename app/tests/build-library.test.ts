@@ -13,7 +13,7 @@ test("build labels keep the base class after ascending", () => {
 });
 
 test("a saved build can be found by class or ascendancy", () => {
-  const libraries = [{ source: "Atlasforge", dir: "", error: null, builds: [build] }];
+  const libraries = [{ source: "Wraeforge", dir: "", error: null, builds: [build] }];
   for (const query of ["duelist", "master at arms", "Duelist Master at Arms"]) {
     expect(filterLibraries(libraries, query)).toEqual(libraries);
   }

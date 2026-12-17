@@ -269,7 +269,7 @@ impl Server {
     }
 
     #[tool(
-        description = "List local Atlasforge and Path of Building saves. Use build_id to start a private draft."
+        description = "List local Wraeforge and Path of Building saves. Use build_id to start a private draft."
     )]
     async fn list_builds(&self) -> Reply {
         self.run(|_, s| {
@@ -441,7 +441,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Ask for approval in the open Atlasforge desktop app to update the original saved build in place. Only on explicit request. Refuses stale drafts. Continue editing the same draft_id after success."
+        description = "Ask for approval in the open Wraeforge desktop app to update the original saved build in place. Only on explicit request. Refuses stale drafts. Continue editing the same draft_id after success."
     )]
     async fn update_build(&self, Parameters(p): Parameters<Update>) -> Reply {
         self.run(move |_, s| {
@@ -452,14 +452,14 @@ impl Server {
     }
 
     #[tool(
-        description = "Request approval in the open Atlasforge desktop app to save this draft as a new Atlasforge build. Use update_build instead for approved in-place edits."
+        description = "Request approval in the open Wraeforge desktop app to save this draft as a new Wraeforge build. Use update_build instead for approved in-place edits."
     )]
     async fn save_build(&self, Parameters(p): Parameters<Save>) -> Reply {
         self.run(move |_, s| {
             let root = build_libraries()?
                 .into_iter()
-                .find(|l| l.source == "Atlasforge")
-                .ok_or("Atlasforge library unavailable")?
+                .find(|l| l.source == "Wraeforge")
+                .ok_or("Wraeforge library unavailable")?
                 .dir;
             let draft = s.draft(p.draft_id)?;
             let file = save::copy(&root, &p.name, draft, atlasforge_approval::confirm)?;

@@ -1,4 +1,4 @@
-export const siteName = "Atlasforge for PoE2";
+export const siteName = "Wraeforge for PoE2";
 export const repo = "https://github.com/janhoff2000/poe2-atlasforge";
 
 export const guides = [
@@ -6,9 +6,9 @@ export const guides = [
     path: "/poe2-build-optimizer/",
     title: "PoE2 build optimizer",
     description:
-      "Compare passive paths and support gems against your current Path of Exile 2 build. Review ranked changes in Atlasforge before applying them.",
+      "Compare passive paths and support gems against your current Path of Exile 2 build. Review ranked changes in Wraeforge before applying them.",
     image: "/optimize.webp",
-    alt: "Atlasforge comparing three upgrade plans for Worldcutter by average hit",
+    alt: "Wraeforge’s support gem optimizer configured for Parry",
     steps: [
       [
         "Set a baseline",
@@ -28,9 +28,9 @@ export const guides = [
     path: "/poe2-passive-tree-planner/",
     title: "PoE2 passive tree planner",
     description:
-      "Preview passive node effects, plan separate weapon sets and compare paths for your Path of Exile 2 character in Atlasforge.",
+      "Preview passive node effects, plan separate weapon sets and compare paths for your Path of Exile 2 character in Wraeforge.",
     image: "/tree.webp",
-    alt: "The allocated passive tree of a level 50 Worldcutter Duelist",
+    alt: "The allocated passive tree of a level 61 Duelist",
     steps: [
       [
         "Start from your character",
@@ -50,17 +50,17 @@ export const guides = [
     path: "/path-of-building-alternative/",
     title: "A Path of Building alternative for PoE2",
     description:
-      "Open PoB saves, links and build codes in Atlasforge for Windows. Keep the Path of Building Community calculation engine and try a different planning workflow.",
+      "Open PoB saves, links and build codes in Wraeforge for Windows. Keep the Path of Building Community calculation engine and try a different planning workflow.",
     image: "/home.webp",
-    alt: "Atlasforge overview of a Duelist’s equipment, skills, key passives and character stats",
+    alt: "Wraeforge overview of a Duelist’s equipment, skills, key passives and character stats",
     steps: [
       [
         "Bring your existing build",
-        "Atlasforge includes the Path of Building Community engine for Path of Exile 2. You can install Atlasforge on 64-bit Windows without a separate PoB installation. Choose Open build and select your save, paste a code or import a link.",
+        "Wraeforge includes the Path of Building Community engine for Path of Exile 2. You can install Wraeforge on 64-bit Windows without a separate PoB installation. Choose Open build and select your save, paste a code or import a link.",
       ],
       [
         "Try an upgrade safely",
-        "Atlasforge saves edits separately from the original PoB file. Duplicate your current variant, paste an item from the game and compare the stats. Check that the selected skill, buffs and enemy settings match when comparing with PoB.",
+        "Wraeforge saves edits separately from the original PoB file. Duplicate your current variant, paste an item from the game and compare the stats. Check that the selected skill, buffs and enemy settings match when comparing with PoB.",
       ],
       [
         "Share the result",
@@ -72,13 +72,13 @@ export const guides = [
     path: "/poe2-mcp-server/",
     title: "PoE2 MCP server for AI assistants",
     description:
-      "Connect an MCP-compatible AI assistant to Atlasforge on Windows and ask about your saved Path of Exile 2 build using Path of Building calculations.",
+      "Connect an MCP-compatible AI assistant to Wraeforge on Windows and ask about your saved Path of Exile 2 build using Path of Building calculations.",
     image: "/home.webp",
-    alt: "A saved Worldcutter build with the gear and skill stats you can ask about",
+    alt: "A level 61 Duelist build with the gear and skill stats you can ask about",
     steps: [
       [
         "Connect your assistant",
-        "Atlasforge includes a local Model Context Protocol (MCP) server. Save your character, open AI assistants in Atlasforge and follow the connection instructions for your MCP client. Use a client you trust with your build data.",
+        "Wraeforge includes a local Model Context Protocol (MCP) server. Save your character, open AI assistants in Wraeforge and follow the connection instructions for your MCP client. Use a client you trust with your build data.",
       ],
       [
         "Confirm the starting build",
@@ -86,7 +86,7 @@ export const guides = [
       ],
       [
         "Ask for a measured comparison",
-        "Try “How can I raise cold resistance without losing Worldcutter damage? Compare the current and proposed stats using Atlasforge.” Check the calculated values and item changes in the app before approving a save.",
+        "Try “How can I raise cold resistance without losing Worldcutter damage? Compare the current and proposed stats using Wraeforge.” Check the calculated values and item changes in the app before approving a save.",
       ],
     ],
   },
@@ -94,9 +94,9 @@ export const guides = [
     path: "/poe2-support-gem-optimizer/",
     title: "PoE2 support gem optimizer",
     description:
-      "Rank support gem combinations for your PoE2 skill. Lock essential gems, limit tiers and compare proposed swaps in Atlasforge.",
+      "Rank support gem combinations for your PoE2 skill. Lock essential gems, limit tiers and compare proposed swaps in Wraeforge.",
     image: "/optimize.webp",
-    alt: "Ranked Worldcutter support gem combinations and their proposed changes",
+    alt: "Support gem search options including socket limits and gem tiers",
     steps: [
       [
         "Choose the skill you actually use",

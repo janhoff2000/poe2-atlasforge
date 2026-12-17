@@ -125,7 +125,7 @@ const openScreen: Screen = {
   id: "open",
   label: "Open build",
   icon: FolderOpen,
-  about: "Open a saved build from Atlasforge or Path of Building, or paste a build code.",
+  about: "Open a saved build from Wraeforge or Path of Building, or paste a build code.",
 };
 const exportScreen: Screen = {
   id: "export",
@@ -458,7 +458,7 @@ function Sidebar({
           repeat this sidebar. Ctrl+K still opens it for keyboard users. */}
       <HStack paddingX="sm" align="baseline" gap="sm">
         <Text variant="headline" as="span">
-          Atlasforge
+          Wraeforge
         </Text>
         <Text as="span" variant="caption1" tone="secondary">v{version}</Text>
       </HStack>

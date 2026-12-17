@@ -1,4 +1,4 @@
-name: Atlasforge CI
+name: Wraeforge CI
 
 on:
   pull_request:

@@ -166,7 +166,7 @@ impl Engine {
     fn open_in(&mut self, source: DocumentSource, libraries: &[BuildLibrary]) -> Result<()> {
         let root = libraries
             .first()
-            .ok_or_else(|| Error::Io("Missing Atlasforge library".into()))?
+            .ok_or_else(|| Error::Io("Missing Wraeforge library".into()))?
             .dir
             .clone();
         let mut doc = Document {
@@ -335,7 +335,7 @@ mod tests {
         let docs = tempfile::tempdir().unwrap();
         let root = docs.path().to_owned();
         let library = |dir: &Path| BuildLibrary {
-            source: "Atlasforge".into(),
+            source: "Wraeforge".into(),
             dir: dir.into(),
             builds: list_saved_builds(dir).unwrap(),
             error: None,

@@ -66,10 +66,11 @@ pub fn build_libraries() -> Result<Vec<BuildLibrary>> {
 }
 
 fn libraries_in(documents: &Path) -> Vec<BuildLibrary> {
+    // Keep the original library path so upgrades find existing builds.
     let atlas = documents.join("Atlasforge").join("Builds");
     let pob = pob_path(documents);
     let created = fs::create_dir_all(&atlas);
-    let mut libraries = vec![library("Atlasforge", atlas, created)];
+    let mut libraries = vec![library("Wraeforge", atlas, created)];
     let exists = pob.try_exists();
     if matches!(exists, Ok(false)) {
         return libraries;
@@ -189,6 +190,7 @@ mod tests {
         let pob = docs.join("Path of Building (PoE2)");
         let initial = libraries_in(&docs);
         assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].source, "Wraeforge");
         assert!(atlas.is_dir());
         fs::create_dir_all(pob.join("Builds")).unwrap();
         fs::write(atlas.join("Same.XML"), "<Build level=\"1\"/>").unwrap();

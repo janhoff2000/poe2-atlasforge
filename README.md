@@ -1,18 +1,20 @@
-# Atlasforge for PoE2
+# Wraeforge for PoE2
 
-[Atlasforge](https://atlasforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
+Formerly **Atlasforge**. Existing builds stay in `Documents\Atlasforge\Builds`. Older Windows releases still use the Atlasforge name.
+
+[Wraeforge](https://atlasforge.jandavidhoffmann.com/) is a free, open-source **Path of Exile 2 build planner and optimizer for Windows**. Import a PoB build, compare gear and rank passive paths and support gems with the Path of Building Community engine.
 
 **[Download for Windows x64](https://github.com/janhoff2000/poe2-atlasforge/releases/latest)** · [PoE2 build guides](https://atlasforge.jandavidhoffmann.com/#guides) · [Report a bug or suggest a feature](https://github.com/janhoff2000/poe2-atlasforge/issues/new/choose) · [Contribute](CONTRIBUTING.md)
 
-![Level 50 Worldcutter Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
+![Level 61 Duelist overview with equipment, skills, key passives and character stats](website/public/home.webp)
 
-Atlasforge includes an **[MCP server for AI assistants](https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/)**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
+Wraeforge includes an **[MCP server for AI assistants](https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/)**. Open **AI assistants** to connect your go-to assistant, then ask questions about your saved build, like “How can I improve my cold resistance without losing Worldcutter damage?”
 
 ## Getting started
 
-Download the file ending in `-setup.exe`. Atlasforge includes the [Path of Building for PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) calculation engine.
+Download the file ending in `-setup.exe`. Wraeforge includes the [Path of Building for PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) calculation engine.
 
-Select **Create build** to start fresh or **Open build** to load a save, PoB code or link. Atlasforge autosaves your edits and keeps original PoB saves intact.
+Select **Create build** to start fresh or **Open build** to load a save, PoB code or link. Wraeforge autosaves your edits and keeps original PoB saves intact.
 
 ## One build, multiple variants
 
@@ -37,18 +39,18 @@ Set guide levels such as **1–20** and **21–40** to combine compatible stages
 
 ## Plan your next upgrade
 
-![Worldcutter Duelist’s allocated passive path with character stats on the right](website/public/tree.webp)
+![A Duelist’s allocated passive path with character stats on the right](website/public/tree.webp)
 
 Hover over a passive to preview how it would change your stats before spending a point.
 
-![Optimize comparing three support gem plans for Worldcutter by average hit](website/public/optimize.webp)
+![Support gem search settings for Parry in Optimize](website/public/optimize.webp)
 
 Compare ranked plans with your current build and review the exact gem changes before applying one.
 
-Atlasforge checks for updates automatically. You can also select **Check for updates** in the sidebar.
+Wraeforge checks for updates automatically. You can also select **Check for updates** in the sidebar.
 
 ---
 
-Atlasforge is in early development and is not affiliated with Grinding Gear Games or the Path of Building Community.
+Wraeforge is in early development and is not affiliated with Grinding Gear Games or the Path of Building Community.
 
 [MIT license](LICENSE) · [Third-party credits and licenses](THIRD_PARTY.md)
