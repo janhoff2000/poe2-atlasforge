@@ -30,6 +30,11 @@ test.describe("crawlable pages", () => {
       );
       const title = await page.title();
       expect(title).toContain("Atlasforge");
+      expect(title).toContain("PoE2");
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
+        "content",
+        "Atlasforge for PoE2",
+      );
       titles.add(title);
       const description = await page.locator('meta[name="description"]').getAttribute("content");
       expect(description).toBeTruthy();
@@ -38,11 +43,25 @@ test.describe("crawlable pages", () => {
         const schema = JSON.parse(
           await page.locator('script[type="application/ld+json"]').innerText(),
         );
-        expect(schema).toMatchObject({
-          "@type": "SoftwareApplication",
-          name: "Atlasforge",
-          offers: { price: 0 },
-        });
+        await expect(page.locator("h1")).toHaveText("Atlasforge for PoE2");
+        expect(schema["@graph"]).toContainEqual(
+          expect.objectContaining({
+            "@type": "WebSite",
+            name: "Atlasforge for PoE2",
+            url: origin + "/",
+            about: { "@id": origin + "/#software" },
+          }),
+        );
+        expect(schema["@graph"]).toContainEqual(
+          expect.objectContaining({
+            "@id": origin + "/#software",
+            alternateName: "Atlasforge for PoE2",
+            sameAs: "https://github.com/janhoff2000/poe2-atlasforge",
+            "@type": "SoftwareApplication",
+            name: "Atlasforge",
+            offers: expect.objectContaining({ price: 0 }),
+          }),
+        );
         for (const guide of guides)
           await expect(page.locator('#guides a[href="' + guide.path + '"]')).toBeVisible();
       } else {

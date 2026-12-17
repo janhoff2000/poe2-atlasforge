@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { HStack, VStack } from "@/components/ui/layout";
 import { Text } from "@/components/ui/text";
 
-import { guides, repo, type Guide } from "./guides";
+import { guides, repo, siteName, type Guide } from "./guides";
 const download = "/download";
 const screens = [
   {
@@ -49,6 +49,14 @@ const screens = [
   },
 ] as const;
 const questions = [
+  [
+    "What can I optimize in Atlasforge for PoE2?",
+    "Atlasforge compares passive paths and support gems for your character. Pick a stat such as average hit, lock the gems you want to keep and review the ranked changes before applying a plan.",
+  ],
+  [
+    "Can I use an AI assistant to plan my PoE2 build?",
+    "Yes. Open AI assistants in Atlasforge and connect a compatible client to the included MCP server. Ask it to compare upgrades for your saved character. The Path of Building engine calculates the stats. You can also use the planner without an AI assistant.",
+  ],
   [
     "Can I use my Path of Building builds?",
     "Yes. Open a PoB save, paste a build code or import a link. Atlasforge saves your edits separately so your original PoB file stays intact.",
@@ -312,17 +320,12 @@ export function App({ guide }: { guide: Guide | undefined }) {
           <GuidePage guide={guide} />
         ) : (
           <>
-            {" "}
             <Flight>
               <VStack className="wrap intro" align="start">
-                <Text as="h1">
-                  Plan your next
-                  <br />
-                  Path of Exile 2 build.
-                </Text>
+                <Text as="h1">{siteName}</Text>
                 <Text className="lead">
-                  Atlasforge ranks passive paths and support gems for your PoE2 build using the Path
-                  of Building engine.
+                  Plan your Path of Exile 2 build, compare gear and rank upgrades with the Path of
+                  Building engine.
                 </Text>
                 <HStack gap="lg" className="actions" wrap>
                   <Button asChild size="lg" className="primary">

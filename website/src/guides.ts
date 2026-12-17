@@ -1,3 +1,4 @@
+export const siteName = "Atlasforge for PoE2";
 export const repo = "https://github.com/janhoff2000/poe2-atlasforge";
 
 export const guides = [
