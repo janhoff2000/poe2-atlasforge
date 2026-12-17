@@ -7,7 +7,7 @@ use draft::{Change, Draft, Original};
 use inspect::View;
 use rmcp::{
     handler::server::wrapper::Parameters,
-    model::{ServerCapabilities, ServerConfig},
+    model::{Implementation, ServerCapabilities, ServerConfig},
     tool, tool_router, ServerHandler, ServiceExt,
 };
 use schemars::{generate::SchemaSettings, JsonSchema};
@@ -483,6 +483,11 @@ impl Server {
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(
+                Implementation::new("wraeforge", env!("CARGO_PKG_VERSION"))
+                    .with_title("Wraeforge for PoE2")
+                    .with_website_url("https://atlasforge.jandavidhoffmann.com/poe2-mcp-server/"),
+            )
             .with_instructions(include_str!("instructions.txt"))
     }
 }

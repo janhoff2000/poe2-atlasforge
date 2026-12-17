@@ -29,10 +29,12 @@ fn plan_and_compare_without_touching_saves() {
         assert!(response["error"].is_null(), "{response}");
         response["result"].clone()
     };
-    request(
+    let init = request(
         "initialize",
         json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}),
     );
+    assert_eq!(init["serverInfo"]["name"], "wraeforge");
+    assert_eq!(init["serverInfo"]["title"], "Wraeforge for PoE2");
     request("notifications/initialized", json!({}));
     let tools = request("tools/list", json!({}));
     assert!(tools["tools"]
