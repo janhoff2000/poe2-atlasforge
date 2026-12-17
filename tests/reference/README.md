@@ -2,7 +2,7 @@
 
 Each `.xml` file here is a build saved by the real Path of Building (PoE2) app.
 PoB stores its own calculated results inside the file (`<PlayerStat>` entries),
-and `cargo test -p atlasforge-core --release` checks that Wraeforge's embedded
+and `cargo test -p wraeforge-core --release` checks that Wraeforge's embedded
 engine produces the same numbers.
 
 ## Adding a build

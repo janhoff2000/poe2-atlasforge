@@ -28,6 +28,6 @@ Each test pastes the build code from `app/e2e/duelist.pob` through **Paste build
 
 ## Where the engine runs
 
-Before Vite starts, the Rust example `browser_fixture` imports the code with `Engine::load_build_code`, calculates the build, allocates the passive, and verifies Undo restores the original nodes. It records those responses, the tree layout, skills, equipment and gem icons under `app/node_modules/.cache/atlasforge`. It never saves a build in the user library.
+Before Vite starts, the Rust example `browser_fixture` imports the code with `Engine::load_build_code`, calculates the build, allocates the passive, and verifies Undo restores the original nodes. It records those responses, the tree layout, skills, equipment and gem icons under `app/node_modules/.cache/wraeforge`. It never saves a build in the user library.
 
 Only the review Vite configuration loads the Tauri IPC mock. Each page replays the recorded results for this code and the tested node. The tree and portrait use artwork from the pinned PoB submodule. Arbitrary imports, other tree edits, native persistence and running optimizer searches need separate testing with the desktop app.

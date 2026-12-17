@@ -7,13 +7,13 @@ mod export;
 mod updates;
 
 use gem_icons::IconError;
-use atlasforge_core::DocumentSource;
+use wraeforge_core::DocumentSource;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 
-use atlasforge_core::{
+use wraeforge_core::{
     Attribute, BuildLibrary, BuildStats, Engine, EngineConfig, EngineHandle, GemInfo, GemOptions, GemRanking, GemRef, GemTooltip, ItemEdit, ItemRef, ItemTooltip, Items, NodeChoice, NodePreview,
     Calculations, ConfigEdit, Configuration, SkillEdit, Skills, StatChange, TreeAllocation, TreeLayout,
 };
@@ -24,8 +24,8 @@ use tauri::State;
 /// What every calculating command returns to the UI.
 #[derive(Serialize, specta::Type)]
 struct CalcResult {
-    variants: Vec<atlasforge_core::BuildVariant>,
-    notes: Vec<atlasforge_core::BuildNote>,
+    variants: Vec<wraeforge_core::BuildVariant>,
+    notes: Vec<wraeforge_core::BuildNote>,
     build_name: String,
     build_path: Option<PathBuf>,
     stats: BuildStats,
@@ -45,19 +45,19 @@ struct NodeClick {
 }
 
 impl CalcResult {
-    fn after_edit(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
+    fn after_edit(engine: &mut Engine, started: Instant) -> wraeforge_core::Result<Self> {
         engine.autosave()?;
         Self::read(engine, started)
     }
 
-    fn read(engine: &mut Engine, started: Instant) -> atlasforge_core::Result<Self> {
+    fn read(engine: &mut Engine, started: Instant) -> wraeforge_core::Result<Self> {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         Ok(CalcResult { variants: engine.variants()?, notes: engine.notes()?, build_name: engine.document_name()?, build_path: engine.document_path().map(Path::to_owned), stats: engine.stats()?, allocation: engine.tree_allocation()?, elapsed_ms })
     }
 }
 
-fn user_error(error: atlasforge_core::Error) -> String {
-    use atlasforge_core::Error;
+fn user_error(error: wraeforge_core::Error) -> String {
+    use wraeforge_core::Error;
     match error {
         Error::Lua(message) => {
             eprintln!("{message}");
@@ -78,7 +78,7 @@ fn user_error(error: atlasforge_core::Error) -> String {
 async fn blocking<T, F>(work: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce() -> atlasforge_core::Result<T> + Send + 'static,
+    F: FnOnce() -> wraeforge_core::Result<T> + Send + 'static,
 {
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?.map_err(user_error)
 }
@@ -87,7 +87,7 @@ where
 async fn run<T, F>(engine: &EngineHandle, action: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce(&mut Engine) -> atlasforge_core::Result<T> + Send + 'static,
+    F: FnOnce(&mut Engine) -> wraeforge_core::Result<T> + Send + 'static,
 {
     let engine = engine.clone();
     blocking(move || engine.call(action)).await
@@ -96,7 +96,7 @@ where
 /// Runs an engine action and returns the recalculated build.
 async fn calculate<F>(engine: &EngineHandle, action: F) -> Result<CalcResult, String>
 where
-    F: FnOnce(&mut Engine) -> atlasforge_core::Result<()> + Send + 'static,
+    F: FnOnce(&mut Engine) -> wraeforge_core::Result<()> + Send + 'static,
 {
     run(engine, move |engine| {
         let started = Instant::now();
@@ -107,12 +107,12 @@ where
 }
 
 #[tauri::command]
-async fn edit_variant(engine: State<'_, EngineHandle>, edit: atlasforge_core::VariantEdit) -> Result<CalcResult, String> {
+async fn edit_variant(engine: State<'_, EngineHandle>, edit: wraeforge_core::VariantEdit) -> Result<CalcResult, String> {
     calculate(&engine, move |engine| engine.edit_variant(&edit)).await
 }
 
 #[tauri::command]
-async fn edit_note(engine: State<'_, EngineHandle>, target: atlasforge_core::NoteTarget, text: String) -> Result<CalcResult, String> {
+async fn edit_note(engine: State<'_, EngineHandle>, target: wraeforge_core::NoteTarget, text: String) -> Result<CalcResult, String> {
     calculate(&engine, move |engine| engine.edit_note(&target, &text)).await
 }
 
@@ -128,7 +128,7 @@ async fn open_document(engine: &EngineHandle, source: DocumentSource) -> Result<
 struct SearchState(Mutex<Option<(String, Arc<AtomicBool>)>>);
 
 #[tauri::command]
-async fn optimize(engine: State<'_, EngineHandle>, search: State<'_, SearchState>, token: String, request: atlasforge_core::SearchRequest) -> Result<atlasforge_core::SearchResult, String> {
+async fn optimize(engine: State<'_, EngineHandle>, search: State<'_, SearchState>, token: String, request: wraeforge_core::SearchRequest) -> Result<wraeforge_core::SearchResult, String> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut current = search.0.lock().map_err(|e| e.to_string())?;
@@ -181,7 +181,7 @@ async fn load_build(engine: State<'_, EngineHandle>, code: String) -> Result<Cal
 
 #[tauri::command]
 async fn build_libraries() -> Result<Vec<BuildLibrary>, String> {
-    blocking(atlasforge_core::build_libraries).await
+    blocking(wraeforge_core::build_libraries).await
 }
 
 #[tauri::command]
@@ -197,17 +197,17 @@ async fn rename_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: 
 #[tauri::command]
 async fn recycle_build(engine: State<'_, EngineHandle>, path: PathBuf, modified: Option<u64>) -> Result<bool, String> {
     run(&engine, move |engine| {
-        let libraries = atlasforge_core::build_libraries()?;
+        let libraries = wraeforge_core::build_libraries()?;
         let file = libraries.iter().find_map(|library| library.listed_file(&path, modified))
-            .ok_or_else(|| atlasforge_core::Error::Io("The build changed or moved. Refresh the list and try again.".into()))?;
-        trash::delete(file).map_err(|error| atlasforge_core::Error::Io(error.to_string()))?;
+            .ok_or_else(|| wraeforge_core::Error::Io("The build changed or moved. Refresh the list and try again.".into()))?;
+        trash::delete(file).map_err(|error| wraeforge_core::Error::Io(error.to_string()))?;
         Ok(engine.close_if_open(file))
     }).await
 }
 
 #[tauri::command]
-async fn compare(engine: State<'_, EngineHandle>, view: String, edit: atlasforge_core::CompareEdit) -> Result<(atlasforge_core::Comparison, Option<CalcResult>), String> {
-    use atlasforge_core::CompareEdit::*;
+async fn compare(engine: State<'_, EngineHandle>, view: String, edit: wraeforge_core::CompareEdit) -> Result<(wraeforge_core::Comparison, Option<CalcResult>), String> {
+    use wraeforge_core::CompareEdit::*;
     run(&engine, move |engine| {
         let started = Instant::now();
         let changed = match &edit {
@@ -244,7 +244,7 @@ fn open_trade_search(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, preset: atlasforge_core::TradePreset, filters: Vec<atlasforge_core::TradeFilter>) -> Result<atlasforge_core::TradeSearch, String> {
+async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, preset: wraeforge_core::TradePreset, filters: Vec<wraeforge_core::TradeFilter>) -> Result<wraeforge_core::TradeSearch, String> {
     run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, Some(preset), &filters)).await
 }
 
@@ -296,8 +296,8 @@ async fn party_exports(engine: State<'_, EngineHandle>, code: String) -> Result<
 }
 
 #[tauri::command]
-async fn party(engine: State<'_, EngineHandle>, edit: atlasforge_core::PartyEdit) -> Result<(atlasforge_core::Party, Option<CalcResult>), String> {
-    use atlasforge_core::PartyEdit;
+async fn party(engine: State<'_, EngineHandle>, edit: wraeforge_core::PartyEdit) -> Result<(wraeforge_core::Party, Option<CalcResult>), String> {
+    use wraeforge_core::PartyEdit;
     run(&engine, move |engine| {
         let started = Instant::now();
         let changed = !matches!(edit, PartyEdit::Read);
@@ -399,17 +399,17 @@ async fn item_bases(
 }
 
 #[tauri::command]
-async fn item_draft(engine: State<'_, EngineHandle>, draft: atlasforge_core::ItemDraft) -> Result<atlasforge_core::ItemPreview, String> {
+async fn item_draft(engine: State<'_, EngineHandle>, draft: wraeforge_core::ItemDraft) -> Result<wraeforge_core::ItemPreview, String> {
     run(&engine, move |engine| engine.item_draft(&draft)).await
 }
 
 #[tauri::command]
-async fn rank_runes(engine: State<'_, EngineHandle>, draft: atlasforge_core::ItemDraft, index: u32, sort: String) -> Result<Vec<String>, String> {
+async fn rank_runes(engine: State<'_, EngineHandle>, draft: wraeforge_core::ItemDraft, index: u32, sort: String) -> Result<Vec<String>, String> {
     run(&engine, move |engine| engine.rank_runes(&draft, index, &sort)).await
 }
 
 #[tauri::command]
-async fn item_catalog(engine: State<'_, EngineHandle>, slot: String, rare: bool, sort: String) -> Result<Vec<atlasforge_core::CatalogItem>, String> {
+async fn item_catalog(engine: State<'_, EngineHandle>, slot: String, rare: bool, sort: String) -> Result<Vec<wraeforge_core::CatalogItem>, String> {
     run(&engine, move |engine| engine.item_catalog(&slot, rare, &sort)).await
 }
 
@@ -619,7 +619,7 @@ fn desktop_engine_config() -> EngineConfig {
     if cfg!(dev) {
         return EngineConfig::default();
     }
-    EngineConfig::new(atlasforge_core::installed_engine_dir(&updates::app_dir()))
+    EngineConfig::new(wraeforge_core::installed_engine_dir(&updates::app_dir()))
 }
 
 fn main() {

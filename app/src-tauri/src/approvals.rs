@@ -1,4 +1,4 @@
-use atlasforge_approval::SaveRequest;
+use wraeforge_approval::SaveRequest;
 use serde::Serialize;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{ipc::Channel, State};
@@ -52,7 +52,7 @@ pub async fn watch_saves(
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let listener = atlasforge_approval::Listener::start().map_err(|e| e.to_string())?;
+        let listener = wraeforge_approval::Listener::start().map_err(|e| e.to_string())?;
         let mut task = state.task.lock().unwrap();
         if let Some(old) = task.replace(tauri::async_runtime::spawn(serve(
             window, channel, listener,
@@ -69,7 +69,7 @@ pub async fn watch_saves(
 async fn serve(
     window: tauri::Window,
     channel: Channel<Option<Prompt>>,
-    mut listener: atlasforge_approval::Listener,
+    mut listener: wraeforge_approval::Listener,
 ) {
     use std::sync::atomic::{AtomicU32, Ordering};
     use tauri::Manager;

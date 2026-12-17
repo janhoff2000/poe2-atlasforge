@@ -16,7 +16,7 @@ const path = (params.file_path ?? params.notebook_path ?? "").replaceAll("\\", "
 if (/(^|\/)engine\/pob2\//.test(path)) {
   refuse(
     "engine/pob2 is upstream Path of Building and is never edited. Reach PoB internals from " +
-      "crates/atlasforge-core/lua/api.lua instead; fixes to PoB itself go upstream as a pull request.",
+      "crates/wraeforge-core/lua/api.lua instead; fixes to PoB itself go upstream as a pull request.",
   );
 }
 

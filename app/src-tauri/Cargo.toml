@@ -1,22 +1,28 @@
 [package]
-name = "atlasforge-app"
+name = "wraeforge-app"
+default-run = "atlasforge-app"
 description = "PoE2 Wraeforge desktop app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+# Preserve existing Windows shortcuts and the in-place updater target.
+[[bin]]
+name = "atlasforge-app"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-atlasforge-approval = { path = "../../crates/atlasforge-approval", features = ["specta"] }
+wraeforge-approval = { path = "../../crates/wraeforge-approval", features = ["specta"] }
 tokio = { version = "1", features = ["sync"] }
 tempfile = "3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
-atlasforge-core = { path = "../../crates/atlasforge-core", features = ["specta"] }
+wraeforge-core = { path = "../../crates/wraeforge-core", features = ["specta"] }
 zstd = "0.14.5"
 png = "0.18.1"
 texture2ddecoder = "0.1.2"

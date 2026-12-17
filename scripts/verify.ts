@@ -52,7 +52,7 @@ const checks: Check[] = [
       return output
         ? `engine/pob2 is upstream Path of Building and must stay unmodified:\n${output}\n` +
             "Undo these changes (git -C engine/pob2 checkout -- . && git -C engine/pob2 clean -fd). " +
-            "Reach PoB internals from crates/atlasforge-core/lua/api.lua instead; fixes to PoB itself go upstream as a pull request."
+            "Reach PoB internals from crates/wraeforge-core/lua/api.lua instead; fixes to PoB itself go upstream as a pull request."
         : null;
     },
   },

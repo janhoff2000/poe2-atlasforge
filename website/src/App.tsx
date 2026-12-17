@@ -144,7 +144,7 @@ function Question({ question, answer }: { question: string; answer: string }) {
 function Brand() {
   return (
     <a className="brand" href="/">
-      <img alt="" src="/atlasforge.svg" width="32" height="32" />
+      <img alt="" src="/wraeforge.svg" width="32" height="32" />
       Wraeforge
     </a>
   );

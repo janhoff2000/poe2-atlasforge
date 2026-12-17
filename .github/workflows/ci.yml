@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: atlasforge-ci-${{ github.event.pull_request.number || github.ref }}
+  group: wraeforge-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -53,6 +53,6 @@ jobs:
       - run: bun x playwright install --with-deps chromium
         working-directory: app
       # Keep the first Rust compilation outside Playwright's server startup timeout.
-      - run: cargo build --locked -p atlasforge-core --example browser_fixture
+      - run: cargo build --locked -p wraeforge-core --example browser_fixture
       - run: bun run smoke
         working-directory: app

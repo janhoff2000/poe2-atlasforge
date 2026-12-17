@@ -24,13 +24,14 @@ if (process.env.GITHUB_REF_TYPE === "tag" && process.env.GITHUB_REF_NAME !== "v"
   throw new Error("The release tag must match v" + version);
 
 mkdirSync(output, { recursive: true });
-const mcp = Bun.spawnSync(["cargo", "build", "--locked", "--release", "-p", "atlasforge-mcp"], {
+const mcp = Bun.spawnSync(["cargo", "build", "--locked", "--release", "-p", "wraeforge-mcp"], {
   cwd: root, stdout: "inherit", stderr: "inherit",
 });
 if (!mcp.success) throw new Error("Could not build the Wraeforge MCP server.");
 const sidecars = join(root, "target/sidecars");
 mkdirSync(sidecars, { recursive: true });
-copyFileSync(join(release, "atlasforge-mcp.exe"), join(sidecars, "atlasforge-mcp-x86_64-pc-windows-msvc.exe"));
+// Keep the installed filename stable for existing assistant configurations.
+copyFileSync(join(release, "wraeforge-mcp.exe"), join(sidecars, "atlasforge-mcp-x86_64-pc-windows-msvc.exe"));
 const externalBin = ["../../target/sidecars/atlasforge-mcp"];
 tauri("build", "--config", JSON.stringify({ bundle: { externalBin } }));
 const setup = join(output, setupName(version));

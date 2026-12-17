@@ -1,5 +1,5 @@
 {
-  "name": "atlasforge-website",
+  "name": "wraeforge-website",
   "packageManager": "bun@1.4.5",
   "private": true,
   "type": "module",

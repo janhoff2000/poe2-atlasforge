@@ -24,8 +24,8 @@ In PowerShell, replace YOUR-USERNAME with your GitHub handle and choose a branch
 that describes the change.
 
 ```powershell
-git clone --branch dev --recurse-submodules https://github.com/YOUR-USERNAME/poe2-atlasforge.git
-cd poe2-atlasforge
+git clone --branch dev --recurse-submodules https://github.com/YOUR-USERNAME/poe2-atlasforge.git wraeforge
+cd wraeforge
 git remote add upstream https://github.com/janhoff2000/poe2-atlasforge.git
 git switch -c fix/tree-search
 rustup component add clippy
@@ -42,7 +42,7 @@ branches to load the pinned engine version.
 
 - Keep game calculations in the PoB engine. Send changes to `engine/pob2` to
   [PoB upstream](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
-  Wraeforge's Lua integration lives in `crates/atlasforge-core/lua/api.lua`.
+  Wraeforge's Lua integration lives in `crates/wraeforge-core/lua/api.lua`.
 - Keep UI code in `app/src/`. Use the existing layout and text components.
   Edit Rust command types at their source. The `bindings_are_current` test regenerates
   `app/src/bindings.ts`. Review the generated diff and rerun verification.

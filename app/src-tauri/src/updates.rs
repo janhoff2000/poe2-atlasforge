@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use atlasforge_core::{engine_snapshot as snapshot, installed_engine_dir as engine_dir, EngineHandle};
+use wraeforge_core::{engine_snapshot as snapshot, installed_engine_dir as engine_dir, EngineHandle};
 use reqwest::{header::RANGE, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

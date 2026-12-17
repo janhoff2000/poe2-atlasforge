@@ -1,11 +1,11 @@
 {
-  "name": "atlasforge",
+  "name": "wraeforge",
   "private": true,
   "version": "0.1.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "review": "cargo run --locked -p atlasforge-core --example browser_fixture && vite --config e2e/review.config.ts --strictPort --bypass-lock",
+    "review": "cargo run --locked -p wraeforge-core --example browser_fixture && vite --config e2e/review.config.ts --strictPort --bypass-lock",
     "smoke": "playwright test --config playwright.config.ts",
     "smoke:optimize": "bun run smoke --grep Refine",
     "build": "tsc && vite build",
