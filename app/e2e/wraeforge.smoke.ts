@@ -106,6 +106,10 @@ test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   await expect(dialog.getByLabel("+145 to maximum Life max")).toHaveValue("145");
   await dialog.getByRole("radio", { name: "Budget" }).click();
   await expect(dialog.getByLabel("Max price (Exalted Orbs) max")).toHaveValue("10");
+  await expect(dialog.getByRole("columnheader")).toHaveText(["Equipped item", "Search min", "Search max"]);
+  const life = dialog.getByRole("row").filter({ hasText: "+145 to maximum Life" });
+  await expect(life.getByRole("cell").nth(1).getByRole("spinbutton")).toHaveValue("87");
+  await expect(dialog.getByRole("row").filter({ hasText: "Max price" }).getByRole("cell").nth(2).getByRole("spinbutton")).toHaveValue("10");
   await expect(base).not.toBeChecked();
   await expect(open).toBeEnabled();
   await expect(open).toBeInViewport({ ratio: 1 });
