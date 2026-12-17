@@ -81,7 +81,12 @@ export function Flight({ children }: { children: ReactNode }) {
         video.currentTime = target;
     }
     const draw = () => {
-      if (!main.classList.contains("animated")) return;
+      if (!main.classList.contains("animated")) {
+        if (!motion.matches || video.error || video.readyState < 2) return;
+        // Don't push the features away once they occupy most of the viewport.
+        if (track.getBoundingClientRect().bottom < innerHeight / 2) return;
+        main.classList.add("animated");
+      }
       const { top, height } = track.getBoundingClientRect();
       const p = ramp(-top, 0, height - stage.offsetHeight);
       target = ramp(p, 0, 0.81) * Math.max(0, video.duration - 1 / 24);
@@ -94,13 +99,6 @@ export function Flight({ children }: { children: ReactNode }) {
       main.style.setProperty("--trail", String(ramp(p, 0.82, 0.99)));
       main.style.setProperty("--zoom", String(1 + 0.85 * (1 - ramp(p, 0.8, 1))));
       main.style.setProperty("--glow", String(ramp(p, 0.78, 0.85) * (1 - ramp(p, 0.985, 1))));
-    };
-    const activate = () => {
-      if (!motion.matches || video.error || video.readyState < 2) return;
-      // Avoid inserting scroll distance after someone has scrolled past the poster.
-      if (!main.classList.contains("animated") && track.getBoundingClientRect().top < 0) return;
-      main.classList.add("animated");
-      draw();
     };
     const reset = () => {
       main.classList.remove("animated");
@@ -116,7 +114,7 @@ export function Flight({ children }: { children: ReactNode }) {
         video.load();
       }
     };
-    video.addEventListener("loadeddata", activate);
+    video.addEventListener("loadeddata", draw);
     video.addEventListener("seeked", seek);
     video.addEventListener("error", reset);
     motion.addEventListener("change", configure);
@@ -127,7 +125,7 @@ export function Flight({ children }: { children: ReactNode }) {
       motion.removeEventListener("change", configure);
       window.removeEventListener("scroll", draw);
       window.removeEventListener("resize", draw);
-      video.removeEventListener("loadeddata", activate);
+      video.removeEventListener("loadeddata", draw);
       video.removeEventListener("seeked", seek);
       video.removeEventListener("error", reset);
     };
