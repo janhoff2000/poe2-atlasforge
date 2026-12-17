@@ -102,6 +102,11 @@ impl Engine {
         Ok(self.lua.from_value(value)?)
     }
 
+    pub fn regex_affixes(&mut self, base: &str, similar: bool) -> Result<crate::RegexAffixes> {
+        let value: Value = self.call("af_regex_affixes", (base, similar))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
     pub fn item_bases(&mut self, slot: Option<&str>) -> Result<Vec<String>> {
         let value: Value = self.call("af_item_bases", slot)?;
         Ok(self.lua.from_value(value)?)
@@ -116,6 +121,20 @@ impl Engine {
     pub fn rank_runes(&mut self, draft: &crate::ItemDraft, index: u32, sort: &str) -> Result<Vec<String>> {
         let draft = self.lua.to_value(draft)?;
         let value: Value = self.call("af_rank_runes", (draft, index, sort))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn compare_drop(&mut self, text: &str) -> Result<crate::DropComparison> {
+        let value: Value = self.call("af_compare_drop", text)?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn item_stat_gains(&mut self, slot: &str, sort: &str) -> Result<crate::ItemAdvice> {
+        self.item_stat_gains_for_base(slot, sort, None)
+    }
+
+    pub fn item_stat_gains_for_base(&mut self, slot: &str, sort: &str, base: Option<&str>) -> Result<crate::ItemAdvice> {
+        let value: Value = self.call("af_item_stat_gains", (slot, sort, base))?;
         Ok(self.lua.from_value(value)?)
     }
 
@@ -337,6 +356,11 @@ impl Engine {
 
     pub fn comparison_search(&self, query: &str) -> Result<Vec<u32>> {
         let value: Value = self.call("af_search_nodes", (query, true))?;
+        Ok(self.lua.from_value(value)?)
+    }
+
+    pub fn price_check(&self, text: &str, league: &str, status: u32, preset: crate::TradePreset, filters: &[crate::TradeFilter]) -> Result<crate::TradeSearch> {
+        let value: Value = self.call("af_trade_search", (false, "", league, status, self.lua.to_value(filters)?, self.lua.to_value(&preset)?, text))?;
         Ok(self.lua.from_value(value)?)
     }
 

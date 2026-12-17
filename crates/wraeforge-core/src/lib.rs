@@ -19,7 +19,7 @@ mod configuration;
 pub use configuration::*;
 mod crafting;
 pub use crafting::*;
-pub use items::CatalogItem;
+pub use items::{CatalogItem, DropComparison, DropOption, ItemAdvice, ItemMetric, ItemStatGain};
 mod engine;
 mod export;
 pub use export::*;

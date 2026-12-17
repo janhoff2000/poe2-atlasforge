@@ -9,40 +9,49 @@ import { DataTable } from "@/components/ui/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Text } from "@/components/ui/text";
-import { openTradeSearch, tradeSearch, type TradePreset } from "@/engine";
+import { openTradeSearch, priceCheck, tradeSearch, type TradePreset } from "@/engine";
+import { LeagueInput } from "./LeagueInput";
 import { useEngine } from "@/use-engine";
 import { Choice } from "./Controls";
 
 type Filters = Awaited<ReturnType<typeof tradeSearch>>["filters"];
 
-const presets: TradePreset[] = ["Exact", "Similar", "Budget"];
+const buyPresets: TradePreset[] = ["Exact", "Similar", "Budget"];
+const pricePresets: TradePreset[] = ["Exact", "Comparable", "Similar"];
 
 const presetHints = new Map<string, string>([
+  ["Comparable", "Keeps the base and matches all selected rolls within 15%. Uncheck less important modifiers if there are too few listings."],
   ["Exact", "Keeps the base and sets both limits to each supported roll. Extra modifiers are allowed."],
   ["Similar", "Allows other bases and lowers minimums by 25%. Match two selected modifiers, or one if only one is selected. Uniques start with a name search."],
   ["Budget", "Allows other bases and lowers minimums by 40%. Match any one selected modifier. Uniques start with a name search. Change the 10 Exalted Orbs cap to suit your budget."],
 ]);
 
-function TradeForm({ slot, other }: { slot: string; other: boolean }) {
-  const [preset, setPreset] = useState<TradePreset>("Similar");
-  const [league, setLeague] = useState("Standard");
+type TradeSource = { slot: string; other: boolean; text?: never } | { text: string; slot?: never; other?: never };
+
+export function TradeForm({ slot, other, text }: TradeSource) {
+  const presets = text ? pricePresets : buyPresets;
+  const [preset, setPreset] = useState<TradePreset>(text ? "Comparable" : "Similar");
+  const [league, setLeague] = useState(() => sessionStorage.getItem("tradeLeague") || "Standard");
   const [status, setStatus] = useState("1");
   const [filters, setFilters] = useState<Filters>();
   const [message, setMessage] = useState("");
   const search = useEngine(async () => ({
-    ...await tradeSearch(other, slot, league.trim(), Number(status), preset, filters ?? []),
+    ...await (text !== undefined
+      ? priceCheck(text, league.trim(), Number(status), preset, filters ?? [])
+      : tradeSearch(other, slot, league.trim(), Number(status), preset, filters ?? [])),
     league, status, preset, filtersUsed: filters,
-  }), [other, slot, league, status, preset, filters]);
+  }), [text, other, slot, league, status, preset, filters]);
   const fields = filters ?? (search.value?.preset === preset ? search.value.filters : []);
   const hasModifiers = fields.some(field => field.id.startsWith("mod") && field.checked);
   const options = search.value?.statuses ?? [];
   const current = search.value;
-  const url = current && current.preset === preset && current.league === league && current.status === status && current.filtersUsed === filters ? current.url : null;
+  const url = !search.error && current && current.preset === preset && current.league === league && current.status === status && current.filtersUsed === filters ? current.url : null;
   function change(index: number, patch: Partial<Filters[number]>) {
     setFilters(fields.map((f, i) => i === index ? { ...f, ...patch } : f));
     setMessage("");
   }
   return <VStack gap="md" className="min-h-0">
+    {text && current && <Text variant="headline">{current.item_name}</Text>}
     <VStack gap="xs">
       <TooltipProvider disableHoverableContent>
         <SegmentedControl stretch label="Trade preset" options={presets} optionHint={option => presetHints.get(option)} value={presets.indexOf(preset)}
@@ -54,6 +63,7 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
       </TooltipProvider>
       <Text variant="footnote" tone="secondary">
         {!hasModifiers ? "No modifiers required. Select stats below to narrow the search." :
+          preset === "Comparable" ? "All selected rolls within 15% by default. Uncheck less important stats to find more listings." :
           preset === "Exact" ? "Match all selected rolls within the specified ranges." :
           preset === "Similar" ? "Match at least two selected modifiers, or one if only one is selected." :
           "Match at least one selected modifier within your price limit."}
@@ -62,7 +72,11 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
     <Grid columns={2} gap="sm">
       <VStack gap="xs">
         <Text variant="footnote" tone="secondary">League</Text>
-        <Input aria-label="League" value={league} onChange={e => { setLeague(e.target.value); setMessage(""); }} />
+        <LeagueInput label="League" value={league} onChange={v => {
+          setLeague(v);
+          setMessage("");
+          sessionStorage.setItem("tradeLeague", v.trim());
+        }} />
       </VStack>
       <VStack gap="xs">
         <Text variant="footnote" tone="secondary">Listed</Text>
@@ -70,7 +84,7 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
       </VStack>
     </Grid>
     <VStack gap="none" className="min-h-0 max-h-[max(6rem,calc(85vh-19rem))]">
-      <DataTable headings={[other ? "Compared item" : "Equipped item", "Search min", "Search max"]} labelWidth="66%">
+      <DataTable headings={[text ? "Pasted item" : other ? "Compared item" : "Equipped item", "Search min", "Search max"]} labelWidth="66%">
         {fields.map((field, i) => <tr key={field.id}>
           <td><HStack gap="sm">
             {field.id !== "ilvl" && field.id !== "price" && <Checkbox aria-label={field.label} checked={field.checked} disabled={!field.enabled}

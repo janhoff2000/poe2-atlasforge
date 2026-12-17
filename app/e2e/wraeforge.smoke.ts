@@ -9,6 +9,7 @@ async function capture(page: Page, step: string, keepPointer = false) {
   const file = `${step}-${info.project.name}.png`;
   if (!keepPointer) await page.mouse.move(0, 0);
   await page.evaluate(() => document.fonts.ready);
+  if (!info.project.metadata.review) return;
   await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
   await info.attach(file, { path: info.outputPath(file), contentType: "image/png" });
 }
@@ -88,6 +89,31 @@ test("Delete a filtered inventory row and undo", async ({ page }) => {
   await expect(remove).toBeVisible();
 });
 
+test("Price check opens comparable listings and switches to equipped gear", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { drop_text, prices } = JSON.parse(readFileSync("node_modules/.cache/wraeforge/data.json", "utf8"));
+  await page.evaluate(text => navigator.clipboard.writeText(text), drop_text);
+  await page.getByRole("navigation").getByRole("button", { name: "Trade", exact: true }).click();
+  await page.getByRole("button", { name: "Paste item" }).click();
+  await expect(page.getByRole("radio", { name: "Comparable" })).toBeChecked();
+  const min = page.getByLabel("+90 to maximum Life min");
+  await expect(min).toHaveValue("77");
+  await expect(page.getByLabel("+90 to maximum Life max")).toHaveValue("103");
+  await capture(page, "price-check");
+  await page.getByRole("button", { name: "Open trade search" }).click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "openedTrade"))).toBe(prices.Comparable.url);
+  await page.getByRole("radio", { name: "Exact" }).click();
+  await expect(min).toHaveValue("90");
+  await page.getByLabel("League", { exact: true }).fill("Hardcore");
+  await page.getByRole("radio", { name: "Buy similar" }).click();
+  await expect(page.getByLabel("League", { exact: true })).toHaveValue("Hardcore");
+  await expect(page.getByLabel("+145 to maximum Life min")).toBeVisible();
+  await page.getByRole("radio", { name: "Price check" }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.keyboard.press("Control+v");
+  await expect(min).toHaveValue("77");
+});
+
 test("Search PoE 2 Trade for equipped gear", async ({ page }) => {
   await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
   await page.getByRole("button", { name: "Buy similar" }).click();
@@ -158,6 +184,22 @@ test("Allocate one passive and undo it", async ({ page }) => {
   await expect(undo).toBeDisabled();
   await expect(redo).toBeEnabled();
   await capture(page, "undo");
+});
+
+test("Compare, Optimize and Regex center within the workspace", async ({ page }) => {
+  for (const [tab, title] of [["Compare", "Compare builds"], ["Optimize", "Optimize"], ["Regex", "Vendor regex"]]) {
+    await page.getByRole("navigation").getByRole("button", { name: tab, exact: true }).click();
+    const heading = page.getByRole("main", { name: tab }).getByRole("heading", { name: title, exact: true });
+    await expect(heading).toBeVisible();
+    const margins = await heading.evaluate(element => {
+      const viewport = element.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect();
+      const content = element.closest("section")!.getBoundingClientRect();
+      return [content.left - viewport.left, viewport.right - content.right];
+    });
+    expect(margins[0]).toBeGreaterThanOrEqual(23);
+    expect(Math.abs(margins[0] - margins[1])).toBeLessThan(1);
+    await capture(page, tab.toLowerCase());
+  }
 });
 
 test("Refine switches the passive budget to refunds", async ({ page }) => {
@@ -298,4 +340,180 @@ test("Filled rune sockets show their effects", async ({ page }) => {
   await expect(tip).toHaveCount(0);
   await armour.locator('[data-slot="tooltip-trigger"]').first().hover();
   await expect(tip).toContainText("Greater Glacial Rune");
+});
+
+test("Empty weapon advice previews bases without equipping them", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const slot = page.getByRole("button", { name: "Weapon 1: empty", exact: true });
+  await slot.click();
+  await capture(page, "empty-weapon");
+  await page.getByRole("button", { name: "Stats to look for" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { checked: true }).first()).toBeVisible();
+  await expect(dialog.getByText(/Testing modifiers on/)).toContainText("Blades of the Blackguard");
+  await expect(dialog.getByRole("button", { name: "Help for equipped item" })).toHaveCount(0);
+  await capture(page, "empty-advice");
+  await dialog.getByRole("button", { name: "Help for optimization goal" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("Choose a single stat");
+  const baseHelp = dialog.getByRole("button", { name: "Help for preview base" });
+  await baseHelp.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Automatic picks a sample base");
+  await capture(page, "preview-base-help");
+  await baseHelp.click();
+  await expect(page.getByRole("dialog").filter({ hasText: "Automatic picks a sample base" }).last()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: /Preview base/ }).click();
+  await page.getByPlaceholder("Search bases…").fill("Piercing Crossbow");
+  await page.getByRole("option", { name: "Piercing Crossbow", exact: true }).click();
+  await expect(dialog.getByText(/Testing modifiers on/)).toContainText("Piercing Crossbow");
+  await expect(dialog.getByRole("button", { name: "Copy regex" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(slot).toBeVisible();
+  await expect(page.getByText("Nothing equipped here")).toBeVisible();
+});
+
+test("Vendor regex from gear and custom stats", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Items", exact: true }).click();
+  await page.getByRole("button", { name: "Stats to look for" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { checked: true }).first()).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Prefixes" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Suffixes" })).toBeVisible();
+  await expect(dialog.getByText(/Estimated item level 61/)).toBeAttached();
+  await expect(dialog.getByText("Priority · Elemental resistance gap").first()).toBeVisible();
+  await expect(dialog.locator("code")).toHaveText('"(ld|os) res|\\d.+m life"');
+  await capture(page, "gear-regex");
+  await dialog.getByRole("button", { name: "Help for equipped item" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("Phoenix Dome equipped in Helmet");
+  await expect(page.getByRole("tooltip")).toContainText("Goliath Greathelm base");
+  await capture(page, "equipped-item-help", true);
+  await dialog.getByRole("heading", { name: "Prefixes" }).hover();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Copy regex" }).click();
+  await expect(dialog.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await dialog.locator("code").innerText());
+  await page.keyboard.press("Escape");
+  await nav.getByRole("button", { name: "Regex", exact: true }).click();
+  await page.getByRole("button", { name: "movement speed", exact: true }).click();
+  const search = page.getByLabel("Find or add a stat");
+  await search.fill("maximum life");
+  const height = await search.evaluate(element => element.getBoundingClientRect().height);
+  for (const name of ["Add phrase", "Clear"]) {
+    const button = page.getByRole("button", { name, exact: true });
+    expect(await button.evaluate(element => element.getBoundingClientRect().height)).toBe(height);
+  }
+  await page.getByRole("button", { name: "Add phrase" }).click();
+  await page.getByRole("radio", { name: "Match all" }).click();
+  await page.getByRole("button", { name: "Copy regex" }).click();
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('"\\d+% i.+mov" "\\d.+m life"');
+  await capture(page, "vendor-regex");
+});
+
+test("Compare drop checks both rings before changing gear", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { drop_text } = JSON.parse(readFileSync("node_modules/.cache/wraeforge/data.json", "utf8"));
+  await page.evaluate(text => navigator.clipboard.writeText(text), drop_text);
+  await page.getByRole("navigation").getByRole("button", { name: "Items", exact: true }).click();
+  const inventory = page.getByRole("button", { name: /^Inventory \(/ });
+  const count = await inventory.innerText();
+  const compare = page.getByRole("button", { name: "Compare drop" });
+  const fire = await page.getByText("Fire", { exact: true }).first().evaluate(el => getComputedStyle(el).color);
+  const intelligence = await page.getByText("Intelligence", { exact: true }).first().evaluate(el => getComputedStyle(el).color);
+  await compare.click();
+  const dialog = page.getByRole("dialog", { name: "Compare drop" });
+  await expect(dialog.getByText("Storm Band", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Lightning resistance would be/)).toBeVisible();
+  await expect(dialog.getByText("Entropy Band", { exact: true })).toBeVisible();
+  await capture(page, "compare-drop");
+  await dialog.getByRole("radio", { name: "Price check" }).click();
+  await expect(page.getByLabel("+90 to maximum Life min")).toHaveValue("77");
+  await page.getByRole("radio", { name: "Compare drop" }).click();
+  await expect(dialog.getByText("Fire resistance", { exact: true })).toHaveCSS("color", fire);
+  const details = dialog.getByRole("button", { name: "All stat changes", exact: true });
+  await details.click();
+  await expect(dialog.getByText("Intelligence", { exact: true })).toHaveCSS("color", intelligence);
+  await expect(dialog.getByText("Fire Max Hit", { exact: true })).toHaveCSS("color", fire);
+  await dialog.getByText("Lightning Res. Over Max", { exact: true }).scrollIntoViewIfNeeded();
+  await capture(page, "stat-colors");
+  await details.click();
+  await dialog.getByRole("radio", { name: "Ring 2" }).click();
+  await expect(dialog.getByText("Maelstrom Hold", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Lightning resistance would be/)).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Clear" }).click();
+  await dialog.getByLabel("Paste a drop").press("Control+v");
+  await expect(dialog.getByText("Storm Band", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(inventory).toHaveText(count);
+  await compare.click();
+  await dialog.getByRole("radio", { name: "Ring 2" }).click();
+  await dialog.getByRole("button", { name: "Equip in build" }).click();
+  await expect(page.getByRole("button", { name: /Ring 2: Storm Band/ })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Ring 2: Maelstrom Hold/ })).toBeVisible();
+});
+
+test("Regex categories retain filters and produce trade searches", async ({ page }) => {
+  await page.getByRole("navigation").getByRole("button", { name: "Regex", exact: true }).click();
+  const panel = page.getByRole("main", { name: "Regex" });
+  const button = (name: string) => panel.getByRole("button", { name, exact: true });
+  const tab = (name: string) => panel.getByRole("radio", { name, exact: true }).click();
+  const query = panel.locator("code");
+  const trade = async () => {
+    await button("Search trade").click();
+    const url = await page.evaluate(() => Reflect.get(window, "openedTrade"));
+    return JSON.parse(new URL(url).searchParams.get("q")!).query;
+  };
+  await tab("Waystones");
+  await panel.getByLabel("Min tier").fill("14");
+  await panel.getByLabel("Pack size", { exact: true }).fill("10");
+  await panel.getByLabel("Filter modifiers").fill("armoured");
+  await panel.getByRole("checkbox", { name: "Monsters are Armoured" }).click();
+  await expect(query).toContainText("oure");
+  expect((await trade()).filters.map_filters.filters.map_tier.min).toBe(14);
+  await capture(page, "waystones");
+  await tab("Tablets");
+  await button("Breach").click();
+  await panel.getByLabel("Minimum uses remaining").fill("10");
+  await panel.getByLabel("Filter modifiers").fill("breaches in map have");
+  await panel.getByRole("checkbox", { name: /Breaches in Map have .*Pack Size/ }).click();
+  await expect(query).toContainText("breach tablet");
+  expect((await trade()).type).toBe("Breach Tablet");
+  await capture(page, "tablets");
+  await tab("Relics");
+  await panel.getByRole("checkbox", { name: "#% increased maximum Honour" }).click();
+  await panel.getByRole("checkbox", { name: "+#% to Honour Resistance" }).click();
+  await tab("One of each");
+  await expect(query).toHaveText('"m honour$" "o ho"');
+  await capture(page, "relics");
+  await tab("Items");
+  await button("Item base").click();
+  await page.getByPlaceholder("Search item bases").fill("Piercing Crossbow");
+  await page.getByRole("option", {name: "Piercing Crossbow", exact: true}).click();
+  await panel.getByLabel("Filter modifiers").fill("lightning damage");
+  await panel.getByRole("checkbox", {name: "Adds # to # Lightning Damage",exact:true}).first().click();
+  await expect(query).toContainText("lightning");
+  await capture(page, "item-regex");
+  await tab("Waystones");
+  await expect(query).toContainText("oure");
+  await button("Favorites").click();
+  await capture(page, "empty-favorites");
+  await panel.getByLabel("Profile name").fill("Maps");
+  await button("Save favorite").click();
+  await button("Reset").click();
+  await expect(query).not.toContainText("oure");
+  await button("Waystones · Maps").click();
+  await expect(query).toContainText("oure");
+  await button("Update favorite").click();
+  await panel.getByLabel("Profile name").fill("High tier maps");
+  await panel.getByLabel("Profile name").press("Enter");
+  await expect(button("Waystones · High tier maps")).toBeVisible();
+  await expect(panel.getByText("Saved locally")).toHaveCount(0);
+  await capture(page, "favorites");
+  await button("Remove High tier maps").click();
+  await expect(button("Waystones · High tier maps")).toHaveCount(0);
+  await expect(button("Waystones · Maps")).toBeVisible();
 });

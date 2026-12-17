@@ -27,6 +27,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Default::default()
     };
     let mut engine = Engine::new(&config)?;
+    let crossbow = engine.regex_affixes("Piercing Crossbow", true)?;
+    let bases = engine.item_bases(None)?;
     let started = Instant::now();
     engine.load_build_code(&code)?;
     let build = snapshot(&mut engine, started)?;
@@ -34,8 +36,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let gem_options = engine.gem_options()?;
     let catalog = engine.gem_list()?;
     let items = engine.items()?;
+    let drop_text = "Item Class: Rings\nRarity: Rare\nStorm Band\nIron Ring\n--------\nItem Level: 46\n--------\n+90 to maximum Life\n+29% to Cold Resistance\n+20% to Fire Resistance";
+    let comparison = engine.compare_drop(drop_text)?;
+    let drop_edit = engine.edit_items(&wraeforge_core::ItemEdit::Craft {
+        draft: wraeforge_core::ItemDraft {
+            text: Some(drop_text.into()), slot: Some("Ring 2".into()), ..Default::default()
+        },
+    })?;
+    let drop_items = engine.items()?;
+    let drop_tooltip = engine.item_tooltip(&wraeforge_core::ItemRef { id: drop_edit.item.unwrap(), slot: Some("Ring 2".into()) })?;
+    assert!(engine.edit_items(&wraeforge_core::ItemEdit::Undo)?.changed);
+    let empty_weapon = engine.item_stat_gains("Weapon 1", "Build")?;
+    let weapon_bases = engine.item_bases(Some("Weapon 1"))?;
+    let crossbow_advice = engine.item_stat_gains_for_base("Weapon 1", "Build", Some("Piercing Crossbow"))?;
     let (slot, item) = items.slots.iter().find_map(|s| s.item.as_ref().map(|item| (&s.name, item))).unwrap();
     let mut tooltips = std::collections::BTreeMap::new();
+    let gains = json!({
+        "Build": engine.item_stat_gains(slot, "Build")?,
+        "CombinedDPS": engine.item_stat_gains(slot, "CombinedDPS")?,
+        "TotalEHP": engine.item_stat_gains(slot, "TotalEHP")?,
+    });
     for slot in &items.slots {
         if let Some(item) = &slot.item {
             let target = wraeforge_core::ItemRef { id: item.id, slot: Some(slot.name.clone()) };
@@ -44,6 +64,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     use wraeforge_core::TradePreset::*;
     let mut trade = serde_json::Map::new();
+    let mut prices = serde_json::Map::new();
+    for preset in [Comparable, Exact, Similar] {
+        let search = engine.price_check(drop_text, "Standard", 1, preset, &[])?;
+        prices.insert(format!("{preset:?}"), json!(search));
+    }
     for preset in [Exact, Similar, Budget] {
         let search = engine.trade_search(false, slot, "Standard", 1, Some(preset), &[])?;
         trade.insert(format!("{preset:?}"), json!(search));
@@ -85,6 +110,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let support = catalog.iter().find(|gem| gem.name == "Brutality I").unwrap();
     engine.edit_skills(&wraeforge_core::SkillEdit::AddGem { group: group as u32, gem_id: support.id.clone() })?;
     let data = json!({
+        "gains": gains, "prices": prices,
+        "drop_text": drop_text, "comparison": comparison,
+        "drop_items": drop_items, "drop_id": drop_edit.item, "drop_tooltip": drop_tooltip,
+        "empty_weapon": empty_weapon,
+        "weapon_bases": weapon_bases,
+        "crossbow_advice": crossbow_advice,
+        "bases": bases, "crossbow": crossbow,
         "supported": engine.skills()?,
         "deleted": deleted, "restored": restored, "deleted_id": item.id,
         "build": build, "skills": skills, "gem_options": gem_options, "catalog": catalog, "items": items, "tooltips": tooltips, "trade": trade, "slot": slot, "passive": passive,

@@ -18,10 +18,11 @@ Playwright starts the review server on port 1420 or reuses it outside CI. Stop a
 
 ## Coverage
 
-Each test pastes the build code from `app/e2e/duelist.pob` through **Paste build code → Load build** at 1280×820 and 900×600. PNGs are attached under `app/test-results/`.
+Use 1920×1080 for review screenshots. Each test pastes the build code from `app/e2e/duelist.pob` through **Paste build code → Load build**. Playwright attaches full HD PNGs under `app/test-results/` and checks smaller layouts at 1280×820 and 900×600. Run `bun run smoke --project=1920x1080` for screenshots alone.
 
 | Scenario | What the test checks |
 | --- | --- |
+| Vendor regex | Copy recommended helmet stats and a custom search requiring both movement speed and maximum life. |
 | Import | Verify the class portrait draws, Parry is selected, and Home shows Master at Arms, Herald of Blood, 84 spent passives and 1,817 Life in the stats column. |
 | Allocate and undo | Zoom in on Attack Speed (node 97) just below the Duelist start, check the tooltip, allocate it, then undo. Verify 84 → 85 → 84 spent points and the Undo and Redo controls. |
 | Optimize | Switch the passive strategy from Extend to Refine and verify that Maximum refunds replaces Points to spend. |

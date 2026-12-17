@@ -40,6 +40,7 @@ export const commands = {
 	comparisonTree: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("comparison_tree", undefined, options),
 	comparisonSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number[]>("comparison_search", { query }, options),
 	tradeSearch: (other: boolean, slot: string, league: string, status: number, preset: TradePreset, filters: TradeFilter_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<TradeSearch_Serialize>("trade_search", { other, slot, league, status, preset, filters }, options),
+	priceCheck: (text: string, league: string, status: number, preset: TradePreset, filters: TradeFilter_Deserialize[], options?: InvokeOptions) => __TAURI_INVOKE<TradeSearch_Serialize>("price_check", { text, league, status, preset, filters }, options),
 	openTradeSearch: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_trade_search", { url }, options),
 	/** The passive tree of the current build's tree version, laid out as PoB draws it. */
 	treeLayout: (options?: InvokeOptions) => __TAURI_INVOKE<TreeLayout_Serialize>("tree_layout", undefined, options),
@@ -83,9 +84,12 @@ export const commands = {
 	/** PoB's tooltip for an item, with what equipping it would change. */
 	itemTooltip: (item: ItemRef_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("item_tooltip", { item }, options),
 	itemCatalog: (slot: string, rare: boolean, sort: string, options?: InvokeOptions) => __TAURI_INVOKE<CatalogItem_Serialize[]>("item_catalog", { slot, rare, sort }, options),
+	itemStatGains: (slot: string, sort: string, base: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ItemAdvice_Serialize>("item_stat_gains", { slot, sort, base }, options),
+	compareDrop: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<DropComparison_Serialize>("compare_drop", { text }, options),
 	itemDraft: (draft: ItemDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemPreview_Serialize>("item_draft", { draft }, options),
 	rankRunes: (draft: ItemDraft_Deserialize, index: number, sort: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("rank_runes", { draft, index, sort }, options),
 	itemBases: (slot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("item_bases", { slot }, options),
+	regexAffixes: (base: string, similar: boolean, options?: InvokeOptions) => __TAURI_INVOKE<RegexAffixes_Serialize>("regex_affixes", { base, similar }, options),
 	catalogTooltip: (slot: string, name: string, rare: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ItemTooltip_Serialize>("catalog_tooltip", { slot, name, rare }, options),
 	/** Makes a change on the Items tab as PoB does, and recalculates. */
 	editItems: (edit: ItemEdit_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<ItemsChange_Serialize>("edit_items", { edit }, options),
@@ -699,6 +703,38 @@ export type DisplayStat_Serialize = {
 	color: string | null,
 };
 
+export type DropComparison = DropComparison_Serialize | DropComparison_Deserialize;
+
+export type DropComparison_Deserialize = {
+	tooltip: ItemTooltip_Deserialize,
+	options: DropOption_Deserialize[],
+};
+
+export type DropComparison_Serialize = {
+	tooltip: ItemTooltip_Serialize,
+	options: DropOption_Serialize[],
+};
+
+export type DropOption = DropOption_Serialize | DropOption_Deserialize;
+
+export type DropOption_Deserialize = {
+	slot: string,
+	verdict: string,
+	warnings: string[],
+	highlights: StatChange_Deserialize[],
+	changes: StatChange_Deserialize[],
+	usable: boolean,
+};
+
+export type DropOption_Serialize = {
+	slot: string,
+	verdict: string,
+	warnings: string[],
+	highlights: StatChange_Serialize[],
+	changes: StatChange_Serialize[],
+	usable: boolean,
+};
+
 export type EquippedSupport = {
 	index: number,
 	name: string,
@@ -1085,6 +1121,28 @@ export type GroupSkill_Serialize = {
 	disabled: string | null,
 };
 
+export type ItemAdvice = ItemAdvice_Serialize | ItemAdvice_Deserialize;
+
+export type ItemAdvice_Deserialize = {
+	character_level: number,
+	preview_base?: string | null,
+	preview_weapon?: string | null,
+	skill?: string | null,
+	damage_stat: string,
+	baseline: ItemMetric_Deserialize[],
+	gains: ItemStatGain_Deserialize[],
+};
+
+export type ItemAdvice_Serialize = {
+	character_level: number,
+	preview_base: string | null,
+	preview_weapon: string | null,
+	skill: string | null,
+	damage_stat: string,
+	baseline: ItemMetric_Serialize[],
+	gains: ItemStatGain_Serialize[],
+};
+
 export type ItemAffixChoice = {
 	id: string,
 	label: string,
@@ -1222,6 +1280,20 @@ export type ItemEntry_Serialize = {
 	slot: string | null,
 };
 
+export type ItemMetric = ItemMetric_Serialize | ItemMetric_Deserialize;
+
+export type ItemMetric_Deserialize = {
+	stat: string,
+	value: number,
+	missing?: number | null,
+};
+
+export type ItemMetric_Serialize = {
+	stat: string,
+	value: number,
+	missing: number | null,
+};
+
 export type ItemPreview = ItemPreview_Serialize | ItemPreview_Deserialize;
 
 export type ItemPreview_Deserialize = {
@@ -1354,6 +1426,26 @@ export type ItemSlot_Serialize = {
 	active: boolean | null,
 	/**  The ids of the build's items that can go in this slot, as its dropdown in PoB lists them. */
 	choices: number[],
+};
+
+export type ItemStatGain = ItemStatGain_Serialize | ItemStatGain_Deserialize;
+
+export type ItemStatGain_Deserialize = {
+	priority?: string | null,
+	tier_level: number,
+	changes: ItemMetric_Deserialize[],
+	modifier: string,
+	kind: string,
+	gain: number,
+};
+
+export type ItemStatGain_Serialize = {
+	priority: string | null,
+	tier_level: number,
+	changes: ItemMetric_Serialize[],
+	modifier: string,
+	kind: string,
+	gain: number,
 };
 
 export type ItemSummary = ItemSummary_Serialize | ItemSummary_Deserialize;
@@ -1821,6 +1913,34 @@ export type RankedGem_Serialize = {
 	value: number | null,
 };
 
+export type RegexAffixes = RegexAffixes_Serialize | RegexAffixes_Deserialize;
+
+export type RegexAffixes_Deserialize = {
+	similar: string[],
+	mods: RegexModifier_Deserialize[],
+};
+
+export type RegexAffixes_Serialize = {
+	similar: string[],
+	mods: RegexModifier_Serialize[],
+};
+
+export type RegexModifier = RegexModifier_Serialize | RegexModifier_Deserialize;
+
+export type RegexModifier_Deserialize = {
+	kind: string,
+	group?: string | null,
+	level: number,
+	lines: string[],
+};
+
+export type RegexModifier_Serialize = {
+	kind: string,
+	group: string | null,
+	level: number,
+	lines: string[],
+};
+
 export type SaveRequest = SaveRequest_Serialize | SaveRequest_Deserialize;
 
 export type SaveRequest_Deserialize = {
@@ -2119,6 +2239,7 @@ export type StatChange = StatChange_Serialize | StatChange_Deserialize;
 /**  One display stat's change, formatted by PoB. */
 export type StatChange_Deserialize = {
 	label: string,
+	color?: string | null,
 	/**  The change in the stat's own unit, e.g. `+15` or `-1,204.5`. */
 	change: string,
 	/**  The relative change, e.g. `+4.9%`, for stats PoB compares that way. */
@@ -2134,6 +2255,7 @@ export type StatChange_Deserialize = {
 /**  One display stat's change, formatted by PoB. */
 export type StatChange_Serialize = {
 	label: string,
+	color: string | null,
 	/**  The change in the stat's own unit, e.g. `+15` or `-1,204.5`. */
 	change: string,
 	/**  The relative change, e.g. `+4.9%`, for stats PoB compares that way. */
@@ -2188,17 +2310,19 @@ export type TradeFilter_Serialize = {
 	max: string | null,
 };
 
-export type TradePreset = "Exact" | "Similar" | "Budget";
+export type TradePreset = "Comparable" | "Exact" | "Similar" | "Budget";
 
 export type TradeSearch = TradeSearch_Serialize | TradeSearch_Deserialize;
 
 export type TradeSearch_Deserialize = {
+	item_name: string,
 	statuses: string[],
 	filters: TradeFilter_Deserialize[],
 	url: string,
 };
 
 export type TradeSearch_Serialize = {
+	item_name: string,
 	statuses: string[],
 	filters: TradeFilter_Serialize[],
 	url: string,

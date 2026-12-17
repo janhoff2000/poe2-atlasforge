@@ -166,7 +166,7 @@ fn flasks_and_weapon_sets_switch_as_in_pob() {
 
 #[test]
 fn trade_filters_follow_the_selected_build() {
-    use wraeforge_core::TradePreset::{Budget, Exact, Similar};
+    use wraeforge_core::TradePreset::{Budget, Comparable, Exact, Similar};
     use base64::{engine::general_purpose::URL_SAFE, Engine as _};
 
     fn query(trade: &wraeforge_core::TradeSearch) -> serde_json::Value {
@@ -175,9 +175,28 @@ fn trade_filters_follow_the_selected_build() {
     }
 
     let mut engine = Engine::new(&EngineConfig::default()).unwrap();
+    let standalone = engine.price_check(RING, "Test League", 1, Comparable, &[]).unwrap();
     engine.new_build().unwrap();
+    let before = engine.snapshot_xml().unwrap();
+    let mut price = engine.price_check(RING, "Test League", 1, Comparable, &[]).unwrap();
+    assert_eq!(query(&standalone), query(&price));
+    assert!(price.item_name.contains("Golem Loop"), "{}", price.item_name);
+    let comparable = query(&price);
+    assert_eq!(comparable["type"], "Ruby Ring");
+    assert_eq!(comparable["filters"]["type_filters"]["filters"]["category"]["option"], "accessory.ring");
+    assert_eq!(comparable["stats"][0]["type"], "and");
+    let roll = price.filters.iter_mut().find(|f| f.label.contains("maximum Life")).unwrap();
+    assert_eq!(roll.min.as_deref(), Some("34"));
+    assert_eq!(roll.max.as_deref(), Some("46"));
+    roll.checked = false;
+    let adjusted = engine.price_check(RING, "Test League", 1, Comparable, &price.filters).unwrap();
+    assert_ne!(query(&adjusted), comparable);
+    assert!(engine.price_check("Unrelated text", "Test League", 1, Exact, &[]).is_err());
+    assert_eq!(before, engine.snapshot_xml().unwrap());
     edit(&mut engine, ItemEdit::Paste { text: RING.into() });
     let mut trade = engine.trade_search(false, "Ring 1", "Test League", 1, Some(Exact), &[]).unwrap();
+    let pasted = engine.price_check(RING, "Test League", 1, Exact, &[]).unwrap();
+    assert_eq!(query(&trade), query(&pasted));
     assert!(trade.url.starts_with("https://www.pathofexile.com/trade2/search/poe2/Test%20League/"));
     let life = trade.filters.iter_mut().find(|f| f.label.contains("maximum Life")).unwrap();
     assert!(life.checked && life.enabled);

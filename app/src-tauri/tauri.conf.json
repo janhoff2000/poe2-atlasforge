@@ -21,6 +21,8 @@
     "windows": [
       {
         "title": "PoE2 Wraeforge",
+        "visible": false,
+        "focus": false,
         "dragDropEnabled": false,
         "width": 1280,
         "height": 820,

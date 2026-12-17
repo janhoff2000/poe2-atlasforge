@@ -5,6 +5,7 @@ import * as bindings from "./bindings";
 import { commands } from "./bindings";
 
 export type TradePreset = bindings.TradePreset;
+export type RegexAffixes = bindings.RegexAffixes_Serialize;
 export type AllocatedNode = bindings.AllocatedNode_Serialize;
 export type ExportOptions = bindings.ExportOptions_Serialize;
 export type PlannerExport = bindings.PlannerExport;
@@ -98,6 +99,7 @@ export const {
   comparisonSearch,
   tradeSearch,
   openTradeSearch,
+  priceCheck,
   latestTreeLayout,
   createBuild,
   calculations,
@@ -125,10 +127,13 @@ export const {
   items,
   itemTooltip,
   itemCatalog,
+  itemStatGains,
+  compareDrop,
   catalogTooltip,
   itemDraft,
   rankRunes,
   itemBases,
+  regexAffixes,
   editItems,
 } = commands;
 

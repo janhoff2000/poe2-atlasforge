@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub enum TradePreset {
+    Comparable,
     Exact,
     Similar,
     Budget,
@@ -88,6 +89,7 @@ pub struct TradeFilter {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct TradeSearch {
+    pub item_name: String,
     pub statuses: Vec<String>,
     pub filters: Vec<TradeFilter>,
     pub url: String,

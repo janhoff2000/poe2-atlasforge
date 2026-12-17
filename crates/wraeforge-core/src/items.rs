@@ -88,6 +88,60 @@ pub struct ItemEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DropComparison {
+    pub tooltip: ItemTooltip,
+    pub options: Vec<DropOption>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct DropOption {
+    pub slot: String,
+    pub verdict: String,
+    pub warnings: Vec<String>,
+    pub highlights: Vec<StatChange>,
+    pub changes: Vec<StatChange>,
+    pub usable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ItemAdvice {
+    pub character_level: u32,
+    pub preview_base: Option<String>,
+    pub preview_weapon: Option<String>,
+    pub skill: Option<String>,
+    pub damage_stat: String,
+    pub baseline: Vec<ItemMetric>,
+    pub gains: Vec<ItemStatGain>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ItemMetric {
+    pub stat: String,
+    pub value: f64,
+    pub missing: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct ItemStatGain {
+    pub priority: Option<String>,
+    pub tier_level: u32,
+    pub changes: Vec<ItemMetric>,
+    pub modifier: String,
+    pub kind: String,
+    pub gain: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CatalogItem {
     pub item: ItemSummary,
     pub raw: String,

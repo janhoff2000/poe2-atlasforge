@@ -3,7 +3,7 @@ import { AudioLines, CircleDashed, Download, Eraser, Link2, Orbit, Pause, Refres
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { CenteredPage } from "@/CenteredPage";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Text } from "@/components/ui/text";
 import { calculatorsLabel } from "@/calcs/label";
@@ -94,89 +94,85 @@ export function PartyView({ active, about, onResult }: {
     edit({ action: "options", destination, append, advanced, ...patch });
   const canImport = !busy && !dirty && support.valid;
   const importCode = () => edit({ action: "import", code });
-  return <ScrollArea className="min-h-0 flex-1 scheme-dark">
-    <VStack align="center" gap="none" padding="lg">
-      <VStack as="section" gap="lg" className="w-full max-w-[1200px]">
-        <VStack gap="xs">
-          <Text as="h2" variant="title2">Party</Text>
-          <Text tone="secondary">{about}</Text>
-        </VStack>
-        <VStack gap="sm">
-          <Text as="label" htmlFor="party-code" variant="headline">Support build</Text>
-          <Textarea id="party-code" value={input} disabled={busy} placeholder="Paste a PoB build code, link or XML" spellCheck={false}
-            className="h-16 resize-none" onChange={e => { setInput(e.target.value); setFailure(""); }}
-            onKeyDown={e => {
-              if (e.key === "Enter" && !e.shiftKey && canImport) {
-                e.preventDefault();
-                importCode();
-              }
-            }} />
-          <HStack gap="sm" wrap justify="between">
-            <HStack gap="md" wrap>
-              <Select value={destination} disabled={busy} onValueChange={value => options({ destination: value })}>
-                <SelectTrigger aria-label="Import and clear destination" className="w-48"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="All">All effects</SelectItem>
-                  {groups.map(g => <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-              <HStack as="label" gap="sm">
-                <Checkbox disabled={busy} checked={append} onCheckedChange={v => options({ append: v === true })} />
-                <Text as="span" variant="footnote">Append</Text>
-              </HStack>
-            </HStack>
-            <HStack gap="sm">
-              <Button variant="ghost" disabled={busy || dirty || !canClear} onClick={() => edit({ action: "clear" })}><Eraser />Clear</Button>
-              <Button disabled={!canImport} onClick={importCode}><Download />Import</Button>
-            </HStack>
-          </HStack>
-          <Text aria-live="polite" variant="footnote" tone="secondary" className={support.message && !support.valid ? "text-loss" : ""}>
-            {support.message || "Enable Export support in PoB’s Import/Export tab before copying the build."}
-          </Text>
-          {append && <Text variant="footnote" tone="secondary">Append keeps existing effects. Curses and link skills can be replaced.</Text>}
-          {destination === "Link Skills" && <Text variant="footnote" tone="secondary">PoB doesn’t export link skills. Use advanced info to enter them manually.</Text>}
-        </VStack>
-        <VStack gap="sm">
-          <HStack justify="between" wrap gap="sm">
-            <Text as="h3" variant="headline">Party effects</Text>
-            <HStack gap="sm" wrap>
-              <HStack as="label" gap="sm">
-                <Checkbox checked={advanced} disabled={busy || dirty} onCheckedChange={v => options({ advanced: v === true })} />
-                <Text as="span" variant="footnote">Advanced info</Text>
-              </HStack>
-              <Button size="sm" variant="ghost" disabled={busy || disabled || !populated || dirty} onClick={() => edit({ action: "disable" })}><Pause />Disable effects</Button>
-              <Button size="sm" variant={disabled || dirty ? "default" : "outline"} disabled={busy || (!dirty && !populated && !disabled)}
-                onClick={() => edit({ action: "rebuild", changes })}><RefreshCw />Rebuild all</Button>
-            </HStack>
-          </HStack>
-          {failure && <Text role="alert" variant="footnote" className="text-loss">{failure}</Text>}
-          {disabled && <Text variant="footnote">Effects are paused. Rebuild all to apply them again.</Text>}
-          {advanced && <HStack gap="sm" justify="between">
-            <Text variant="footnote" tone="secondary">Edit the raw PoB effects, then rebuild all to apply your changes.</Text>
-            {dirty && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDrafts({})}>Discard edits</Button>}
-          </HStack>}
-          <Grid {...(advanced ? { minItemWidth: "lg" as const } : { columns: 1 as const })}
-            gap={advanced ? "sm" : "none"} className={advanced ? "" : "divide-y rounded-lg border"}>
-            {groups.map(({ id, label, icon: Icon }) => {
-              const group = data.groups.find(g => g.id === id);
-              if (!group) return null;
-              return <VStack key={id} gap="sm" paddingX={advanced ? "none" : "md"} paddingY="sm" className={destination === id && !advanced ? "bg-primary/10" : ""}>
-                <HStack gap="md" justify="between" wrap>
-                  <HStack gap="sm">
-                    <Icon className={group.text && !disabled ? "size-4 text-primary" : "size-4 text-muted-foreground"} />
-                    <Text variant="subheadline" weight="medium">{label}</Text>
-                  </HStack>
-                  {!advanced && <Text variant="footnote" tone={group.text && !disabled ? "primary" : "secondary"}
-                    align="end" className="whitespace-pre-line break-all">{group.summary || (group.text ? "No named effects" : "None")}</Text>}
-                </HStack>
-                {advanced && <Textarea aria-label={label} spellCheck={false} disabled={busy} className="h-24"
-                  value={drafts[id] ?? group.text} onChange={e => setDrafts({ ...drafts, [id]: e.target.value })} />}
-              </VStack>;
-            })}
-          </Grid>
-          <Text variant="footnote" tone="secondary">The strongest aura applies. Your curses take priority over party curses. See {calculatorsLabel} for the breakdown.</Text>
-        </VStack>
-      </VStack>
+  return <CenteredPage width="party">
+    <VStack gap="xs">
+      <Text as="h2" variant="title2">Party</Text>
+      <Text tone="secondary">{about}</Text>
     </VStack>
-  </ScrollArea>;
+    <VStack gap="sm">
+      <Text as="label" htmlFor="party-code" variant="headline">Support build</Text>
+      <Textarea id="party-code" value={input} disabled={busy} placeholder="Paste a PoB build code, link or XML" spellCheck={false}
+        className="h-16 resize-none" onChange={e => { setInput(e.target.value); setFailure(""); }}
+        onKeyDown={e => {
+          if (e.key === "Enter" && !e.shiftKey && canImport) {
+            e.preventDefault();
+            importCode();
+          }
+        }} />
+      <HStack gap="sm" wrap justify="between">
+        <HStack gap="md" wrap>
+          <Select value={destination} disabled={busy} onValueChange={value => options({ destination: value })}>
+            <SelectTrigger aria-label="Import and clear destination" className="w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All">All effects</SelectItem>
+              {groups.map(g => <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <HStack as="label" gap="sm">
+            <Checkbox disabled={busy} checked={append} onCheckedChange={v => options({ append: v === true })} />
+            <Text as="span" variant="footnote">Append</Text>
+          </HStack>
+        </HStack>
+        <HStack gap="sm">
+          <Button variant="ghost" disabled={busy || dirty || !canClear} onClick={() => edit({ action: "clear" })}><Eraser />Clear</Button>
+          <Button disabled={!canImport} onClick={importCode}><Download />Import</Button>
+        </HStack>
+      </HStack>
+      <Text aria-live="polite" variant="footnote" tone="secondary" className={support.message && !support.valid ? "text-loss" : ""}>
+        {support.message || "Enable Export support in PoB’s Import/Export tab before copying the build."}
+      </Text>
+      {append && <Text variant="footnote" tone="secondary">Append keeps existing effects. Curses and link skills can be replaced.</Text>}
+      {destination === "Link Skills" && <Text variant="footnote" tone="secondary">PoB doesn’t export link skills. Use advanced info to enter them manually.</Text>}
+    </VStack>
+    <VStack gap="sm">
+      <HStack justify="between" wrap gap="sm">
+        <Text as="h3" variant="headline">Party effects</Text>
+        <HStack gap="sm" wrap>
+          <HStack as="label" gap="sm">
+            <Checkbox checked={advanced} disabled={busy || dirty} onCheckedChange={v => options({ advanced: v === true })} />
+            <Text as="span" variant="footnote">Advanced info</Text>
+          </HStack>
+          <Button size="sm" variant="ghost" disabled={busy || disabled || !populated || dirty} onClick={() => edit({ action: "disable" })}><Pause />Disable effects</Button>
+          <Button size="sm" variant={disabled || dirty ? "default" : "outline"} disabled={busy || (!dirty && !populated && !disabled)}
+            onClick={() => edit({ action: "rebuild", changes })}><RefreshCw />Rebuild all</Button>
+        </HStack>
+      </HStack>
+      {failure && <Text role="alert" variant="footnote" className="text-loss">{failure}</Text>}
+      {disabled && <Text variant="footnote">Effects are paused. Rebuild all to apply them again.</Text>}
+      {advanced && <HStack gap="sm" justify="between">
+        <Text variant="footnote" tone="secondary">Edit the raw PoB effects, then rebuild all to apply your changes.</Text>
+        {dirty && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDrafts({})}>Discard edits</Button>}
+      </HStack>}
+      <Grid {...(advanced ? { minItemWidth: "lg" as const } : { columns: 1 as const })}
+        gap={advanced ? "sm" : "none"} className={advanced ? "" : "divide-y rounded-lg border"}>
+        {groups.map(({ id, label, icon: Icon }) => {
+          const group = data.groups.find(g => g.id === id);
+          if (!group) return null;
+          return <VStack key={id} gap="sm" paddingX={advanced ? "none" : "md"} paddingY="sm" className={destination === id && !advanced ? "bg-primary/10" : ""}>
+            <HStack gap="md" justify="between" wrap>
+              <HStack gap="sm">
+                <Icon className={group.text && !disabled ? "size-4 text-primary" : "size-4 text-muted-foreground"} />
+                <Text variant="subheadline" weight="medium">{label}</Text>
+              </HStack>
+              {!advanced && <Text variant="footnote" tone={group.text && !disabled ? "primary" : "secondary"}
+                align="end" className="whitespace-pre-line break-all">{group.summary || (group.text ? "No named effects" : "None")}</Text>}
+            </HStack>
+            {advanced && <Textarea aria-label={label} spellCheck={false} disabled={busy} className="h-24"
+              value={drafts[id] ?? group.text} onChange={e => setDrafts({ ...drafts, [id]: e.target.value })} />}
+          </VStack>;
+        })}
+      </Grid>
+      <Text variant="footnote" tone="secondary">The strongest aura applies. Your curses take priority over party curses. See {calculatorsLabel} for the breakdown.</Text>
+    </VStack>
+  </CenteredPage>;
 }

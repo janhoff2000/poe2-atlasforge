@@ -5,6 +5,7 @@ mod approvals;
 mod gem_icons;
 mod export;
 mod updates;
+mod placement;
 
 use gem_icons::IconError;
 use wraeforge_core::DocumentSource;
@@ -244,6 +245,11 @@ fn open_trade_search(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn price_check(engine: State<'_, EngineHandle>, text: String, league: String, status: u32, preset: wraeforge_core::TradePreset, filters: Vec<wraeforge_core::TradeFilter>) -> Result<wraeforge_core::TradeSearch, String> {
+    run(&engine, move |engine| engine.price_check(&text, &league, status, preset, &filters)).await
+}
+
+#[tauri::command]
 async fn trade_search(engine: State<'_, EngineHandle>, other: bool, slot: String, league: String, status: u32, preset: wraeforge_core::TradePreset, filters: Vec<wraeforge_core::TradeFilter>) -> Result<wraeforge_core::TradeSearch, String> {
     run(&engine, move |engine| engine.trade_search(other, &slot, &league, status, Some(preset), &filters)).await
 }
@@ -391,6 +397,11 @@ struct ItemsChange {
 }
 
 #[tauri::command]
+async fn regex_affixes(engine: State<'_, EngineHandle>, base: String, similar: bool) -> Result<wraeforge_core::RegexAffixes, String> {
+    run(&engine, move |engine| engine.regex_affixes(&base, similar)).await
+}
+
+#[tauri::command]
 async fn item_bases(
     engine: State<'_, EngineHandle>,
     slot: Option<String>,
@@ -406,6 +417,16 @@ async fn item_draft(engine: State<'_, EngineHandle>, draft: wraeforge_core::Item
 #[tauri::command]
 async fn rank_runes(engine: State<'_, EngineHandle>, draft: wraeforge_core::ItemDraft, index: u32, sort: String) -> Result<Vec<String>, String> {
     run(&engine, move |engine| engine.rank_runes(&draft, index, &sort)).await
+}
+
+#[tauri::command]
+async fn compare_drop(engine: State<'_, EngineHandle>, text: String) -> Result<wraeforge_core::DropComparison, String> {
+    run(&engine, move |engine| engine.compare_drop(&text)).await
+}
+
+#[tauri::command]
+async fn item_stat_gains(engine: State<'_, EngineHandle>, slot: String, sort: String, base: Option<String>) -> Result<wraeforge_core::ItemAdvice, String> {
+    run(&engine, move |engine| engine.item_stat_gains_for_base(&slot, &sort, base.as_deref())).await
 }
 
 #[tauri::command]
@@ -570,6 +591,7 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             comparison_tree,
             comparison_search,
             trade_search,
+            price_check,
             open_trade_search,
             tree_layout,
             node_preview,
@@ -592,9 +614,12 @@ fn commands() -> tauri_specta::Builder<tauri::Wry> {
             items,
             item_tooltip,
             item_catalog,
+            item_stat_gains,
+            compare_drop,
             item_draft,
             rank_runes,
             item_bases,
+            regex_affixes,
             catalog_tooltip,
             edit_items,
         ])
@@ -629,6 +654,7 @@ fn main() {
     let engine = EngineHandle::spawn(config).expect("could not start the engine thread");
 
     tauri::Builder::default()
+        .setup(placement::setup)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
         .manage(approvals::Approvals::default())

@@ -324,6 +324,7 @@ pub struct NodeTooltip {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct StatChange {
     pub label: String,
+    pub color: Option<String>,
     /// The change in the stat's own unit, e.g. `+15` or `-1,204.5`.
     pub change: String,
     /// The relative change, e.g. `+4.9%`, for stats PoB compares that way.
