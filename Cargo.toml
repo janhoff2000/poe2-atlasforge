@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/atlasforge-approval", "crates/atlasforge-core", "crates/atlasforge-mcp", "app/src-tauri"]
+members = ["crates/wraeforge-approval", "crates/wraeforge-core", "crates/wraeforge-mcp", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.5"

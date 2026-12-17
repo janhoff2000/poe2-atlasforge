@@ -30,7 +30,7 @@ jobs:
       - name: Verify the signed release
         run: |
           $env:ATLASFORGE_TEST_RELEASE = (Resolve-Path "target/releases/$($env:GITHUB_REF_NAME.Substring(1))").Path
-          cargo test --release -p atlasforge-app updates::tests::release_round_trip
+          cargo test --release -p wraeforge-app updates::tests::release_round_trip
       - uses: actions/upload-artifact@v4
         with:
           name: windows-release

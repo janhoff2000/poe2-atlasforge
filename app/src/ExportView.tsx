@@ -82,7 +82,7 @@ function Sharing({ options }: { options: ExportOptions }) {
     <VStack as="section" gap="md">
       <VStack gap="xs">
         <Text variant="title2" as="h2">Build sharing</Text>
-        <Text tone="secondary">Generate a code locally for Path of Building or Atlasforge.</Text>
+        <Text tone="secondary">Generate a code locally for Path of Building or Wraeforge.</Text>
       </VStack>
       <HStack gap="md" wrap>
         <Button disabled={busy} onClick={() => run(async () => {

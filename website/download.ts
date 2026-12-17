@@ -1,21 +1,28 @@
-const releases = "https://github.com/janhoff2000/poe2-atlasforge/releases";
+const releases = "https://github.com/janhoff2000/wraeforge/releases";
 
 // The updater feed points at update.exe. New installs need the full NSIS package.
 export async function installerUrl(request = fetch): Promise<string> {
   try {
     const response = await request(releases + "/latest/download/latest.json", {
-      headers: { "User-Agent": "Atlasforge-website" },
+      headers: { "User-Agent": "Wraeforge-website" },
       signal: AbortSignal.timeout(6000),
     });
     if (response.ok) {
-      const feed: { version?: unknown } = await response.json();
+      const feed: { version?: unknown; installer?: unknown } = await response.json();
       const version = feed.version;
       if (typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version)) {
-        return releases + "/download/v" + version + "/Atlasforge-" + version + "-setup.exe";
+        // Releases through 0.1.8 only advertised the updater and used the old setup name.
+        const installer = feed.installer ?? `Atlasforge-${version}-setup.exe`;
+        if (
+          installer === `Wraeforge-${version}-setup.exe` ||
+          installer === `Atlasforge-${version}-setup.exe`
+        ) {
+          return releases + "/download/v" + version + "/" + installer;
+        }
       }
     }
   } catch (error) {
-    console.error("Could not read the Atlasforge release feed", error);
+    console.error("Could not read the Wraeforge release feed", error);
   }
   return releases + "/latest";
 }

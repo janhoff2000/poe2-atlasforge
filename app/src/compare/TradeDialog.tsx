@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Input } from "@/components/ui/input";
 import { Grid, HStack, VStack } from "@/components/ui/layout";
+import { DataTable } from "@/components/ui/data-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Text } from "@/components/ui/text";
@@ -68,15 +69,20 @@ function TradeForm({ slot, other }: { slot: string; other: boolean }) {
         <Choice label="Listed" busy={false} value={status} options={options} change={v => { setStatus(v); setMessage(""); }} />
       </VStack>
     </Grid>
-    <VStack gap="sm" className="max-h-[max(6rem,calc(85vh-19rem))] overflow-y-auto" paddingX="xs" paddingY="xs">
-      {fields.map((field, i) => <HStack key={field.id} gap="sm">
-        {field.id !== "ilvl" && field.id !== "price" && <Checkbox aria-label={field.label} checked={field.checked} disabled={!field.enabled}
-          onCheckedChange={v => change(i, { checked: v === true })} />}
-        <VStack fill gap="none"><Text variant="subheadline" tone={field.enabled ? "primary" : "tertiary"}>{field.label}</Text></VStack>
-        {(["min", "max"] as const).map(key => field[key] !== null &&
-          <Input key={key} type="number" step="any" disabled={!field.enabled} className="w-20" placeholder={key}
-            aria-label={field.label + " " + key} value={field[key]} onChange={e => change(i, { checked: true, [key]: e.target.value })} />)}
-      </HStack>)}
+    <VStack gap="none" className="min-h-0 max-h-[max(6rem,calc(85vh-19rem))]">
+      <DataTable headings={[other ? "Compared item" : "Equipped item", "Search min", "Search max"]} labelWidth="66%">
+        {fields.map((field, i) => <tr key={field.id}>
+          <td><HStack gap="sm">
+            {field.id !== "ilvl" && field.id !== "price" && <Checkbox aria-label={field.label} checked={field.checked} disabled={!field.enabled}
+              onCheckedChange={v => change(i, { checked: v === true })} />}
+            <Text variant="subheadline" tone={field.enabled ? "primary" : "tertiary"}>{field.label}</Text>
+          </HStack></td>
+          {(["min", "max"] as const).map(key => <td key={key}>
+            {field[key] !== null && <Input type="number" step="any" disabled={!field.enabled} placeholder={key}
+              aria-label={field.label + " " + key} value={field[key]} onChange={e => change(i, { checked: true, [key]: e.target.value })} />}
+          </td>)}
+        </tr>)}
+      </DataTable>
     </VStack>
     {search.error && <Text className="text-destructive">{search.error}</Text>}
     <HStack gap="sm" className="shrink-0">

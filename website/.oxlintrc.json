@@ -1,13 +1,13 @@
 {
   "jsPlugins": [
     "../app/lint/layout-kit-plugin.mjs",
-    "../app/lint/atlasforge-plugin.mjs"
+    "../app/lint/wraeforge-plugin.mjs"
   ],
   "rules": {
     "layout-kit/no-raw-elements": "error",
     "layout-kit/no-layout-classes": "error",
     "layout-kit/require-disable-reason": "error",
-    "atlasforge/no-ignored-errors": "error",
+    "wraeforge/no-ignored-errors": "error",
     "no-restricted-imports": [
       "error",
       {

@@ -44,27 +44,27 @@ function Instructions({ client, path }: { client: string; path: string }) {
   if (client === "Claude Desktop") {
     return (
       <VStack gap="sm">
-        <Text variant="footnote">Open Settings → Developer → Edit Config. If you already have servers, merge the atlasforge entry into mcpServers and keep the others.</Text>
-        <CopyField label="Claude configuration" value={JSON.stringify({ mcpServers: { atlasforge: { command: path } } }, null, 2)} />
-        <Text variant="footnote">Save the file, quit Claude completely and reopen it. Check for Atlasforge in the tools menu.</Text>
+        <Text variant="footnote">Open Settings → Developer → Edit Config. If you already have servers, merge the wraeforge entry into mcpServers and keep the others.</Text>
+        <CopyField label="Claude configuration" value={JSON.stringify({ mcpServers: { wraeforge: { command: path } } }, null, 2)} />
+        <Text variant="footnote">Save the file, quit Claude completely and reopen it. Check for Wraeforge in the tools menu.</Text>
       </VStack>
     );
   }
   if (client === "Codex") {
     return (
       <VStack gap="sm">
-        <Text variant="footnote">In Settings → MCP servers, add or edit atlasforge. Choose STDIO, paste this path into Command and leave arguments empty.</Text>
+        <Text variant="footnote">In Settings → MCP servers, add or edit wraeforge. Choose STDIO, paste this path into Command and leave arguments empty.</Text>
         <CopyField label="Server path" value={path} />
-        <Text variant="footnote">Save and restart the connection. In a local chat, use /mcp to check for atlasforge.</Text>
-        <CopyField label="PowerShell alternative for Codex CLI" value={`codex mcp add atlasforge -- ${quoted}`} />
+        <Text variant="footnote">Save and restart the connection. In a local chat, use /mcp to check for wraeforge.</Text>
+        <CopyField label="PowerShell alternative for Codex CLI" value={`codex mcp add wraeforge -- ${quoted}`} />
       </VStack>
     );
   }
   const claude = client === "Claude Code";
-  const command = claude ? "claude mcp add --transport stdio --scope user atlasforge --" : "gemini mcp add --scope user atlasforge";
+  const command = claude ? "claude mcp add --transport stdio --scope user wraeforge --" : "gemini mcp add --scope user wraeforge";
   return (
     <VStack gap="sm">
-      <Text variant="footnote">With {client} installed, run this command in PowerShell to add Atlasforge for your Windows account.</Text>
+      <Text variant="footnote">With {client} installed, run this command in PowerShell to add Wraeforge for your Windows account.</Text>
       <CopyField label="PowerShell command" value={`${command} ${quoted}`} />
       <Text variant="footnote">Restart {client} and run {claude ? "claude" : "gemini"} mcp list in PowerShell to check the connection.</Text>
     </VStack>
@@ -96,12 +96,12 @@ export function AssistantSetup() {
           <DialogTitle><Text as="span" variant="title3">Connect an AI assistant</Text></DialogTitle>
           <DialogDescription>
             <Text as="span" variant="footnote">
-              Your assistant starts the Atlasforge MCP server on this PC. It can read saved builds and test changes. Keep Atlasforge open to approve saves here.
+              Your assistant starts the Wraeforge MCP server on this PC. It can read saved builds and test changes. Keep Wraeforge open to approve saves here.
             </Text>
           </DialogDescription>
         </DialogHeader>
         <SetupGuide />
-        <Text variant="footnote" tone="secondary">Use a local session. Cloud sessions can’t launch this Windows server. To disconnect, remove atlasforge in your assistant’s MCP settings.</Text>
+        <Text variant="footnote" tone="secondary">Use a local session. If you already connected atlasforge, keep that entry instead of adding a second server. To disconnect, remove the entry from your assistant’s MCP settings.</Text>
       </DialogContent>
     </Dialog>
   );
