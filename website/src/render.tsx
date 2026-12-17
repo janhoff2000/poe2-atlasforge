@@ -1,11 +1,90 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { renderToString } from "react-dom/server";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { App } from "./App";
-const file = "dist/index.html";
-const html = await readFile(file, "utf8");
+import { guides, repo, type Guide } from "./guides";
+
+const origin = "https://atlasforge.jandavidhoffmann.com";
+const description =
+  "Plan and optimize Path of Exile 2 builds with Atlasforge. Compare gear, optimize passive trees and support gems, and connect AI assistants. Free for Windows.";
+const software = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Atlasforge",
+  url: origin + "/",
+  description,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Windows x64",
+  downloadUrl: origin + "/download",
+  screenshot: origin + "/home.webp",
+  sameAs: repo,
+  license: repo + "/blob/dev/LICENSE",
+  offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+};
+
+function Metadata({ guide, url }: { guide: Guide | undefined; url: string }) {
+  const title = guide
+    ? guide.title + " | Atlasforge"
+    : "Atlasforge — Free PoE2 Build Planner & Optimizer";
+  const summary = guide?.description ?? description;
+  const image = origin + (guide?.image ?? "/home.webp");
+  const alt = guide?.alt ?? "Atlasforge build overview with gear, skills and character stats";
+  return (
+    <>
+      <title>{title}</title>
+      <meta name="description" content={summary} />
+      <link rel="canonical" href={url} />
+      <meta property="og:type" content={guide ? "article" : "website"} />
+      <meta property="og:site_name" content="Atlasforge" />
+      <meta property="og:url" content={url} />
+      <meta property="og:title" content={title} />
+      <meta property="og:description" content={summary} />
+      <meta property="og:image" content={image} />
+      <meta property="og:image:alt" content={alt} />
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:title" content={title} />
+      <meta name="twitter:description" content={summary} />
+      <meta name="twitter:image" content={image} />
+      <meta name="twitter:image:alt" content={alt} />
+      {!guide && (
+        <>
+          <link rel="preload" href="/moonrise.webp" as="image" />
+          <script type="application/ld+json">{JSON.stringify(software)}</script>
+        </>
+      )}
+    </>
+  );
+}
+
+const html = await readFile("dist/index.html", "utf8");
 const shell = '<div id="root"></div>';
-if (!html.includes(shell)) throw new Error("Missing prerender root");
+const title = "<title>Atlasforge</title>";
+if (!html.includes(shell) || !html.includes(title)) throw new Error("Missing prerender template");
+const urls = [];
+for (const guide of [undefined, ...guides]) {
+  const path = guide?.path ?? "/";
+  const url = origin + path;
+  urls.push(url);
+  const head = renderToStaticMarkup(<Metadata guide={guide} url={url} />);
+  const body = renderToString(<App guide={guide} />);
+  await mkdir("dist" + path, { recursive: true });
+  await writeFile(
+    "dist" + path + "index.html",
+    html.replace(title, () => head).replace(shell, () => '<div id="root">' + body + "</div>"),
+  );
+}
 await writeFile(
-  file,
-  html.replace(shell, () => '<div id="root">' + renderToString(<App />) + "</div>"),
+  "dist/sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
+</urlset>
+`,
+);
+await writeFile(
+  "dist/robots.txt",
+  `User-agent: *
+Allow: /
+
+Sitemap: ${origin}/sitemap.xml
+`,
 );
